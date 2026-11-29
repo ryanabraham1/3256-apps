@@ -1296,6 +1296,9 @@ describe('useEventData', () => {
 
 describe('useActiveEvent', () => {
   beforeEach(() => {
+    // The hook keeps the last active event in localStorage as an offline
+    // fallback. Clear it so one test's event can't leak into the next.
+    localStorage.clear();
     fromMock.mockClear();
     for (const k of Object.keys(tableResults)) delete tableResults[k];
   });

@@ -1,7 +1,21 @@
 import { defineConfig } from 'vitest/config';
+import { loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath } from 'node:url';
+
+// Unit tests mock Supabase, but src/lib/env.ts throws at import when these are
+// unset. Use the real values from .env.local when present, otherwise
+// placeholders, so `npm test` (and CI) runs without any keys.
+const fileEnv = loadEnv('test', process.cwd(), 'VITE_');
+const placeholderEnv = {
+  VITE_SUPABASE_URL:
+    process.env.VITE_SUPABASE_URL ?? fileEnv.VITE_SUPABASE_URL ?? 'http://localhost:54321',
+  VITE_SUPABASE_PUBLISHABLE_KEY:
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
+    fileEnv.VITE_SUPABASE_PUBLISHABLE_KEY ??
+    'placeholder-publishable-key',
+};
 
 export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
@@ -12,6 +26,7 @@ export default defineConfig({
     // older data routers required under Node's undici implementation.
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
+    env: placeholderEnv,
     // Safe default: remote DB/function suites require the explicit
     // vitest.integration.config.ts guard.
     include: [

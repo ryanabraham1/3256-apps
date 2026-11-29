@@ -31,3 +31,10 @@ supabase/.temp/
 .cache/
 scripts/epa-research/data/
 scripts/epa-research/__pycache__/
+
+# One-off screenshots and audit dumps (keep them out of the repo root)
+/artifacts/
+/*.png
+
+# Browser check screenshots and reports (tools/browser-check)
+/.verify/

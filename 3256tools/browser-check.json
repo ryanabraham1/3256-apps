@@ -1,0 +1,17 @@
+{
+  "$comment": "Pages the browser check visits (../tools/browser-check/check.mjs). Signed-out only: gated pages must land on the sign-in page. How to reach deeper pages: docs/feature-map.md.",
+  "devCommand": ["npm", "run", "dev", "--", "--port", "{port}"],
+  "port": 3000,
+  "routes": [
+    { "path": "/login", "name": "Sign in", "expect": "Sign in with Google" },
+    { "path": "/binder", "name": "Technical binder (public)", "expect": "Contents" },
+    { "path": "/", "name": "Home (signed out)", "expect": "Sign in with Google", "expectPath": "/login" },
+    { "path": "/battery", "name": "Batteries (signed out)", "expect": "Sign in with Google", "expectPath": "/login" },
+    { "path": "/stock", "name": "Fab stock (signed out)", "expect": "Sign in with Google", "expectPath": "/login" },
+    { "path": "/tracker", "name": "Tracker (signed out)", "expect": "Sign in with Google", "expectPath": "/login" },
+    { "path": "/pit", "name": "Pit (signed out)", "expect": "Sign in with Google", "expectPath": "/login" },
+    { "path": "/logs", "name": "Robot logs (signed out)", "expect": "Sign in with Google", "expectPath": "/login" },
+    { "path": "/work", "name": "Work (signed out)", "expect": "Sign in with Google", "expectPath": "/login" }
+  ],
+  "ignoreConsole": []
+}

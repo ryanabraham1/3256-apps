@@ -1,0 +1,71 @@
+# 3256 Tools feature map
+
+How to reach and check each page in a browser. The browser check (`npm run check:browser`,
+see `../../tools/browser-check/SKILL.md`) visits the pages in `../browser-check.json`; read this
+file when you need to click deeper. When you add, rename or move a page, a nav link or a
+button, update this file in the same PR. The app has no `data-testid`s: find things by visible
+text, aria-label and role. Most pages use `PageHead` (`components/fab-ui.tsx`): an eyebrow and
+an h1.
+
+## Sign-in
+
+- Google sign-in through Supabase only (`POST /api/login` returns 410; team codes are retired).
+- `proxy.ts` → `lib/work-session.ts`: with no session, `/api/*` gets 401 JSON and every other
+  page redirects to `/login?next=<path>`. Exempt: `/login`, `/work/login`, `/auth/work/*`,
+  `/api/robot-logs*` (they check auth themselves). Not matched at all, so public: `/binder`,
+  static assets, the manifest, icons and `sw.js`.
+- After sign-in, `getWorkUser()` (`lib/work-auth.ts`) also needs a confirmed Google email and an
+  enabled `work_access` row. Roles: admin, member, viewer (viewer can't write on pit pages).
+- `/login`: h1 "3256", label "FRC Team", one button "Sign in with Google". `?error=access` →
+  "This Google account isn't on the team…"; `?error=provider` → "Google sign-in is
+  unavailable…"; other errors → "Sign-in didn't finish…".
+- **Agents don't sign in.** Check gated pages only as far as the redirect to `/login`, unless
+  the user gives you a signed-in browser.
+
+## Header (`components/header.tsx`)
+
+Home link aria-label "3256 Tools home". App switcher `nav[aria-label="App"]`: Batteries →
+`/battery`, Fab stock → `/stock`, Tracker → `/tracker`, Pit → `/pit`, Work → `/work`, Robot
+logs → `/logs`. Per-app tabs on desktop and in the phone bottom `nav[aria-label="Primary"]`.
+Search box (aria "Search batteries" / "Search stock" / "Search parts") sets `?q=`. Admins
+also see "Admin". Theme toggle and "Sign out".
+
+## Pages (all need sign-in except `/login` and `/binder`)
+
+| Path | Working looks like |
+| --- | --- |
+| `/` | h1 "Team tools"; Work, battery and stock cards |
+| `/admin` | admins only (others get "Not found."); h1 "People & access" |
+| `/battery` | h1 "Which battery next?"; "Use this battery" (or "Pre-match check" in comp mode) |
+| `/battery/log` | h1 "What's happened"; "Export CSV" |
+| `/battery/batteries` | h1 "Batteries"; "Add battery", "Export summary", "Export all data" |
+| `/battery/batteries/new` | h1 "Add a battery" |
+| `/battery/batteries/[name]` | h1 is the battery name; "Log usage", "Log charge", tests, "Flag incident" |
+| `/battery/comp` | h1 "Match day" |
+| `/battery/settings` | h1 "Thresholds & access" |
+| `/stock` | eyebrow "Rack", h1 "Fab stock"; "Add material", "Export CSV" |
+| `/stock/new`, `/stock/[id]`, `/stock/[id]/edit` | add / view / edit a piece |
+| `/stock/shopping` | h1 "Shopping list" |
+| `/stock/log` | h1 "What's been cut" |
+| `/stock/kit` | h1 "Pit kit" |
+| `/stock/setup` | h1 "Setup" |
+| `/tracker` | h1 "Machining"; "Search the tracker", "Add a part…" |
+| `/tracker/print` | h1 "3D printing" |
+| `/tracker/board` | h1 "Board" |
+| `/tracker/plan` | h1 "Cut plan" |
+| `/tracker/designs` | h1 "Designs"; Onshape account and "Add a design" |
+| `/tracker/bom` | h1 "COTS BOM" |
+| `/tracker/machines` | h1 "Machines" |
+| `/tracker/[id]` | h1 is the part name |
+| `/pit` | h1 is the event name, or "Pit checklist"; "Start a checklist" |
+| `/pit/run/[id]`, `/pit/problems`, `/pit/review`, `/pit/setup` | run, "Problems", "Review", "Setup" |
+| `/logs` | h1 "Robot logs"; "Connect Mayhem", "Open a .wpilog", "Team library" |
+| `/logs/advantagescope?log=<hash>` | embedded AdvantageScope viewer |
+| `/work/{section}/{id?}` | sections home, issues ("Tasks"), my-issues ("My work"), projects, robot, initiatives, views, documents, inbox, updates, archive, settings; sidebar `nav[aria-label="Work navigation"]` |
+| `/binder` | public technical binder; anchors "Contents", "Mechanical", "Software" |
+
+Error states: `(app)/error.tsx` "Couldn't load data."; the 404 page "Not found." with "Back to
+tools". Seeing either on a page you changed is a failure.
+
+API handlers live in `app/api/` (CSV/xlsx exports, robot logs, work snapshot/save, parts files).
+All check auth. The Logs page must stay in sync with Mayhem: see `CLAUDE.md`.
