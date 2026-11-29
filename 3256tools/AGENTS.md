@@ -15,3 +15,7 @@ Issues are rendered in several places: the Tasks pages, a project's Tasks tab (`
 # Work saves are instant; keep them that way
 
 Edits made in place (status, priority, assignee, labels, archive, delete, drag on the board) go through `quick()` in `components/work/workspace.tsx`: the change shows immediately, saves in the background through the queue in `lib/work-store.ts`, and is undone with a toast if the server refuses it. Don't disable controls while a save is in flight, and don't add `revalidatePath` to `mutateWork` (it re-downloads the whole workspace on every edit; the saved rows are returned instead). Pages inside `/work` switch with `go()` (history.pushState), not `router.push`, so navigation never waits on the server.
+
+# Verify before you call it done
+
+`npm run verify` (lint, typecheck, tests, build) must pass, and a change a user could see gets `npm run check:browser`. The repo-wide rules are in `../AGENTS.md`; the page map for browser checks is `docs/feature-map.md`.

@@ -1,0 +1,14 @@
+{
+  "$comment": "Pages the browser check visits (../tools/browser-check/check.mjs). Signed-out only: gated pages must land on the sign-in page. How to reach deeper pages: docs/feature-map.md.",
+  "devCommand": ["npm", "run", "dev", "--", "--port", "{port}"],
+  "port": 3000,
+  "routes": [
+    { "path": "/login", "name": "Sign in", "expect": "Pick your crew" },
+    { "path": "/", "name": "Root (signed out)", "expect": "Pick your crew", "expectPath": "/login" },
+    { "path": "/members", "name": "Check-in (signed out)", "expect": "Pick your crew", "expectPath": "/login" },
+    { "path": "/practices", "name": "History (signed out)", "expect": "Pick your crew", "expectPath": "/login" },
+    { "path": "/reports", "name": "Reports (signed out)", "expect": "Pick your crew", "expectPath": "/login" },
+    { "path": "/dashboard", "name": "Dashboard (signed out)", "expect": "Pick your crew", "expectPath": "/login" }
+  ],
+  "ignoreConsole": []
+}

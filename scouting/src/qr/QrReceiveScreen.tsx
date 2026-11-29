@@ -609,7 +609,6 @@ function QrReceiveScanner() {
           <>
             {/* The video is always present while scanning/ingesting so the ref
                 exists before decodeFromVideoDevice attaches a stream. */}
-            {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
             <video
               ref={videoRef}
               data-testid="qr-receive-video"

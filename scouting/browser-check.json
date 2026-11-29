@@ -1,0 +1,17 @@
+{
+  "$comment": "Pages the browser check visits (../tools/browser-check/check.mjs). Read-only pages only. How to reach deeper screens: docs/feature-map.md.",
+  "devCommand": ["npm", "run", "dev", "--", "--port", "{port}", "--strictPort"],
+  "port": 5173,
+  "routes": [
+    { "path": "/", "name": "Home", "expect": "Pick your station" },
+    { "path": "/scout", "name": "Scout home", "expect": "Scout" },
+    { "path": "/scout/tutorial", "name": "Tutorial", "expect": "Choose what to practice" },
+    { "path": "/scout/picklist", "name": "Scout picklist", "expect": "Picklist" },
+    { "path": "/my-data", "name": "My data", "expect": "My data" },
+    { "path": "/qr/send", "name": "QR send", "expect": "Transfer by QR" },
+    { "path": "/sync", "name": "Sync status", "expect": "Sync status" },
+    { "path": "/analysis", "name": "Analysis" },
+    { "path": "/dashboard", "name": "Lead Dashboard (locked)", "expect": "Unlock Lead Dashboard" }
+  ],
+  "ignoreConsole": []
+}
