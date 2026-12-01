@@ -102,7 +102,9 @@ test("Cut plan: an In Progress part is laid out, and Mark cut moves it to Finish
     await expectH1(page, "Cut plan");
     // the In Progress part is laid out on a stick (its name also sits in hidden
     // lists like the spares picker, so look inside the layout), with its status chip
-    await page.getByLabel(/cut layout$/).first().getByText(TEST_PART.name).waitFor();
+    const cuts = page.getByLabel(/cut layout$/).first().getByText(TEST_PART.name);
+    await cuts.first().waitFor();
+    assert.equal(await cuts.count(), 2, "both copies of the part are laid out on the stick");
     await page.getByRole("button", { name: /^In Progress/ }).first().waitFor();
     await page.screenshot({ path: shotPath("plan-before"), fullPage: true });
 
