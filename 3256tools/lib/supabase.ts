@@ -13,6 +13,11 @@ export function supabaseAdmin(): SupabaseClient {
   }
   _admin = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
+    // `npm run agent -- dev` sets AGENT_SESSION so the database logs this server's writes for
+    // `npm run agent -- undo` (docs/agent.md). Never in a production build.
+    ...(process.env.AGENT_SESSION === "1" && process.env.NODE_ENV !== "production"
+      ? { global: { headers: { "x-agent-session": "agent" } } }
+      : {}),
   });
   return _admin;
 }
