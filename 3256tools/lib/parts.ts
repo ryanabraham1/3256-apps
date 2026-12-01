@@ -553,6 +553,19 @@ export function toCut(p: Pick<FabPart, "quantity" | "spare_qty" | "cut_qty">, co
   return Math.max(0, needed(p, copies) - p.cut_qty);
 }
 
+/**
+ * How many copies of a stock part the cut plan shows. Before cut: what hasn't
+ * been cut. In Progress: what isn't marked made yet, whatever the cut count
+ * says, so a part shows the same however it got to In Progress (the board
+ * takes its stock right away and fills the cut count; the plan's "Mark in
+ * progress" doesn't). Anything else is off the plan.
+ */
+export function planLeft(p: Pick<FabPart, "status" | "quantity" | "spare_qty" | "cut_qty" | "done_qty">, copies = 1): number {
+  if (BEFORE_CUT.includes(p.status)) return toCut(p, copies);
+  if (p.status === AFTER_CUT) return Math.max(0, needed(p, copies) - p.done_qty);
+  return 0;
+}
+
 // ── Filling in the sheet's columns ───────────────────────────────────────────
 
 const IN = 25.4;

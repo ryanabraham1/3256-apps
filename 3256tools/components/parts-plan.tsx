@@ -24,6 +24,8 @@ export interface PlanPart {
   status: JobStatus;
   design_id: string | null;
   toCut: number;
+  /** In Progress with its stock already taken off the rack (moved there on the board) */
+  taken: boolean;
   /** spares included in the count */
   spare: number;
   material_id: string | null;
@@ -110,6 +112,7 @@ export function PartsPlan({
   // workflow order, just the statuses that have parts
   const statusChips = STATUSES.machining.filter((st) => PLAN_STATUSES.includes(st) && byStatus.has(st));
   const inScope = parts.filter((p) => !(p.design_id && off.has(p.design_id)) && shown.has(p.status));
+  const takenCount = inScope.filter((p) => p.taken).length;
   const cantMake = inScope.filter((p) => p.dfm.level === "fail");
   const risky = inScope.filter((p) => p.dfm.level === "warn");
   const noMaterial = inScope.filter((p) => p.dfm.level !== "fail" && !p.material_id);
@@ -244,7 +247,9 @@ export function PartsPlan({
         )}
         {shown.has("in_progress") && byStatus.has("in_progress") && (
           <p className="text-xs" style={{ color: "var(--muted)" }}>
-            In Progress parts show here until their stock comes off the rack (&ldquo;Mark cut&rdquo;). Moving one to In Progress on the board takes its stock right away, so it drops off.
+            In Progress parts stay here until they&rsquo;re marked made.
+            {takenCount > 0 &&
+              ` ${takenCount} of them already had their stock taken off the rack when they moved to In Progress on the board, so “Mark cut” on their sheet or stick would take stock for them a second time.`}
           </p>
         )}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

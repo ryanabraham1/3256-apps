@@ -1,7 +1,7 @@
 import { getFabSettings, getLocations, getMaterials, getStockPieces, getUnits } from "@/lib/fab-data";
 import { getDesigns, getMachines, getParts, getPartsSettings } from "@/lib/parts-data";
 import { checkPart } from "@/lib/dfm";
-import { BEFORE_CUT, isStockKind, needed, PLAN_STATUSES, toCut } from "@/lib/parts";
+import { AFTER_CUT, isStockKind, needed, PLAN_STATUSES, planLeft } from "@/lib/parts";
 import { PartsPlan, type PlanPart, type SparePart } from "@/components/parts-plan";
 import { PageHead, UnitsToggle } from "@/components/fab-ui";
 
@@ -40,15 +40,14 @@ export default async function PlanPage() {
       status: p.status,
     }));
   for (const p of parts) {
-    // stock parts not cut yet, plus In Progress ones (hidden until picked in the
-    // plan's status filter); SendCutSend / deburring / finished are out
+    // stock parts not cut yet, plus In Progress ones; SendCutSend / deburring /
+    // finished are out
     if (!isStockKind(p.kind) || !PLAN_STATUSES.includes(p.status)) continue;
     // parts of archived designs are out; parts added by hand without a design are in
     if (p.design_id && !designById.has(p.design_id)) continue;
     const copies = p.design_id ? (designById.get(p.design_id)?.copies ?? 1) : 1;
-    // In Progress: still to cut is what hasn't had stock taken (moving there on
-    // the board takes it; the plan's "Mark in progress" doesn't) nor been made
-    const left = BEFORE_CUT.includes(p.status) ? toCut(p, copies) : Math.max(0, needed(p, copies) - Math.max(p.cut_qty, p.done_qty));
+    // In Progress shows until it's marked made, whether or not its stock already came off the rack
+    const left = planLeft(p, copies);
     if (!left) continue;
     const material = p.material_id ? (matById.get(p.material_id) ?? null) : null;
     const dfm = checkPart({ part: p, material, machines, processProp: settings.onshape_process_prop, units });
@@ -60,6 +59,8 @@ export default async function PlanPage() {
       status: p.status,
       design_id: p.design_id,
       toCut: left,
+      // moved to In Progress on the board, which already took its stock off the rack
+      taken: p.status === AFTER_CUT && p.cut_qty >= needed(p, copies),
       spare: p.spare_qty,
       material_id: material?.id ?? null,
       material_text: p.material_text,
