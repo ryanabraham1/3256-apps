@@ -1,8 +1,8 @@
 // End-to-end tests: a real browser, signed in as the local test user, on a local
 // copy of the app and database. Run with `npm run test:e2e` (see e2e/README.md),
 // which starts everything these tests need. Tests run in order; the last two
-// change data (Mark cut, then a priority set from the tracker's bulk bar), and
-// run.mjs resets the database before every run.
+// change data (a priority set from the tracker's bulk bar while the part is
+// still open, then Mark cut), and run.mjs resets the database before every run.
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -96,6 +96,37 @@ test("the board shows the In Progress part", async () => {
   }
 });
 
+test("Tracker: pick a part with its box and set its priority from the bar", async () => {
+  const db = localDb();
+  // before Mark cut: the tracker shows open parts by default, and Finished isn't open
+  const { page, errors, close } = await open("/tracker");
+  try {
+    await page.getByRole("heading", { level: 1 }).first().waitFor();
+    // the box on the part's row (the phone card has one too, hidden at this width)
+    await page.getByRole("checkbox", { name: `Pick ${TEST_PART.name}` }).filter({ visible: true }).first().check();
+    const bar = page.getByRole("region", { name: "Change the picked parts" });
+    await bar.getByText("1 part picked").waitFor();
+    await page.screenshot({ path: shotPath("tracker-picked"), fullPage: true });
+
+    await bar.getByRole("combobox", { name: "Set Priority on the picked parts" }).selectOption("2");
+    await bar.getByRole("status").getByText("Changed 1 part").waitFor();
+
+    let priority;
+    const deadline = Date.now() + TIMEOUT;
+    while (Date.now() < deadline) {
+      const { data, error } = await db.from("fab_parts").select("priority").eq("id", TEST_PART.id).single();
+      if (error) throw error;
+      priority = data.priority;
+      if (priority === 2) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    assert.equal(priority, 2, "the picked part got priority #2");
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
 test("Cut plan: an In Progress part is laid out, and Mark cut moves it to Finished", async () => {
   const db = localDb();
   const { page, errors, close } = await open("/tracker/plan");
@@ -136,36 +167,6 @@ test("Cut plan: an In Progress part is laid out, and Mark cut moves it to Finish
     await expectH1(page, "Cut plan");
     await page.getByText(/Nothing is waiting on stock/).waitFor();
     await page.screenshot({ path: shotPath("plan-after"), fullPage: true });
-    assert.deepEqual(errors, []);
-  } finally {
-    await close();
-  }
-});
-
-test("Tracker: pick a part with its box and set its priority from the bar", async () => {
-  const db = localDb();
-  const { page, errors, close } = await open("/tracker");
-  try {
-    await page.getByRole("heading", { level: 1 }).first().waitFor();
-    // the box on the part's row (the phone card has one too, hidden at this width)
-    await page.getByRole("checkbox", { name: `Pick ${TEST_PART.name}` }).filter({ visible: true }).first().check();
-    const bar = page.getByRole("region", { name: "Change the picked parts" });
-    await bar.getByText("1 part picked").waitFor();
-    await page.screenshot({ path: shotPath("tracker-picked"), fullPage: true });
-
-    await bar.getByRole("combobox", { name: "Set Priority on the picked parts" }).selectOption("2");
-    await bar.getByRole("status").getByText("Changed 1 part").waitFor();
-
-    let priority;
-    const deadline = Date.now() + TIMEOUT;
-    while (Date.now() < deadline) {
-      const { data, error } = await db.from("fab_parts").select("priority").eq("id", TEST_PART.id).single();
-      if (error) throw error;
-      priority = data.priority;
-      if (priority === 2) break;
-      await new Promise((r) => setTimeout(r, 500));
-    }
-    assert.equal(priority, 2, "the picked part got priority #2");
     assert.deepEqual(errors, []);
   } finally {
     await close();
