@@ -51,12 +51,12 @@ also see "Admin". Theme toggle and "Sign out".
 | `/stock/log` | h1 "What's been cut" |
 | `/stock/kit` | h1 "Pit kit" |
 | `/stock/setup` | h1 "Setup" |
-| `/tracker` | h1 "Machining"; "Search the tracker", "Add a part…" |
-| `/tracker/print` | h1 "3D printing" |
+| `/tracker` | h1 "Machining"; "Search the tracker", "Add a part…"; tick a row's box ("Pick …", shift-click for a run) and the bar "Change the picked parts" sets status, priority, subsystem, bot, machine or Fab DRI, or deletes (asks first) |
+| `/tracker/print` | h1 "3D printing"; same pick boxes and bar (material instead of machine), plus "Download selected" |
 | `/tracker/board` | h1 "Board" |
 | `/tracker/plan` | h1 "Cut plan" |
 | `/tracker/designs` | h1 "Designs"; Onshape account and "Add a design" |
-| `/tracker/bom` | h1 "COTS BOM" |
+| `/tracker/bom` | h1 "COTS BOM"; pick boxes (shift-click for a run), "Pick all shown", the picked bar with "Edit picked…", Mark status, Spares, Move to subsystem, "Delete…" (asks first) |
 | `/tracker/machines` | h1 "Machines" |
 | `/tracker/[id]` | h1 is the part name |
 | `/pit` | h1 is the event name, or "Pit checklist"; "Start a checklist" |

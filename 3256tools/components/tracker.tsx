@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { addPart, autoMatchParts, cacheStl, deletePart, importSheet, saveSubsystems, setPartStatus, updatePart } from "@/app/parts-actions";
+import { addPart, autoMatchParts, cacheStl, deletePart, importSheet, saveSubsystems, setPartStatus, setPartsStatus, updatePart, updateParts } from "@/app/parts-actions";
+import { count, pickAll, pickRows } from "@/lib/pick";
 import { makeZip } from "@/lib/zip";
-import { BEFORE_CUT, isLengthKind, isStockKind, KIND_LABEL, needed, PART_KINDS, type FabPart, type PartKind } from "@/lib/parts";
+import { BEFORE_CUT, isLengthKind, isStockKind, KIND_LABEL, needed, PART_KINDS, takesStockOnMove, type FabPart, type PartKind } from "@/lib/parts";
 import {
   isDone,
   isUrl,
@@ -24,7 +25,7 @@ import {
 import { timeAgo } from "@/lib/format";
 import { Sheet } from "./sheet";
 import { Empty } from "./ui";
-import { DeletePartSheet } from "./delete-part-sheet";
+import { DeletePartSheet, DeletePartsSheet } from "./delete-part-sheet";
 import { ErrorText, Field, SubmitButton, useFabAction } from "./fab-ui";
 import { FabablePill, PersonChip } from "./parts-ui";
 
@@ -179,8 +180,11 @@ export function TrackerTable({
   const [moving, setMoving] = useState<FabJob | null>(null);
   const [moved, setMoved] = useState<{ name: string; to: Tracker | "cots" } | null>(null);
   const [importing, setImporting] = useState(false);
-  // 3D prints: rows picked for "Download selected", and STLs saved since the page loaded
+  // rows picked to change together (and, on 3D prints, for "Download selected"); the anchor is the last row clicked, for shift-click
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const anchor = useRef<string | null>(null);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  // 3D prints: STLs saved since the page loaded
   const [gotStl, setGotStl] = useState<Record<string, { id: string; name: string }>>({});
   const stlOf = (id: string) => gotStl[id] ?? stls[id];
 
@@ -274,6 +278,63 @@ export function TrackerTable({
     },
   };
 
+  /**
+   * The bulk bar: one field, the same value, on every picked part. Shows at
+   * once like a cell edit; the server changes them one at a time through the
+   * same path as a single edit (so status changes take stock exactly as they
+   * would one by one). Parts it refuses go back and say why.
+   */
+  async function saveMany(parts: FabPart[], field: string, value: string): Promise<{ error?: string; note?: string }> {
+    if (!parts.length) return {};
+    const n = ++seq.current;
+    const patch = optimistic(field, value);
+    const keys = Object.keys(patch);
+    const ids = parts.map((p) => p.id);
+    for (const id of ids) {
+      latest.current[`${id}:${field}`] = n;
+      const was = settled.current.get(id);
+      if (was) settled.current.set(id, was.filter((k) => !keys.includes(k)));
+    }
+    setOver((o) => ids.reduce((next, id) => ({ ...next, [id]: { ...next[id], ...patch } }), o));
+    setErrors((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !ids.some((id) => k === `${id}:${field}`))));
+    if (field === "status") setNotes((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !ids.includes(k))));
+    setStay((s) => {
+      const rows = new Map(s.view === view ? s.rows : []);
+      for (const p of parts) if (!rows.has(p.id)) rows.set(p.id, p);
+      return { view, rows };
+    });
+    const fd = new FormData();
+    fd.set("ids", ids.join(","));
+    fd.set(field, value);
+    if (field === "status") fd.set("by", person);
+    const r = await (field === "status" ? setPartsStatus : updateParts)(fd).catch((e) => ({ ok: false as const, error: e instanceof Error ? e.message : "Couldn't save — check your connection" }));
+    // a newer edit of these cells is on its way: leave them to it
+    const mine = ids.filter((id) => latest.current[`${id}:${field}`] === n);
+    if (!r.ok) {
+      setOver((o) => mine.reduce((next, id) => drop(next, id, keys), o));
+      return { error: r.error };
+    }
+    const { notes: said, failed } = r.data ?? { notes: {}, failed: {} };
+    for (const id of mine) if (!failed[id]) settled.current.set(id, [...(settled.current.get(id) ?? []), ...keys]);
+    const bad = mine.filter((id) => failed[id]);
+    if (bad.length) {
+      setOver((o) => bad.reduce((next, id) => drop(next, id, keys), o));
+      setErrors((x) => ({ ...x, ...Object.fromEntries(bad.map((id) => [`${id}:${field}`, failed[id]])) }));
+    }
+    if (field === "status") setNotes((x) => ({ ...x, ...Object.fromEntries(mine.filter((id) => said[id]).map((id) => [id, said[id]])) }));
+    const okCount = ids.length - Object.keys(failed).length;
+    return {
+      note: `Changed ${count(okCount, "part")}`,
+      error: bad.length ? `${count(bad.length, "part")} didn't change: ${bad.slice(0, 3).map((id) => `${parts.find((p) => p.id === id)?.name}: ${failed[id]}`).join("; ")}${bad.length > 3 ? "…" : ""}` : undefined,
+    };
+  }
+
+  /** Click a row's checkbox: flip it, or with shift held, the whole run from the last row clicked. */
+  function pick(id: string, shift: boolean) {
+    setPicked((p) => pickRows(p, shownIds, anchor.current, id, shift));
+    anchor.current = id;
+  }
+
   function forgetAddedPart(id: string) {
     setAdding((items) => items.filter((item) => item.id !== id));
     setJustAdded((ids) => ids.filter((addedId) => addedId !== id));
@@ -361,39 +422,26 @@ export function TrackerTable({
     { key: "status", label: "Status", w: 150, pin: 0, render: (j) => <StatusSelect job={j} need={need(j)} /> },
     {
       key: "part",
-      label: print ? (
+      label: (
         <span className="flex items-center gap-2">
           <input
             type="checkbox"
             checked={shownIds.length > 0 && shownIds.every((id) => picked.has(id))}
-            onChange={(e) => setPicked((p) => (e.target.checked ? new Set([...p, ...shownIds]) : new Set([...p].filter((id) => !shownIds.includes(id)))))}
+            onChange={(e) => {
+              setPicked((p) => pickAll(p, shownIds, e.target.checked));
+              anchor.current = null;
+            }}
             aria-label="Pick every part shown"
+            title="Pick every part shown. Shift-click a row's box to pick everything from the last one you clicked."
           />
           Part #_Name
         </span>
-      ) : (
-        "Part #_Name"
       ),
       w: 300,
       pin: 150,
       render: (j) => (
         <span className="flex items-center gap-1 min-w-0 px-1">
-          {print && (
-            <input
-              type="checkbox"
-              className="shrink-0"
-              checked={picked.has(j.id)}
-              onChange={() =>
-                setPicked((p) => {
-                  const n = new Set(p);
-                  if (n.has(j.id)) n.delete(j.id);
-                  else n.add(j.id);
-                  return n;
-                })
-              }
-              aria-label={`Pick ${j.name}`}
-            />
-          )}
+          <PickBox name={j.name} checked={picked.has(j.id)} onPick={(shift) => pick(j.id, shift)} />
           <Link prefetch={false} href={`/tracker/${j.id}`} className="font-medium hover:underline truncate" title={j.name}>
             {j.name}
           </Link>
@@ -521,7 +569,17 @@ export function TrackerTable({
       <ul className="md:hidden flex flex-col gap-2">
         {rows.map((j) => (
           <li key={j.id} className="card p-3">
-            <JobCard job={j} print={print} stock={stock} need={need(j)} onOpen={() => setEdit(j)} onMove={() => setMoving(j)} onDelete={() => setDeleting(j)} />
+            <JobCard
+              job={j}
+              print={print}
+              stock={stock}
+              need={need(j)}
+              picked={picked.has(j.id)}
+              onPick={(shift) => pick(j.id, shift)}
+              onOpen={() => setEdit(j)}
+              onMove={() => setMoving(j)}
+              onDelete={() => setDeleting(j)}
+            />
           </li>
         ))}
         {pending
@@ -618,6 +676,7 @@ export function TrackerTable({
 
   const total = jobs.length;
   const done = jobs.filter((j) => isDone(j.status)).length;
+  const pickedParts = jobs.filter((j) => picked.has(j.id));
   const filtered = bot || subsystem || machine || q;
 
   return (
@@ -651,11 +710,14 @@ export function TrackerTable({
           {print && (
             <StlTools
               parts={jobs.filter((j) => j.status !== "not_needed")}
-              picked={jobs.filter((j) => picked.has(j.id))}
+              picked={pickedParts}
               stlOf={stlOf}
               need={need}
               onSaved={(id, f) => setGotStl((g) => ({ ...g, [id]: f }))}
-              onClear={() => setPicked(new Set())}
+              onClear={() => {
+                setPicked(new Set());
+                anchor.current = null;
+              }}
             />
           )}
           <button type="button" className="btn btn-ghost text-sm flex-1 sm:flex-none" aria-expanded={editingSubsystems} onClick={() => setEditingSubsystems((v) => !v)}>
@@ -824,6 +886,32 @@ export function TrackerTable({
             true,
           )}
         </>
+      )}
+
+      {pickedParts.length > 0 && (
+        <BulkBar
+          tracker={tracker}
+          parts={pickedParts}
+          hidden={pickedParts.filter((j) => !shownIds.includes(j.id) && !justAdded.includes(j.id)).length}
+          lists={lists}
+          onSave={(field, value) => saveMany(pickedParts, field, value)}
+          onDelete={() => setBulkDeleting(true)}
+          onClear={() => {
+            setPicked(new Set());
+            anchor.current = null;
+          }}
+        />
+      )}
+      {bulkDeleting && (
+        <DeletePartsSheet
+          parts={pickedParts}
+          onClose={() => setBulkDeleting(false)}
+          onDeleted={(ids) => {
+            for (const id of ids) forgetAddedPart(id);
+            setPicked((p) => new Set([...p].filter((id) => !ids.includes(id))));
+            anchor.current = null;
+          }}
+        />
       )}
 
       <Sheet open={edit !== null} onClose={() => setEdit(null)} eyebrow={TRACKER_LABEL[tracker]} title={edit === "new" ? "Add part" : "Edit part"}>
@@ -1625,7 +1713,27 @@ function NeedsPill({ job }: { job: FabJob }) {
   );
 }
 
-function JobCard({ job: j, print, stock, need, onOpen, onMove, onDelete }: { job: FabJob; print: boolean; stock: Stock; need: number; onOpen: () => void; onMove: () => void; onDelete: () => void }) {
+function JobCard({
+  job: j,
+  print,
+  stock,
+  need,
+  picked,
+  onPick,
+  onOpen,
+  onMove,
+  onDelete,
+}: {
+  job: FabJob;
+  print: boolean;
+  stock: Stock;
+  need: number;
+  picked: boolean;
+  onPick: (shift: boolean) => void;
+  onOpen: () => void;
+  onMove: () => void;
+  onDelete: () => void;
+}) {
   const details = print
     ? [j.material_text, j.infill && `${j.infill} infill`, j.designer && `Design ${j.designer}`]
     : [
@@ -1641,6 +1749,9 @@ function JobCard({ job: j, print, stock, need, onOpen, onMove, onDelete }: { job
   return (
     <div className="tracker-job-card flex flex-col gap-2" style={{ opacity: isDone(j.status) ? 0.65 : 1 }}>
       <div className="flex items-start gap-2">
+        <span className="pt-0.5">
+          <PickBox name={j.name} checked={picked} onPick={onPick} />
+        </span>
         <button type="button" className="min-w-0 flex-1 text-left" onClick={onOpen}>
           <span className="font-medium break-words">
             {j.priority !== null && (
@@ -1693,6 +1804,135 @@ function JobCard({ job: j, print, stock, need, onOpen, onMove, onDelete }: { job
           {j.notes}
         </p>
       )}
+    </div>
+  );
+}
+
+/** A row's pick box. Shift-click picks the run from the last box clicked (React fires a checkbox's change on its click, so the click's keys come with it). */
+function PickBox({ name, checked, onPick }: { name: string; checked: boolean; onPick: (shift: boolean) => void }) {
+  return (
+    <input
+      type="checkbox"
+      className="shrink-0 pick-box"
+      checked={checked}
+      onChange={(e) => onPick("shiftKey" in e.nativeEvent && (e.nativeEvent as MouseEvent).shiftKey)}
+      aria-label={`Pick ${name}`}
+    />
+  );
+}
+
+const CLEAR = "__clear__";
+
+/**
+ * What to do with the picked parts: set one field on all of them (status,
+ * priority, bot, subsystem, machine or material, Fab DRI), or delete them.
+ * A status that takes uncut stock off the rack asks first.
+ */
+function BulkBar({
+  tracker,
+  parts,
+  hidden,
+  lists,
+  onSave,
+  onDelete,
+  onClear,
+}: {
+  tracker: Tracker;
+  parts: FabPart[];
+  /** picked parts the filters hide */
+  hidden: number;
+  lists: Record<"bot" | "subsystem" | "material" | "machine" | "people", string[]>;
+  onSave: (field: string, value: string) => Promise<{ error?: string; note?: string }>;
+  onDelete: () => void;
+  onClear: () => void;
+}) {
+  const print = tracker === "print";
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<{ error?: string; note?: string }>({});
+  const [confirm, setConfirm] = useState<JobStatus | null>(null);
+  const stockParts = confirm ? parts.filter((j) => takesStockOnMove(j, confirm)) : [];
+
+  async function set(field: string, value: string) {
+    setConfirm(null);
+    setBusy(true);
+    setSaid({});
+    setSaid(await onSave(field, value === CLEAR ? "" : value));
+    setBusy(false);
+  }
+
+  function status(v: string) {
+    const to = v as JobStatus;
+    if (parts.some((j) => takesStockOnMove(j, to))) setConfirm(to);
+    else set("status", to);
+  }
+
+  const pickers: { field: string; label: string; options: { value: string; label: string }[]; onPick?: (v: string) => void }[] = [
+    { field: "status", label: "Status", options: STATUSES[tracker].map((s) => ({ value: s, label: STATUS_LABEL[s] })), onPick: status },
+    { field: "priority", label: "Priority", options: [...PRIORITIES.map((p) => ({ value: String(p), label: `#${p}` })), { value: CLEAR, label: "No priority" }] },
+    { field: "subsystem", label: "Subsystem", options: [...lists.subsystem.map((v) => ({ value: v, label: v })), { value: CLEAR, label: "No subsystem" }] },
+    { field: "bot", label: "Bot", options: [...lists.bot.map((v) => ({ value: v, label: v })), { value: CLEAR, label: "No bot" }] },
+    print
+      ? { field: "material", label: "Material", options: lists.material.map((v) => ({ value: v, label: v })) }
+      : { field: "machine", label: "Machine", options: [...lists.machine.map((v) => ({ value: v, label: v })), { value: CLEAR, label: "No machine" }] },
+    ...(print ? [] : [{ field: "dri", label: "Fab DRI", options: [...lists.people.map((v) => ({ value: v, label: v })), { value: CLEAR, label: "Nobody" }] }]),
+  ];
+
+  return (
+    <div className="bulk-bar card p-3 mt-3 flex flex-col gap-2 text-sm" role="region" aria-label="Change the picked parts" style={{ background: "var(--purple-soft)" }}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium whitespace-nowrap">
+          {count(parts.length, "part")} picked
+          {hidden > 0 && (
+            <span className="font-normal" style={{ color: "var(--muted)" }}>
+              {" "}
+              ({hidden} hidden by filters)
+            </span>
+          )}
+        </span>
+        {pickers.map((p) => (
+          <select
+            key={p.field}
+            className="input py-1 text-sm w-auto max-w-[11rem]"
+            value=""
+            disabled={busy}
+            onChange={(e) => e.target.value && (p.onPick ?? ((v: string) => set(p.field, v)))(e.target.value)}
+            aria-label={`Set ${p.label} on the picked parts`}
+          >
+            <option value="">{p.label}…</option>
+            {p.options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        ))}
+        <button type="button" className="btn btn-danger text-sm" disabled={busy} onClick={onDelete}>
+          Delete…
+        </button>
+        <button type="button" className="text-sm underline ml-auto" onClick={onClear}>
+          clear
+        </button>
+      </div>
+      {confirm && (
+        <div className="flex flex-wrap items-center gap-2" role="alert">
+          <span>
+            Moving {count(parts.length, "part")} to <b>{STATUS_LABEL[confirm]}</b> takes the uncut stock for {count(stockParts.length, "part")} off the rack, the same as moving each one.
+          </span>
+          <button type="button" className="btn btn-primary text-sm" onClick={() => set("status", confirm)}>
+            Move them
+          </button>
+          <button type="button" className="text-sm underline" onClick={() => setConfirm(null)}>
+            cancel
+          </button>
+        </div>
+      )}
+      {busy && <span style={{ color: "var(--muted)" }}>Saving…</span>}
+      {!busy && said.note && !said.error && (
+        <span role="status" style={{ color: "var(--muted)" }}>
+          {said.note}
+        </span>
+      )}
+      <ErrorText error={said.error ?? null} />
     </div>
   );
 }

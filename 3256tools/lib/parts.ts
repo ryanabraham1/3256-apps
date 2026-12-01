@@ -56,6 +56,13 @@ export const PLAN_STATUSES: JobStatus[] = [...BEFORE_CUT, "in_progress"];
 export const USES_STOCK: JobStatus[] = ["in_progress", "needs_deburring", "finished", "spares_finished"];
 /** Moving a part on the plan to one of these means it got made, so its uncut stock comes off the rack. */
 export const TAKES_STOCK: JobStatus[] = ["needs_deburring", "finished", "spares_finished"];
+/**
+ * Whether moving a part to this status takes its uncut stock off the rack
+ * (a stock part still on the cut plan, moved to a made status). The server's
+ * status change and the tracker's bulk bar warning both go by this.
+ */
+export const takesStockOnMove = (p: Pick<FabPart, "kind" | "status">, to: JobStatus): boolean =>
+  isStockKind(p.kind) && PLAN_STATUSES.includes(p.status) && TAKES_STOCK.includes(to);
 /** Where a part goes once the cut plan has every copy cut. */
 export const cutDoneStatus = (from: JobStatus): JobStatus => (from === "spares_needed" ? "spares_finished" : "finished");
 
