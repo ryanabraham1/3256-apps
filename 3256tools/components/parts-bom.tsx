@@ -213,7 +213,7 @@ export function PartsBom({ lines, subsystems }: { lines: BomLine[]; subsystems: 
         Things the robots need that we buy, not make. Quantities are for every robot the design is for. Not right? Move a line to the tracker with <b>We make this</b>.
       </p>
 
-      <div className="hscroll no-scrollbar flex gap-2 -mx-4 px-4">
+      <div className="hscroll no-scrollbar flex gap-2 -mx-4 px-4" data-tour="bom-status">
         {(["open", ...COTS_STATUSES, "all"] as Filter[]).map((f) => (
           <button key={f} type="button" className="tile tile-chip text-sm" data-selected={filter === f} onClick={() => setFilter(f)}>
             {f === "open" ? "Not here yet" : f === "all" ? "All" : COTS_LABEL[f]}{" "}
@@ -224,7 +224,7 @@ export function PartsBom({ lines, subsystems }: { lines: BomLine[]; subsystems: 
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-2 items-center">
+      <div className="flex flex-wrap gap-2 items-center" data-tour="bom-controls">
         {bots.length > 1 && (
           <select className="input w-auto" value={bot} onChange={(e) => setBot(e.target.value)} aria-label="Bot">
             <option value="">All bots</option>
@@ -259,7 +259,7 @@ export function PartsBom({ lines, subsystems }: { lines: BomLine[]; subsystems: 
         </button>
       </div>
 
-      <div className="card p-3 flex flex-wrap items-center gap-2 text-sm">
+      <div className="card p-3 flex flex-wrap items-center gap-2 text-sm" data-tour="bom-totals">
         <span>
           <b className="mono">{money(total)}</b> for what&apos;s shown
           {unpriced > 0 && <span style={{ color: "var(--muted)" }}> · {unpriced} without a price</span>}

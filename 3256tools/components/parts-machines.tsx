@@ -27,7 +27,7 @@ export function PartsMachines({ machines, settings, units }: { machines: FabMach
           The “can we make it?” checks hold every part up against these. A spec left blank isn&apos;t guessed — the check just says “not checked” until
           someone measures it.
         </p>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2" data-tour="machines-list">
           {machines.map((m) => {
             const fields = PROCESS_FIELDS[m.process];
             const blank = fields.filter((f) => m[f] === null).length;
@@ -72,6 +72,7 @@ export function PartsMachines({ machines, settings, units }: { machines: FabMach
       </div>
 
       <form
+        data-tour="machines-settings"
         className="card p-4 flex flex-col gap-3"
         onSubmit={(e) => {
           setSaved(false);

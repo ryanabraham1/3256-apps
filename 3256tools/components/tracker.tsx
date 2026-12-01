@@ -648,7 +648,7 @@ export function TrackerTable({
   /** The sheet on desktop: one table that scrolls inside itself, with the header row and Status / Part columns frozen. */
   function deskTable(body: React.ReactNode, scroll: boolean) {
     return (
-      <div ref={scroll ? pageScrollsFirst : undefined} className={`hidden md:block card overflow-auto ${scroll ? "sheet-scroll" : ""}`}>
+      <div ref={scroll ? pageScrollsFirst : undefined} className={`hidden md:block card overflow-auto ${scroll ? "sheet-scroll" : ""}`} data-tour="tracker-table">
         <table className="sheet-table text-sm" style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}>
           <colgroup>
             {cols.map((c) => (
@@ -707,7 +707,7 @@ export function TrackerTable({
             <div className="h-full rounded-full" style={{ width: `${total ? (done / total) * 100 : 0}%`, background: "var(--good)" }} />
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto" data-tour="tracker-actions">
           {!print && <AutoMatchButton />}
           {print && (
             <StlTools
@@ -756,7 +756,7 @@ export function TrackerTable({
       )}
 
       {/* status chips */}
-      <div className="hscroll no-scrollbar flex gap-2 mb-3 -mx-4 px-4">
+      <div className="hscroll no-scrollbar flex gap-2 mb-3 -mx-4 px-4" data-tour="tracker-status">
         {(["open", "all", "missing", ...(print ? [] : ["nostock"]), ...STATUSES[tracker]] as StatusFilter[]).map((s) => {
           const n = counts.get(s) ?? 0;
           if (s !== "open" && s !== "all" && !n && status !== s) return null;
@@ -789,7 +789,7 @@ export function TrackerTable({
       })()}
 
       {/* filters */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4" data-tour="tracker-filters">
         <FilterSelect label="Bot" value={bot} onChange={setBot} options={bots} />
         <FilterSelect label="Subsystem" value={subsystem} onChange={setSubsystem} options={subsystems} />
         <FilterSelect label={print ? "Material" : "Machine"} value={machine} onChange={setMachine} options={machines} />
@@ -797,7 +797,7 @@ export function TrackerTable({
       </div>
 
       {/* add parts like typing a row into the sheet: the name, plus the few things picked from a list */}
-      <div className="card p-2 mb-4">
+      <div className="card p-2 mb-4" data-tour="tracker-add">
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
           <QuickAdd className="input col-span-2 sm:flex-1 sm:min-w-[240px]" placeholder="+ Part name, then Enter (or paste a list)" onAdd={addFromBar} onSheet={setImportText} />
           <input

@@ -5,6 +5,7 @@ import { Header } from "@/components/header";
 import { Realtime } from "@/components/realtime";
 import { CompModeProvider } from "@/components/comp-mode";
 import { OfflineBanner, OfflineProvider, ServiceWorker } from "@/components/offline";
+import { TourRunner } from "@/components/tour";
 
 /**
  * Server clock when this render began, less a margin for clock skew with the database: lets
@@ -31,6 +32,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <main className="flex-1 mx-auto w-full max-w-[1400px] px-4 py-4 sm:py-5 pb-[calc(88px+env(safe-area-inset-bottom))] xl:pb-16">
           {children}
         </main>
+        <TourRunner />
       </OfflineProvider>
     </CompModeProvider>
   );

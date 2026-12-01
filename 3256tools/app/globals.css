@@ -428,3 +428,78 @@ select.cell:hover, select.cell:focus {
 .ctx-menu .ctx-title { padding: 6px 10px 4px; font-size: 12px; font-weight: 600; color: var(--muted); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ctx-toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 10001; padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--surface); font-size: 14px; box-shadow: var(--shadow-md); pointer-events: none; }
 @media (pointer: coarse) { .ctx-menu button { min-height: 44px; } }
+
+/* ── Tutorials (components/tour.tsx) ── nothing here catches clicks except the card. */
+.tour-spotlight {
+  position: fixed;
+  z-index: 9000;
+  border-radius: 12px;
+  outline: 2px solid var(--purple);
+  box-shadow: 0 0 0 9999px color-mix(in srgb, #0f1115 45%, transparent);
+  pointer-events: none;
+  transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease;
+}
+.tour-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background: color-mix(in srgb, #0f1115 35%, transparent);
+  pointer-events: none;
+}
+.tour-card {
+  position: fixed;
+  z-index: 9001;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: min(360px, calc(100vw - 24px));
+  padding: 1rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-md);
+}
+.tour-card[data-placement="center"] {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.tour-card[data-placement="bottom"] {
+  left: 12px;
+  right: 12px;
+  width: auto;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+}
+@media (min-width: 1280px) {
+  .tour-card[data-placement="bottom"] { bottom: 24px; left: auto; right: 24px; width: 360px; }
+}
+.tour-dots { display: flex; gap: 4px; }
+.tour-dots span { width: 18px; height: 4px; border-radius: 2px; background: var(--line); }
+.tour-dots span[data-on="true"] { background: var(--purple); }
+.tour-link { font-size: 14px; color: var(--muted); text-decoration: underline; min-height: 40px; }
+.tour-paused,
+.tour-toast {
+  position: fixed;
+  z-index: 9001;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: calc(100vw - 24px);
+  padding: 0.5rem 0.75rem 0.5rem 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  font-size: 14px;
+}
+.tour-toast a { color: var(--purple); text-decoration: underline; white-space: nowrap; }
+@media (min-width: 1280px) {
+  .tour-paused, .tour-toast { bottom: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-spotlight { transition: none; }
+}

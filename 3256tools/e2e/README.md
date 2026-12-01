@@ -38,6 +38,13 @@ computer.
 - Cut plan: that part is laid out on the stick on the rack; **Mark cut** → confirm marks both
   copies cut, moves the part to Finished, takes 2 × 200 mm plus kerf off the stick, and the
   plan then shows nothing waiting on stock.
+- Tutorials (`tutorials.test.mjs`): every tutorial in `lib/tours.ts` is started from
+  Tutorials (`/learn`) and stepped through to Finish, checking each card's title, its
+  "n of N" count and the page it's on, then that Tutorials shows it done. One more test ends a
+  tutorial part way, resumes it from Tutorials, and ends it with Esc. Each tutorial is recorded
+  as a video in `.verify/e2e/videos/` (in the `e2e-screenshots` artifact in CI), paced to be
+  watchable; `TUTORIAL_PACE=0` skips the pauses. This file runs before `app.test.mjs`, whose
+  last test changes data.
 
 ## Demo videos
 
@@ -56,8 +63,8 @@ using the times the demo writes to `multi-select.chapters.json`, pushes them to 
 ## Adding a test
 
 Add data to `supabase/seed.sql` (fixed ids, names starting "E2E") and a `test(...)` to
-`app.test.mjs` or a new `*.test.mjs`. Tests run one at a time, in order, on a freshly reset
-database; put tests that change data last in their file. Find things by visible text, role and
+`app.test.mjs` or a new `*.test.mjs`. Files run one at a time, `app.test.mjs` last, on a
+freshly reset database; put tests that change data at the end of `app.test.mjs`. Find things by visible text, role and
 aria-label (the app has no `data-testid`s; see `../docs/feature-map.md`).
 
 ## Needs

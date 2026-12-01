@@ -6,7 +6,8 @@
 //      and resets it: every migration in ../supabase/migrations, then
 //      e2e/supabase/seed.sql (the test user and test parts).
 //   2. Builds the app and starts it on http://127.0.0.1:3100 against that database.
-//   3. Runs e2e/*.test.mjs in a real Chromium. Screenshots go to .verify/e2e/.
+//   3. Runs e2e/*.test.mjs in a real Chromium (app.test.mjs last). Screenshots go to
+//      .verify/e2e/, tutorial videos to .verify/e2e/videos/.
 //
 // Needs Docker running, the Supabase CLI (`supabase` on PATH, or set SUPABASE_BIN)
 // and Playwright's Chromium (`npx playwright install chromium`, or BROWSER_CHECK_CHROMIUM).
@@ -143,11 +144,19 @@ for (;;) {
 const demos = args.has("--demos");
 fs.rmSync(path.join(appDir, ".verify", demos ? "e2e-videos" : "e2e"), { recursive: true, force: true });
 const testDir = demos ? path.join(e2eDir, "demos") : e2eDir;
-const tests = fs
-  .readdirSync(testDir)
-  .filter((f) => f.endsWith(demos ? ".demo.mjs" : ".test.mjs"))
-  .map((f) => path.relative(appDir, path.join(testDir, f)));
-const result = run(process.execPath, ["--test", "--test-concurrency=1", ...tests], { env, allowFail: true });
+const suffix = demos ? ".demo.mjs" : ".test.mjs";
+// Each file on its own, app.test.mjs last: its last test changes data (Mark cut)
+// that the others look at, and node --test sorts the files it's given.
+const files = fs.readdirSync(testDir).filter((f) => f.endsWith(suffix));
+const ordered = [...files.filter((f) => f !== "app.test.mjs").sort(), ...files.filter((f) => f === "app.test.mjs")];
+let failed = 0;
+for (const f of ordered) {
+  const rel = path.relative(appDir, path.join(testDir, f));
+  console.log(`\n── ${rel}`);
+  const r = run(process.execPath, ["--test", "--test-concurrency=1", rel], { env, allowFail: true });
+  if (r.status !== 0) failed = r.status ?? 1;
+}
+const result = { status: failed };
 
 stopServer();
 if (result.status !== 0) {
@@ -155,5 +164,5 @@ if (result.status !== 0) {
 }
 if (args.has("--stop")) supabase(["stop"], { allowFail: true });
 else console.log(`\nLocal Supabase is still running. Stop it with: supabase stop --workdir e2e`);
-console.log(demos ? "Videos: .verify/e2e-videos/" : "Screenshots: .verify/e2e/");
+console.log(demos ? "Videos: .verify/e2e-videos/" : "Screenshots: .verify/e2e/  Tutorial videos: .verify/e2e/videos/");
 process.exit(result.status ?? 1);

@@ -6,6 +6,7 @@ import { CompModeProvider } from "@/components/comp-mode";
 import { getWork } from "@/lib/work-data";
 import { WorkProvider } from "@/components/work/work-provider";
 import { WorkWorkspace } from "@/components/work/workspace";
+import { TourRunner } from "@/components/tour";
 export default async function WorkLayout({
   children,
 }: {
@@ -25,6 +26,7 @@ export default async function WorkLayout({
           {children}
         </WorkProvider>
       </main>
+      <TourRunner />
     </CompModeProvider>
   );
 }
