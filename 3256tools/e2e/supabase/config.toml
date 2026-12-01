@@ -51,7 +51,7 @@ jwt_expiry = 3600
 enable_signup = false
 
 [auth.email]
-# Keeps the email/password provider on (the CLI ties it to this setting); the test signs in
-# with a password. New signups stay off through [auth] enable_signup above.
-enable_signup = true
+# Keeps the email/password provider on; the test signs in with a password.
+# New signups stay off through [auth] enable_signup above.
+enabled = true
 enable_confirmations = false
