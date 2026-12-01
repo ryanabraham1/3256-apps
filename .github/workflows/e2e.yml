@@ -52,7 +52,8 @@ jobs:
       - uses: supabase/setup-cli@v1
         if: steps.changed.outputs.run == 'true'
         with:
-          version: latest
+          # pinned: "latest" asks the GitHub API, which rate-limits these runners
+          version: 3.4.0
 
       - name: Install
         if: steps.changed.outputs.run == 'true'
