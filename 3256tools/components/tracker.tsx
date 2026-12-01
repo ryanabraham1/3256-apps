@@ -49,10 +49,10 @@ type StatusFilter = "open" | "all" | "missing" | "nostock" | JobStatus;
 /**
  * Why an uncut stock part can't be cut from what we have: nothing in the
  * stock list matches it, or the stock it matches has none on the rack.
- * Parts already cut (In Progress and on) or sent out don't need stock.
+ * Parts already cut (In Progress with some cut, and on) or sent out don't need stock.
  */
 function noStock(j: FabPart, stock: Stock): string | null {
-  if (!isStockKind(j.kind) || !BEFORE_CUT.includes(j.status)) return null;
+  if (!isStockKind(j.kind) || !(BEFORE_CUT.includes(j.status) || (j.status === "in_progress" && j.cut_qty === 0))) return null;
   if (!j.material_id) return "No matching stock in the stock list";
   const s = stock[j.material_id];
   if (!s) return "No matching stock in the stock list";
@@ -1536,8 +1536,8 @@ function FilterSelect({ label, value, onChange, options }: { label: string; valu
 }
 
 /**
- * Status as a pill you can change in place. Moving a stock part to In
- * Progress / Finished takes its stock off the rack; the note says what.
+ * Status as a pill you can change in place. Moving a stock part to Needs
+ * Deburring / Finished takes its uncut stock off the rack; the note says what.
  */
 /**
  * How many of an in-progress part are made: drag the slider. The count shows
@@ -1904,7 +1904,7 @@ function JobForm({
               <TextField name="designer" label="Design DRI" value={j ? v("designer") : defaults.designer} list="tr-people" />
               <TextField name="dri" label="Fab DRI" value={v("dri")} list="tr-people" />
               </div>
-            <Field label="Cut from (on the rack)" hint="Matched from the material and dims automatically; pick one to lock it. Stock is taken off the rack when the part goes In Progress / Finished.">
+            <Field label="Cut from (on the rack)" hint="Matched from the material and dims automatically; pick one to lock it. Stock is taken off the rack with the cut plan's Mark cut, or when the part goes to Needs Deburring / Finished.">
               <select name="material_id" className="input" defaultValue={j?.material_locked ? (j.material_id ?? "") : "auto"}>
                 <option value="auto">Auto{j?.material_id && !j.material_locked && stock[j.material_id] ? ` (${stock[j.material_id].name})` : ""}</option>
                 <option value="">None</option>
