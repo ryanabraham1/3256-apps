@@ -36,7 +36,7 @@ import {
   toCut,
   trackerOf,
   USES_STOCK,
-  TAKES_STOCK,
+  takesStockOnMove,
   PLAN_STATUSES,
   type CotsStatus,
   type FabPart,
@@ -754,76 +754,124 @@ export async function addCotsPart(fd: FormData): Promise<FabResult<string>> {
 
 /** Edit a part: only the fields the form sent change. */
 export async function updatePart(fd: FormData): Promise<FabResult<string>> {
+  return run(() => editPart(fd));
+}
+
+/** Pick several ids out of a form ("ids", comma-separated). */
+function idsOf(fd: FormData): string[] {
+  const ids = [...new Set(str(fd, "ids").split(",").map((x) => x.trim()).filter(Boolean))];
+  if (!ids.length) throw new Error("Nothing picked");
+  if (ids.length > 500) throw new Error("Pick 500 parts or fewer at a time");
+  return ids;
+}
+
+/** One form per picked part: the same fields, with that part's id. */
+function perPart(fd: FormData, id: string): FormData {
+  const one = new FormData();
+  for (const [k, v] of fd.entries()) if (k !== "ids") one.append(k, v);
+  one.set("id", id);
+  return one;
+}
+
+/**
+ * The same edit on several parts (the tracker's bulk bar). Each part goes
+ * through the same path as editing its cell, one at a time, so a material
+ * change still re-matches stock and a kind change still moves it. Returns
+ * each part's note, and why any part was refused (the rest still save).
+ */
+export async function updateParts(fd: FormData): Promise<FabResult<BulkResult>> {
   return run(async () => {
-    const part = await loadPart(str(fd, "id"));
-    const patch: Record<string, unknown> = sheetFields(fd);
-    if ("name" in patch && !patch.name) throw new Error("Enter the part name");
-    if (fd.has("kind")) {
-      const kind = str(fd, "kind");
-      if (!isPartKind(kind)) throw new Error("Pick a kind");
-      if (kind !== part.kind) patch.kind = kind;
-    } else if ("material_text" in patch && part.kind !== "print" && part.kind === kindFromMaterial(part.material_text)) {
-      // the kind came from the material (a part added with just a name), so it follows a new material
-      const kind = kindFromMaterial(String(patch.material_text));
-      if (kind !== part.kind) patch.kind = kind;
-    }
-    if (fd.has("status")) {
-      const status = str(fd, "status");
-      if (!isJobStatus(status)) throw new Error("Pick a status");
-      if (status !== part.status) {
-        patch.status = status;
-        patch.status_changed_at = new Date().toISOString();
-        if (!fd.has("cut_qty") && backBeforeCut(part, status)) patch.cut_qty = 0;
-      }
-    }
-    if (!fd.has("status") && isPartKind(patch.kind) && patch.kind !== "cots" && part.kind !== "cots") {
-      const destination = trackerOf(patch.kind);
-      if (destination !== trackerOf(part.kind) && !STATUSES[destination].includes(part.status)) {
-        patch.status = "not_started";
-        patch.status_changed_at = new Date().toISOString();
-      }
-    }
-    if (fd.has("length_spec")) patch.length_spec = lengthSpecOf(fd);
-    if (fd.has("cut_qty")) patch.cut_qty = Math.max(0, Math.round(num(fd, "cut_qty") ?? 0));
-    if (fd.has("done_qty")) patch.done_qty = Math.max(0, Math.round(num(fd, "done_qty") ?? 0));
-    // COTS keeps its on-hand count in done_qty; it doesn't carry over to or from the tracker's made count
-    else if (isPartKind(patch.kind) && (patch.kind === "cots") !== (part.kind === "cots") && part.done_qty) patch.done_qty = 0;
-    if (fd.has("material_id")) {
-      const m = str(fd, "material_id");
-      if (m === "auto") {
-        patch.material_id = matchMaterial({ ...part, ...(patch as Partial<FabPart>) }, await getMaterials())?.id ?? null;
-        patch.material_locked = false;
-      } else if (m !== (part.material_id ?? "") || !part.material_locked) {
-        patch.material_id = m || null;
-        patch.material_locked = !!m;
-      }
-    }
-    for (const k of ["size_l_mm", "size_w_mm", "size_t_mm"]) if (fd.has(k)) patch[k] = num(fd, k);
-    if (fd.has("notes")) patch.notes = str(fd, "notes");
-    if (fd.has("vendor")) patch.vendor = str(fd, "vendor");
-    if (fd.has("url")) patch.url = str(fd, "url");
-    if (fd.has("part_number")) patch.part_number = str(fd, "part_number");
-    if (fd.has("pack_size")) patch.pack_size = packOf(fd);
-    if (fd.has("unit_price")) patch.unit_price = priceOf(fd);
-    if (fd.has("cots_status")) {
-      const cs = str(fd, "cots_status");
-      if (!COTS_STATUSES.includes(cs as CotsStatus)) throw new Error("Pick a buying status");
-      patch.cots_status = cs;
-    }
-    if (["material_text", "stock_dims", "length_text", "kind"].some((k) => k in patch && patch[k] !== part[k as keyof FabPart])) await fillFromText(patch, part);
-    const changed = Object.keys(patch).filter((k) => {
-      const before = part[k as keyof FabPart];
-      return !["status_changed_at", "material_locked"].includes(k) && JSON.stringify(before ?? null) !== JSON.stringify(patch[k] ?? null);
-    });
-    if (!changed.length && !("material_locked" in patch)) return "";
-    const { error } = await db().from("fab_parts").update(patch).eq("id", part.id);
-    if (error) throw error;
-    if (patch.status) await logPart(part.id, "stage", { from: part.status, to: patch.status, by: str(fd, "by") });
-    const other = changed.filter((k) => k !== "status");
-    if (other.length) await logPart(part.id, "edit", { fields: other.join(", ") });
-    if (patch.status && patch.cut_qty === 0 && part.cut_qty > 0 && !fd.has("cut_qty")) return UNCUT_NOTE;
-    return patch.status ? stockForStatus({ ...part, ...(patch as Partial<FabPart>), status: part.status }, patch.status as JobStatus) : "";
+    if (fd.has("status")) throw new Error("Change status with setPartsStatus");
+    return eachPart(idsOf(fd), (id) => editPart(perPart(fd, id)));
   });
+}
+
+export type BulkResult = { notes: Record<string, string>; failed: Record<string, string> };
+
+/** Run a per-part change on each id in turn (never in parallel: status changes can take stock off the rack). */
+async function eachPart(ids: string[], fn: (id: string) => Promise<string | void>): Promise<BulkResult> {
+  const out: BulkResult = { notes: {}, failed: {} };
+  for (const id of ids) {
+    try {
+      const note = await fn(id);
+      if (note) out.notes[id] = note;
+    } catch (e) {
+      out.failed[id] = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String(e.message) : String(e);
+    }
+  }
+  if (ids.length && Object.keys(out.failed).length === ids.length) throw new Error(Object.values(out.failed)[0]);
+  return out;
+}
+
+async function editPart(fd: FormData): Promise<string> {
+  const part = await loadPart(str(fd, "id"));
+  const patch: Record<string, unknown> = sheetFields(fd);
+  if ("name" in patch && !patch.name) throw new Error("Enter the part name");
+  if (fd.has("kind")) {
+    const kind = str(fd, "kind");
+    if (!isPartKind(kind)) throw new Error("Pick a kind");
+    if (kind !== part.kind) patch.kind = kind;
+  } else if ("material_text" in patch && part.kind !== "print" && part.kind === kindFromMaterial(part.material_text)) {
+    // the kind came from the material (a part added with just a name), so it follows a new material
+    const kind = kindFromMaterial(String(patch.material_text));
+    if (kind !== part.kind) patch.kind = kind;
+  }
+  if (fd.has("status")) {
+    const status = str(fd, "status");
+    if (!isJobStatus(status)) throw new Error("Pick a status");
+    if (status !== part.status) {
+      patch.status = status;
+      patch.status_changed_at = new Date().toISOString();
+      if (!fd.has("cut_qty") && backBeforeCut(part, status)) patch.cut_qty = 0;
+    }
+  }
+  if (!fd.has("status") && isPartKind(patch.kind) && patch.kind !== "cots" && part.kind !== "cots") {
+    const destination = trackerOf(patch.kind);
+    if (destination !== trackerOf(part.kind) && !STATUSES[destination].includes(part.status)) {
+      patch.status = "not_started";
+      patch.status_changed_at = new Date().toISOString();
+    }
+  }
+  if (fd.has("length_spec")) patch.length_spec = lengthSpecOf(fd);
+  if (fd.has("cut_qty")) patch.cut_qty = Math.max(0, Math.round(num(fd, "cut_qty") ?? 0));
+  if (fd.has("done_qty")) patch.done_qty = Math.max(0, Math.round(num(fd, "done_qty") ?? 0));
+  // COTS keeps its on-hand count in done_qty; it doesn't carry over to or from the tracker's made count
+  else if (isPartKind(patch.kind) && (patch.kind === "cots") !== (part.kind === "cots") && part.done_qty) patch.done_qty = 0;
+  if (fd.has("material_id")) {
+    const m = str(fd, "material_id");
+    if (m === "auto") {
+      patch.material_id = matchMaterial({ ...part, ...(patch as Partial<FabPart>) }, await getMaterials())?.id ?? null;
+      patch.material_locked = false;
+    } else if (m !== (part.material_id ?? "") || !part.material_locked) {
+      patch.material_id = m || null;
+      patch.material_locked = !!m;
+    }
+  }
+  for (const k of ["size_l_mm", "size_w_mm", "size_t_mm"]) if (fd.has(k)) patch[k] = num(fd, k);
+  if (fd.has("notes")) patch.notes = str(fd, "notes");
+  if (fd.has("vendor")) patch.vendor = str(fd, "vendor");
+  if (fd.has("url")) patch.url = str(fd, "url");
+  if (fd.has("part_number")) patch.part_number = str(fd, "part_number");
+  if (fd.has("pack_size")) patch.pack_size = packOf(fd);
+  if (fd.has("unit_price")) patch.unit_price = priceOf(fd);
+  if (fd.has("cots_status")) {
+    const cs = str(fd, "cots_status");
+    if (!COTS_STATUSES.includes(cs as CotsStatus)) throw new Error("Pick a buying status");
+    patch.cots_status = cs;
+  }
+  if (["material_text", "stock_dims", "length_text", "kind"].some((k) => k in patch && patch[k] !== part[k as keyof FabPart])) await fillFromText(patch, part);
+  const changed = Object.keys(patch).filter((k) => {
+    const before = part[k as keyof FabPart];
+    return !["status_changed_at", "material_locked"].includes(k) && JSON.stringify(before ?? null) !== JSON.stringify(patch[k] ?? null);
+  });
+  if (!changed.length && !("material_locked" in patch)) return "";
+  const { error } = await db().from("fab_parts").update(patch).eq("id", part.id);
+  if (error) throw error;
+  if (patch.status) await logPart(part.id, "stage", { from: part.status, to: patch.status, by: str(fd, "by") });
+  const other = changed.filter((k) => k !== "status");
+  if (other.length) await logPart(part.id, "edit", { fields: other.join(", ") });
+  if (patch.status && patch.cut_qty === 0 && part.cut_qty > 0 && !fd.has("cut_qty")) return UNCUT_NOTE;
+  return patch.status ? stockForStatus({ ...part, ...(patch as Partial<FabPart>), status: part.status }, patch.status as JobStatus) : "";
 }
 
 /**
@@ -1018,22 +1066,36 @@ export async function setPartsSubsystem(fd: FormData): Promise<FabResult> {
  * back before cut clears its cut count so it shows on the cut plan.
  */
 export async function setPartStatus(fd: FormData): Promise<FabResult<string>> {
+  return run(() => changeStatus(str(fd, "id"), str(fd, "status"), str(fd, "by")));
+}
+
+/**
+ * Change the status of several parts (the tracker's bulk bar). Each one goes
+ * through exactly what a single change does, one part at a time, so a stock
+ * part moved to Finished takes only its own uncut stock off the rack, once.
+ */
+export async function setPartsStatus(fd: FormData): Promise<FabResult<BulkResult>> {
   return run(async () => {
-    const part = await loadPart(str(fd, "id"));
     const status = str(fd, "status");
     if (!isJobStatus(status)) throw new Error("Pick a status");
-    if (status === part.status) return "";
-    const patch: Record<string, unknown> = { status, status_changed_at: new Date().toISOString() };
-    // moved back to before it was cut (not Spares Needed, where what's made stays
-    // made): it needs cutting again, so it's back on the cut plan
-    const uncut = backBeforeCut(part, status);
-    if (uncut) patch.cut_qty = 0;
-    const { error } = await db().from("fab_parts").update(patch).eq("id", part.id);
-    if (error) throw error;
-    await logPart(part.id, "stage", { from: part.status, to: status, by: str(fd, "by"), uncut: uncut ? part.cut_qty : null });
-    if (uncut) return UNCUT_NOTE;
-    return stockForStatus(part, status);
+    return eachPart(idsOf(fd), (id) => changeStatus(id, status, str(fd, "by")));
   });
+}
+
+async function changeStatus(id: string, status: string, by: string): Promise<string> {
+  const part = await loadPart(id);
+  if (!isJobStatus(status)) throw new Error("Pick a status");
+  if (status === part.status) return "";
+  const patch: Record<string, unknown> = { status, status_changed_at: new Date().toISOString() };
+  // moved back to before it was cut (not Spares Needed, where what's made stays
+  // made): it needs cutting again, so it's back on the cut plan
+  const uncut = backBeforeCut(part, status);
+  if (uncut) patch.cut_qty = 0;
+  const { error } = await db().from("fab_parts").update(patch).eq("id", part.id);
+  if (error) throw error;
+  await logPart(part.id, "stage", { from: part.status, to: status, by, uncut: uncut ? part.cut_qty : null });
+  if (uncut) return UNCUT_NOTE;
+  return stockForStatus(part, status);
 }
 
 /**
@@ -1048,7 +1110,7 @@ const UNCUT_NOTE = "Back on the cut plan. The stock taken for it is still marked
 
 /** When a status change means the part got made, take what's still uncut off the rack. */
 async function stockForStatus(part: FabPart, to: JobStatus): Promise<string> {
-  if (!isStockKind(part.kind) || !PLAN_STATUSES.includes(part.status) || !TAKES_STOCK.includes(to)) return "";
+  if (!takesStockOnMove(part, to)) return "";
   if (!part.material_id) return "No stock material set, so nothing was taken off the rack.";
   const { data: d } = part.design_id ? await db().from("fab_designs").select("copies").eq("id", part.design_id).maybeSingle() : { data: null };
   const count = toCut(part, (d?.copies as number) ?? 1);
@@ -1244,6 +1306,17 @@ export async function deletePart(fd: FormData): Promise<FabResult> {
     await removeStoredFiles([id]);
     const { error } = await db().from("fab_parts").delete().eq("id", id);
     if (error) throw error;
+  });
+}
+
+/** Delete several parts and their attached files (the bulk bar, after its confirmation). Returns how many went. */
+export async function deleteParts(fd: FormData): Promise<FabResult<number>> {
+  return run(async () => {
+    const ids = idsOf(fd);
+    await removeStoredFiles(ids);
+    const { data, error } = await db().from("fab_parts").delete().in("id", ids).select("id");
+    if (error) throw error;
+    return (data ?? []).length;
   });
 }
 

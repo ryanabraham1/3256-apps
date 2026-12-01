@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { addCotsPart, editCotsParts, findCotsLinks, setCotsStatus, setPartsSubsystem, setSpares, updatePart } from "@/app/parts-actions";
 import { COTS_LABEL, COTS_STATUSES, COTS_TONE, KIND_LABEL, multiplierOf, PART_KINDS, SPARE_LABEL, SPARE_MODES, type CotsStatus, type SpareMode } from "@/lib/parts";
+import { pickAll, pickRows } from "@/lib/pick";
 import { Empty } from "./ui";
-import { DeletePartSheet } from "./delete-part-sheet";
+import { DeletePartSheet, DeletePartsSheet } from "./delete-part-sheet";
 import { Sheet } from "./sheet";
 import { ErrorText, Field, SubmitButton, useFabAction } from "./fab-ui";
 
@@ -101,6 +102,9 @@ export function PartsBom({ lines, subsystems }: { lines: BomLine[]; subsystems: 
   const [mech, setMech] = useState("");
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  // the last line clicked, for shift-click
+  const anchor = useRef<string | null>(null);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   // split into a section per subsystem, or one list of everything (remembered per browser)
   const grouped = useSyncExternalStore(groupSubscribe, groupedNow, () => true);
   const [copied, setCopied] = useState<string | null>(null);
@@ -144,6 +148,8 @@ export function PartsBom({ lines, subsystems }: { lines: BomLine[]; subsystems: 
     : shown.length
       ? [[ALL, shown]]
       : [];
+  // lines in the order they're on screen, for shift-click
+  const order = sections.flatMap(([, rows]) => rows.map((l) => l.id));
 
   const flash = (what: string) => {
     setCopied(what);
@@ -287,6 +293,9 @@ export function PartsBom({ lines, subsystems }: { lines: BomLine[]; subsystems: 
               Mark {COTS_LABEL[s].toLowerCase()}
             </button>
           ))}
+          <button type="button" className="btn btn-danger text-sm" onClick={() => setBulkDeleting(true)}>
+            Delete…
+          </button>
           <button type="button" className="text-sm underline ml-auto" onClick={() => setPicked(new Set())}>
             clear
           </button>
@@ -354,18 +363,14 @@ export function PartsBom({ lines, subsystems }: { lines: BomLine[]; subsystems: 
             type="checkbox"
             checked={shown.every((l) => picked.has(l.id))}
             onChange={(e) => {
-              const on = e.target.checked;
-              setPicked((p) => {
-                const n = new Set(p);
-                for (const l of shown) {
-                  if (on) n.add(l.id);
-                  else n.delete(l.id);
-                }
-                return n;
-              });
+              setPicked((p) => pickAll(p, shown.map((l) => l.id), e.target.checked));
+              anchor.current = null;
             }}
           />
           Pick all shown ({shown.length})
+          <span className="text-xs" style={{ color: "var(--muted)" }}>
+            · shift-click a box to pick a run
+          </span>
         </label>
       )}
 
@@ -386,14 +391,10 @@ export function PartsBom({ lines, subsystems }: { lines: BomLine[]; subsystems: 
                   onEdit={() => setEditing(l)}
                   onDelete={() => setDeleting(l)}
                   picked={picked.has(l.id)}
-                  onPick={() =>
-                    setPicked((s) => {
-                      const n = new Set(s);
-                      if (n.has(l.id)) n.delete(l.id);
-                      else n.add(l.id);
-                      return n;
-                    })
-                  }
+                  onPick={(shift) => {
+                    setPicked((s) => pickRows(s, order, anchor.current, l.id, shift));
+                    anchor.current = l.id;
+                  }}
                 />
               ))}
             </ul>
@@ -417,6 +418,14 @@ export function PartsBom({ lines, subsystems }: { lines: BomLine[]; subsystems: 
           />
         )}
       </Sheet>
+      {bulkDeleting && (
+        <DeletePartsSheet
+          parts={lines.filter((l) => picked.has(l.id))}
+          noun="line"
+          onClose={() => setBulkDeleting(false)}
+          onDeleted={(ids) => setPicked((p) => new Set([...p].filter((id) => !ids.includes(id))))}
+        />
+      )}
       {deleting && (
         <DeletePartSheet
           part={deleting}
@@ -667,14 +676,20 @@ function EditLine({ l, mechs, onDone }: { l: BomLine; mechs: string[]; onDone: (
   );
 }
 
-function Row({ l, picked, onPick, onEdit, onDelete }: { l: BomLine; picked: boolean; onPick: () => void; onEdit: () => void; onDelete: () => void }) {
+function Row({ l, picked, onPick, onEdit, onDelete }: { l: BomLine; picked: boolean; onPick: (shift: boolean) => void; onEdit: () => void; onDelete: () => void }) {
   const status = useFabAction(setCotsStatus);
   const move = useFabAction(updatePart);
   const [shown, setShown] = useState(l.status);
   const cur = status.error ? l.status : shown;
   return (
     <li className="p-3 flex flex-wrap items-start gap-3" style={{ borderColor: "var(--line)", opacity: cur === "have" ? 0.65 : 1 }}>
-      <input type="checkbox" className="mt-1.5" checked={picked} onChange={onPick} aria-label={`Pick ${l.name}`} />
+      <input
+        type="checkbox"
+        className="mt-1.5 pick-box"
+        checked={picked}
+        onChange={(e) => onPick("shiftKey" in e.nativeEvent && (e.nativeEvent as MouseEvent).shiftKey)}
+        aria-label={`Pick ${l.name}`}
+      />
       <Amount l={l} />
       <div className="min-w-0 flex-1 basis-36">
         <button type="button" className="font-medium break-words text-left hover:underline" onClick={onEdit}>
