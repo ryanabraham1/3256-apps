@@ -25,6 +25,9 @@ const COTS = ["E2E bearing 1/2in", "E2E bolt pack", "E2E belt 60T", "E2E pulley 
   id: id(20 + i),
   name,
   kind: "cots",
+  // One insert takes the union of both lists' columns and sends null for any a row leaves
+  // out, so every row names the same columns (status is the table's default here).
+  status: "not_started",
   quantity: 2,
   bot: "E2E bot",
 }));
