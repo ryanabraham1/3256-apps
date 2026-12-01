@@ -1,8 +1,8 @@
 import { getFabSettings, getLocations, getMaterials, getStockPieces, getUnits } from "@/lib/fab-data";
 import { getDesigns, getMachines, getParts, getPartsSettings } from "@/lib/parts-data";
 import { checkPart } from "@/lib/dfm";
-import { AFTER_CUT, isStockKind, needed, PLAN_STATUSES, planLeft } from "@/lib/parts";
-import { PartsPlan, type PlanPart, type SparePart } from "@/components/parts-plan";
+import { cutButInProgress, isStockKind, needed, PLAN_STATUSES, planLeft } from "@/lib/parts";
+import { PartsPlan, type CutPart, type PlanPart, type SparePart } from "@/components/parts-plan";
 import { PageHead, UnitsToggle } from "@/components/fab-ui";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +27,8 @@ export default async function PlanPage() {
   const matById = new Map(materials.map((m) => [m.id, m]));
 
   const plan: PlanPart[] = [];
+  // In Progress with every copy already cut: nothing to lay out, just to mark done
+  const alreadyCut: CutPart[] = [];
   // every stock part of a design being built, to pick spares from (done ones too)
   const spareable: SparePart[] = parts
     .filter((p) => isStockKind(p.kind) && p.status !== "not_needed" && p.status !== "outsourced" && !(p.design_id && !designById.has(p.design_id)))
@@ -46,8 +48,9 @@ export default async function PlanPage() {
     // parts of archived designs are out; parts added by hand without a design are in
     if (p.design_id && !designById.has(p.design_id)) continue;
     const copies = p.design_id ? (designById.get(p.design_id)?.copies ?? 1) : 1;
-    // In Progress shows until it's marked made, whether or not its stock already came off the rack
+    // what's still to cut; In Progress parts stay on until "Mark cut" moves them to Finished
     const left = planLeft(p, copies);
+    if (cutButInProgress(p, copies)) alreadyCut.push({ id: p.id, name: p.name, bot: p.bot, count: needed(p, copies) });
     if (!left) continue;
     const material = p.material_id ? (matById.get(p.material_id) ?? null) : null;
     const dfm = checkPart({ part: p, material, machines, processProp: settings.onshape_process_prop, units });
@@ -59,8 +62,6 @@ export default async function PlanPage() {
       status: p.status,
       design_id: p.design_id,
       toCut: left,
-      // moved to In Progress on the board, which already took its stock off the rack
-      taken: p.status === AFTER_CUT && p.cut_qty >= needed(p, copies),
       spare: p.spare_qty,
       material_id: material?.id ?? null,
       material_text: p.material_text,
@@ -86,6 +87,7 @@ export default async function PlanPage() {
       <PartsPlan
         parts={plan}
         spareable={spareable}
+        alreadyCut={alreadyCut}
         designs={designs.map((d) => ({ id: d.id, name: d.name, copies: d.copies }))}
         materials={materials}
         pieces={pieces}

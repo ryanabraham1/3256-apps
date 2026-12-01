@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { commitSheet, commitStick, markPlanInProgress, setNestGap, setSpares } from "@/app/parts-actions";
+import { commitSheet, commitStick, markPlanDone, markPlanInProgress, setNestGap, setSpares } from "@/app/parts-actions";
 import { addOrder } from "@/app/fab-actions";
 import { isSheet, materialName, type FabLocation, type FabMaterial, type FabPiece } from "@/lib/fab";
 import { BEFORE_CUT, KIND_LABEL, PLAN_STATUSES, SPARE_LABEL, SPARE_MODES, thickLabel, type FabMachine, type PartKind } from "@/lib/parts";
@@ -24,8 +24,6 @@ export interface PlanPart {
   status: JobStatus;
   design_id: string | null;
   toCut: number;
-  /** In Progress with its stock already taken off the rack (moved there on the board) */
-  taken: boolean;
   /** spares included in the count */
   spare: number;
   material_id: string | null;
@@ -36,6 +34,14 @@ export interface PlanPart {
   thick: number | null;
   geometry: { loops: Loop[]; width: number; height: number } | null;
   dfm: { level: Level; why: string | null; warns: number; machineId: string | null };
+}
+
+/** In Progress with every copy already cut: shown to be marked done, not laid out. */
+export interface CutPart {
+  id: string;
+  name: string;
+  bot: string;
+  count: number;
 }
 
 /** A stock part spares can be added to, cut or not. */
@@ -73,6 +79,7 @@ interface Group {
 export function PartsPlan({
   parts,
   spareable,
+  alreadyCut,
   designs,
   materials,
   pieces,
@@ -85,6 +92,7 @@ export function PartsPlan({
 }: {
   parts: PlanPart[];
   spareable: SparePart[];
+  alreadyCut: CutPart[];
   designs: { id: string; name: string; copies: number }[];
   materials: FabMaterial[];
   pieces: FabPiece[];
@@ -112,7 +120,6 @@ export function PartsPlan({
   // workflow order, just the statuses that have parts
   const statusChips = STATUSES.machining.filter((st) => PLAN_STATUSES.includes(st) && byStatus.has(st));
   const inScope = parts.filter((p) => !(p.design_id && off.has(p.design_id)) && shown.has(p.status));
-  const takenCount = inScope.filter((p) => p.taken).length;
   const cantMake = inScope.filter((p) => p.dfm.level === "fail");
   const risky = inScope.filter((p) => p.dfm.level === "warn");
   const noMaterial = inScope.filter((p) => p.dfm.level !== "fail" && !p.material_id);
@@ -247,11 +254,10 @@ export function PartsPlan({
         )}
         {shown.has("in_progress") && byStatus.has("in_progress") && (
           <p className="text-xs" style={{ color: "var(--muted)" }}>
-            In Progress parts stay here until they&rsquo;re marked made.
-            {takenCount > 0 &&
-              ` ${takenCount} of them already had their stock taken off the rack when they moved to In Progress on the board, so “Mark cut” on their sheet or stick would take stock for them a second time.`}
+            In Progress parts stay here until they&rsquo;re marked cut, then move to Finished.
           </p>
         )}
+        {shown.has("in_progress") && alreadyCut.length > 0 && <AlreadyCut parts={alreadyCut} />}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <Big label="Parts to cut" value={`${totalCopies}`} sub={`${planned.length} different`} />
           <Big label="From the rack" value={`${fromStock}`} sub="sheets / sticks" tone="good" />
@@ -884,7 +890,7 @@ function SheetCard({
             className="btn btn-primary text-sm"
             pending={commit.pending}
             label="Mark cut"
-            message={`${s.yield > 0.85 ? "This sheet gets used up" : "The cut areas get marked unusable on this sheet"}, and ${s.placements.length} part${s.placements.length > 1 ? "s" : ""} count as cut. You can undo it from the stock log.`}
+            message={`${s.yield > 0.85 ? "This sheet gets used up" : "The cut areas get marked unusable on this sheet"}, and ${s.placements.length} part${s.placements.length > 1 ? "s" : ""} count as cut. Parts with every copy cut move to Finished. You can undo the cut from the stock log.`}
             onConfirm={() => commit.call({ plan: JSON.stringify({ pieceId: s.pieceId, w: s.w, l: s.l, placements: s.placements, yield: s.yield, gap, project }) })}
           />
         )}
@@ -896,8 +902,44 @@ function SheetCard({
 }
 
 /**
+ * In Progress parts already counted as cut (their stock came off the rack
+ * earlier), so they aren't laid out again: listed here to be marked done.
+ */
+function AlreadyCut({ parts }: { parts: CutPart[] }) {
+  const a = useFabAction(markPlanDone);
+  return (
+    <div className="card p-3 flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium">
+          Cut already, still In Progress <span className="mono" style={{ color: "var(--muted)" }}>{parts.length}</span>
+        </span>
+        <button type="button" className="btn btn-ghost text-sm ml-auto" disabled={a.pending} onClick={() => a.call({ ids: parts.map((p) => p.id).join(",") })} title="Moves them to Finished. No more stock is taken.">
+          {a.pending ? "Working…" : "Mark all done"}
+        </button>
+      </div>
+      <p className="text-xs" style={{ color: "var(--muted)" }}>
+        Their stock already came off the rack, so they aren&rsquo;t laid out again.
+      </p>
+      <ul className="flex flex-col gap-1 text-sm">
+        {parts.map((p) => (
+          <li key={p.id} className="flex items-center gap-2">
+            <span className="min-w-0 truncate">{p.name}</span>
+            {p.bot && <span className="text-xs" style={{ color: "var(--muted)" }}>{p.bot}</span>}
+            <span className="mono text-xs" style={{ color: "var(--muted)" }}>×{p.count}</span>
+            <button type="button" className="btn btn-ghost text-xs ml-auto" disabled={a.pending} onClick={() => a.call({ ids: p.id })}>
+              Mark done
+            </button>
+          </li>
+        ))}
+      </ul>
+      <ErrorText error={a.error} />
+    </div>
+  );
+}
+
+/**
  * Move every part on a layout that hasn't started to In Progress (being cut
- * now). Status only: the stock comes off with "Mark cut".
+ * now). Status only: the stock comes off with "Mark cut", which moves them to Finished.
  */
 function MarkInProgress({ ids, statusById }: { ids: string[]; statusById: Map<string, JobStatus> }) {
   const todo = ids.filter((id) => BEFORE_CUT.includes(statusById.get(id) ?? "in_progress"));
@@ -964,7 +1006,7 @@ function StickCard({
             className="btn btn-primary text-sm"
             pending={commit.pending}
             label="Mark cut"
-            message={`${s.cuts.length} cut${s.cuts.length > 1 ? "s" : ""} come off this ${fmtLength(s.len, units)} stick, leaving ${fmtLength(s.leftover, units)}. You can undo it from the stock log.`}
+            message={`${s.cuts.length} cut${s.cuts.length > 1 ? "s" : ""} come off this ${fmtLength(s.len, units)} stick, leaving ${fmtLength(s.leftover, units)}. Parts with every copy cut move to Finished. You can undo the cut from the stock log.`}
             onConfirm={() => commit.call({ plan: JSON.stringify({ pieceId: s.pieceId, len: s.len, cuts: s.cuts.map((c) => ({ partId: c.id, len: c.len })), project }) })}
           />
         )}

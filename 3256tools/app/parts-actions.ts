@@ -9,6 +9,8 @@ import { cutLinear, cutSheet, type FabResult } from "@/app/fab-actions";
 import {
   AFTER_CUT,
   BEFORE_CUT,
+  cutButInProgress,
+  cutDoneStatus,
   fileKind,
   guessKind,
   isLengthKind,
@@ -34,6 +36,8 @@ import {
   toCut,
   trackerOf,
   USES_STOCK,
+  TAKES_STOCK,
+  PLAN_STATUSES,
   type CotsStatus,
   type FabPart,
   type LengthSpec,
@@ -1007,9 +1011,11 @@ export async function setPartsSubsystem(fd: FormData): Promise<FabResult> {
 
 /**
  * Change a part's status (board drag, table dropdown, part page). A stock
- * part leaving Not Started / Have CAM for In Progress / Finished takes its
- * stock off the rack automatically; the returned note says what was taken.
- * Moving it back before cut clears its cut count so it shows on the cut plan.
+ * part on the cut plan (waiting on stock or In Progress) moved to Needs
+ * Deburring / Finished takes its uncut stock off the rack automatically; the
+ * returned note says what was taken. Moving it to In Progress doesn't: it
+ * stays on the cut plan and its stock comes off with "Mark cut". Moving it
+ * back before cut clears its cut count so it shows on the cut plan.
  */
 export async function setPartStatus(fd: FormData): Promise<FabResult<string>> {
   return run(async () => {
@@ -1042,7 +1048,7 @@ const UNCUT_NOTE = "Back on the cut plan. The stock taken for it is still marked
 
 /** When a status change means the part got made, take what's still uncut off the rack. */
 async function stockForStatus(part: FabPart, to: JobStatus): Promise<string> {
-  if (!isStockKind(part.kind) || !BEFORE_CUT.includes(part.status) || !USES_STOCK.includes(to)) return "";
+  if (!isStockKind(part.kind) || !PLAN_STATUSES.includes(part.status) || !TAKES_STOCK.includes(to)) return "";
   if (!part.material_id) return "No stock material set, so nothing was taken off the rack.";
   const { data: d } = part.design_id ? await db().from("fab_designs").select("copies").eq("id", part.design_id).maybeSingle() : { data: null };
   const count = toCut(part, (d?.copies as number) ?? 1);
@@ -1387,7 +1393,8 @@ interface CommitCount {
 
 /**
  * After cutting: bump each part's cut count. From the cut plan (`advance`),
- * a part still waiting on stock moves to In Progress once every copy is cut.
+ * a part on the plan (waiting on stock or In Progress) moves to Finished
+ * (Spares Needed to Spares Finished) once every copy is cut.
  */
 async function markCut(counts: CommitCount[], what: string, advance = true) {
   const byPart = new Map<string, number>();
@@ -1398,8 +1405,8 @@ async function markCut(counts: CommitCount[], what: string, advance = true) {
     const need = needed(part, (d?.copies as number) ?? 1);
     const cut_qty = part.cut_qty + n;
     const patch: Record<string, unknown> = { cut_qty };
-    if (advance && isStockKind(part.kind) && cut_qty >= need && BEFORE_CUT.includes(part.status)) {
-      patch.status = AFTER_CUT;
+    if (advance && isStockKind(part.kind) && cut_qty >= need && PLAN_STATUSES.includes(part.status)) {
+      patch.status = cutDoneStatus(part.status);
       patch.status_changed_at = new Date().toISOString();
     }
     const { error } = await db().from("fab_parts").update(patch).eq("id", partId);
@@ -1433,6 +1440,35 @@ export async function markPlanInProgress(fd: FormData): Promise<FabResult<number
     await Promise.all(
       moving.flatMap((id) => [logPart(id, "stage", { from: from.get(id), to: AFTER_CUT, by, from_plan: true }), logPart(id, "assign", { name: by, mode: "add" })]),
     );
+    return moving.length;
+  });
+}
+
+/**
+ * From the cut plan: In Progress parts already counted as cut (their stock came
+ * off the rack earlier) move to Finished. No stock is taken. Anything not
+ * fully cut, or no longer In Progress, is left alone.
+ */
+export async function markPlanDone(fd: FormData): Promise<FabResult<number>> {
+  return run(async () => {
+    const ids = [...new Set(str(fd, "ids").split(",").filter(Boolean))];
+    if (!ids.length) throw new Error("Nothing picked");
+    const { data, error } = await db().from("fab_parts").select("id, kind, status, quantity, spare_qty, cut_qty, design_id").in("id", ids);
+    if (error) throw error;
+    const rows = (data ?? []) as Pick<FabPart, "id" | "kind" | "status" | "quantity" | "spare_qty" | "cut_qty" | "design_id">[];
+    const designIds = [...new Set(rows.map((r) => r.design_id).filter((x): x is string => !!x))];
+    const copies = new Map<string, number>();
+    if (designIds.length) {
+      const { data: ds, error: e } = await db().from("fab_designs").select("id, copies").in("id", designIds);
+      if (e) throw e;
+      for (const d of ds ?? []) copies.set(d.id as string, (d.copies as number) ?? 1);
+    }
+    const moving = rows.filter((r) => isStockKind(r.kind) && cutButInProgress(r, r.design_id ? (copies.get(r.design_id) ?? 1) : 1)).map((r) => r.id);
+    if (!moving.length) return 0;
+    const by = (await requireWorkUser()).name;
+    const { error: e } = await db().from("fab_parts").update({ status: "finished", status_changed_at: new Date().toISOString() }).in("id", moving);
+    if (e) throw e;
+    await Promise.all(moving.map((id) => logPart(id, "stage", { from: AFTER_CUT, to: "finished", by, from_plan: true })));
     return moving.length;
   });
 }

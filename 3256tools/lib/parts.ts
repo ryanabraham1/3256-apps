@@ -43,16 +43,21 @@ export const STOCK_KINDS: PartKind[] = ["plate", "tube", "shaft"];
 export const isStockKind = (k: PartKind) => STOCK_KINDS.includes(k);
 
 /**
- * Statuses where the stock hasn't been cut yet. Moving a stock part out of
- * these (to In Progress / Finished) is when it comes off the rack; the cut
- * plan's "Mark cut" moves it to In Progress.
+ * Statuses where the stock hasn't been cut yet. In Progress means it's being
+ * cut: it stays on the cut plan, and its stock comes off the rack with the
+ * plan's "Mark cut", which moves it to Finished once every copy is cut.
+ * Moving it straight to Needs Deburring / Finished takes what's still uncut.
  */
 export const BEFORE_CUT: JobStatus[] = ["not_started", "cad_done", "cad_revise", "have_cam", "cam_revise", "spares_needed"];
 export const AFTER_CUT: JobStatus = "in_progress";
-/** What the cut plan can show: parts waiting on stock, and In Progress ones on request. */
+/** What the cut plan shows: parts waiting on stock, and In Progress ones being cut. */
 export const PLAN_STATUSES: JobStatus[] = [...BEFORE_CUT, "in_progress"];
-/** Moving from a before-cut status to one of these means the stock got used. */
+/** Statuses past cutting: moving a part out of these back before cut clears its cut count. */
 export const USES_STOCK: JobStatus[] = ["in_progress", "needs_deburring", "finished", "spares_finished"];
+/** Moving a part on the plan to one of these means it got made, so its uncut stock comes off the rack. */
+export const TAKES_STOCK: JobStatus[] = ["needs_deburring", "finished", "spares_finished"];
+/** Where a part goes once the cut plan has every copy cut. */
+export const cutDoneStatus = (from: JobStatus): JobStatus => (from === "spares_needed" ? "spares_finished" : "finished");
 
 /** Cut to length from stick stock: tubes, bars and rods (lathe/saw work). */
 export const isLengthKind = (k: PartKind) => k === "tube" || k === "shaft";
@@ -554,16 +559,20 @@ export function toCut(p: Pick<FabPart, "quantity" | "spare_qty" | "cut_qty">, co
 }
 
 /**
- * How many copies of a stock part the cut plan shows. Before cut: what hasn't
- * been cut. In Progress: what isn't marked made yet, whatever the cut count
- * says, so a part shows the same however it got to In Progress (the board
- * takes its stock right away and fills the cut count; the plan's "Mark in
- * progress" doesn't). Anything else is off the plan.
+ * How many copies of a stock part the cut plan shows: what hasn't been cut,
+ * for parts waiting on stock and In Progress ones. Anything else is off the plan.
  */
-export function planLeft(p: Pick<FabPart, "status" | "quantity" | "spare_qty" | "cut_qty" | "done_qty">, copies = 1): number {
-  if (BEFORE_CUT.includes(p.status)) return toCut(p, copies);
-  if (p.status === AFTER_CUT) return Math.max(0, needed(p, copies) - p.done_qty);
-  return 0;
+export function planLeft(p: Pick<FabPart, "status" | "quantity" | "spare_qty" | "cut_qty">, copies = 1): number {
+  return PLAN_STATUSES.includes(p.status) ? toCut(p, copies) : 0;
+}
+
+/**
+ * In Progress with every copy already counted as cut, so it isn't laid out on
+ * the plan again: stock taken when it moved to In Progress on the board (as it
+ * used to), or cut before "Mark cut" finished parts. It only needs marking done.
+ */
+export function cutButInProgress(p: Pick<FabPart, "status" | "quantity" | "spare_qty" | "cut_qty">, copies = 1): boolean {
+  return p.status === AFTER_CUT && toCut(p, copies) === 0;
 }
 
 // ── Filling in the sheet's columns ───────────────────────────────────────────
