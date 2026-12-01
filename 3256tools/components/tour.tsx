@@ -328,11 +328,18 @@ export function TourRunner() {
 const CARD_W = 360;
 const CARD_H = 250; // roughly; enough to choose above or below
 
-function placement(box: Box): "below" | "above" | "bottom" {
+type Placement = "below" | "above" | "right" | "left" | "bottom";
+
+function placement(box: Box): Placement {
   if (window.innerWidth < 640) return "bottom";
+  const vw = window.innerWidth;
   const vh = window.innerHeight;
+  const width = Math.min(CARD_W, vw - 24);
   if (box.top + box.height + CARD_H + 16 < vh) return "below";
   if (box.top - CARD_H - 16 > 0) return "above";
+  // a tall target (a long form or list): beside it, so the card doesn't cover it
+  if (box.left + box.width + width + 24 < vw) return "right";
+  if (box.left - width - 24 > 0) return "left";
   return "bottom";
 }
 
@@ -340,7 +347,12 @@ function cardPosition(box: Box): CSSProperties | undefined {
   const where = placement(box);
   if (where === "bottom") return undefined; // CSS docks it at the bottom
   const vw = window.innerWidth;
+  const vh = window.innerHeight;
   const width = Math.min(CARD_W, vw - 24);
+  if (where === "right" || where === "left") {
+    const top = Math.max(12, Math.min(box.top, vh - CARD_H - 12));
+    return { top, left: where === "right" ? box.left + box.width + 12 : box.left - width - 12, width };
+  }
   const left = Math.max(12, Math.min(box.left, vw - width - 12));
-  return where === "below" ? { top: box.top + box.height + 12, left, width } : { bottom: window.innerHeight - box.top + 12, left, width };
+  return where === "below" ? { top: box.top + box.height + 12, left, width } : { bottom: vh - box.top + 12, left, width };
 }

@@ -140,13 +140,17 @@ for (;;) {
 
 // ---- 3. the tests -------------------------------------------------------------------
 fs.rmSync(path.join(appDir, ".verify", "e2e"), { recursive: true, force: true });
-// app.test.mjs goes last: its last test changes data (Mark cut) that the others look at
-const tests = fs
-  .readdirSync(e2eDir)
-  .filter((f) => f.endsWith(".test.mjs"))
-  .sort((a, b) => Number(a === "app.test.mjs") - Number(b === "app.test.mjs") || a.localeCompare(b))
-  .map((f) => path.join("e2e", f));
-const result = run(process.execPath, ["--test", "--test-concurrency=1", ...tests], { env, allowFail: true });
+// Each file on its own, app.test.mjs last: its last test changes data (Mark cut)
+// that the others look at, and node --test sorts the files it's given.
+const files = fs.readdirSync(e2eDir).filter((f) => f.endsWith(".test.mjs"));
+const ordered = [...files.filter((f) => f !== "app.test.mjs").sort(), ...files.filter((f) => f === "app.test.mjs")];
+let failed = 0;
+for (const f of ordered) {
+  console.log(`\n── e2e/${f}`);
+  const r = run(process.execPath, ["--test", "--test-concurrency=1", path.join("e2e", f)], { env, allowFail: true });
+  if (r.status !== 0) failed = r.status ?? 1;
+}
+const result = { status: failed };
 
 stopServer();
 if (result.status !== 0) {
