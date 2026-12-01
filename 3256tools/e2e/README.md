@@ -39,6 +39,18 @@ computer.
   copies cut, moves the part to Finished, takes 2 × 200 mm plus kerf off the stick, and the
   plan then shows nothing waiting on stock.
 
+## Demo videos
+
+`npm run test:e2e -- --demos` runs the walkthroughs in `demos/` instead of the tests: the same
+local app and test login, with pauses, a pointer dot and captions, recorded to
+`.verify/e2e-videos/`. They still fail if a step doesn't do what it shows. In CI they run after
+the tests, on a freshly reset database; the video is uploaded as the `multi-select-video`
+artifact (also as `.mp4` when the runner has ffmpeg) and a comment on the PR links to it.
+
+- `multi-select.demo.mjs`: pick a part, shift-click a run, set priority and status for all of
+  them, the stock question before a status that takes stock, pick every part shown, delete two
+  parts with the confirmation, then shift-click and delete (cancelled) on the BOM.
+
 ## Adding a test
 
 Add data to `supabase/seed.sql` (fixed ids, names starting "E2E") and a `test(...)` to

@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write # the comment linking the demo video
 
 concurrency:
   group: e2e-${{ github.ref }}
@@ -65,7 +66,21 @@ jobs:
       - name: End-to-end tests
         if: steps.changed.outputs.run == 'true'
         working-directory: 3256tools
-        run: npm run test:e2e -- --stop
+        run: npm run test:e2e
+
+      # Recorded walkthroughs (e2e/demos/), on the same build and a freshly reset database
+      - name: Demo videos
+        id: demos
+        if: steps.changed.outputs.run == 'true'
+        working-directory: 3256tools
+        run: |
+          npm run test:e2e -- --no-build --demos --stop
+          for f in .verify/e2e-videos/*.webm; do
+            [ -e "$f" ] || continue
+            if command -v ffmpeg >/dev/null; then
+              ffmpeg -loglevel error -y -i "$f" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "${f%.webm}.mp4" || true
+            fi
+          done
 
       - name: Screenshots
         if: always() && steps.changed.outputs.run == 'true'
@@ -75,3 +90,37 @@ jobs:
           path: 3256tools/.verify/e2e/
           retention-days: 7
           if-no-files-found: ignore
+
+      - name: Upload demo videos
+        id: video
+        if: always() && steps.demos.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: multi-select-video
+          path: 3256tools/.verify/e2e-videos/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      # One comment on the PR, kept up to date, linking the video. Skipped on PRs
+      # from forks, whose token can't comment.
+      - name: Link the video on the PR
+        if: >-
+          always() && steps.video.outputs.artifact-url != '' &&
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          URL: ${{ steps.video.outputs.artifact-url }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          marker='<!-- e2e-demo-video -->'
+          body="$marker
+          **Multi-select walkthrough** (recorded on ${SHA:0:7} against a local copy of the app with test data): [download the video]($URL)"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --jq "[.[] | select(.body | startswith(\"$marker\"))][0].id // empty")
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" >/dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" >/dev/null
+          fi

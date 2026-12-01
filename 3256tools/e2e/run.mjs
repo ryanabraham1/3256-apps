@@ -14,6 +14,7 @@
 //   npm run test:e2e                 # everything
 //   npm run test:e2e -- --no-build   # reuse the last build (only after a build from this script)
 //   npm run test:e2e -- --stop       # stop the local Supabase afterwards
+//   npm run test:e2e -- --demos      # record the walkthroughs in e2e/demos/ (videos in .verify/e2e-videos/)
 
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -138,8 +139,14 @@ for (;;) {
 }
 
 // ---- 3. the tests -------------------------------------------------------------------
-fs.rmSync(path.join(appDir, ".verify", "e2e"), { recursive: true, force: true });
-const tests = fs.readdirSync(e2eDir).filter((f) => f.endsWith(".test.mjs")).map((f) => path.join("e2e", f));
+// --demos runs the recorded walkthroughs in e2e/demos/ instead of the tests
+const demos = args.has("--demos");
+fs.rmSync(path.join(appDir, ".verify", demos ? "e2e-videos" : "e2e"), { recursive: true, force: true });
+const testDir = demos ? path.join(e2eDir, "demos") : e2eDir;
+const tests = fs
+  .readdirSync(testDir)
+  .filter((f) => f.endsWith(demos ? ".demo.mjs" : ".test.mjs"))
+  .map((f) => path.relative(appDir, path.join(testDir, f)));
 const result = run(process.execPath, ["--test", "--test-concurrency=1", ...tests], { env, allowFail: true });
 
 stopServer();
@@ -148,5 +155,5 @@ if (result.status !== 0) {
 }
 if (args.has("--stop")) supabase(["stop"], { allowFail: true });
 else console.log(`\nLocal Supabase is still running. Stop it with: supabase stop --workdir e2e`);
-console.log("Screenshots: .verify/e2e/");
+console.log(demos ? "Videos: .verify/e2e-videos/" : "Screenshots: .verify/e2e/");
 process.exit(result.status ?? 1);
