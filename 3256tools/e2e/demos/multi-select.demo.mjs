@@ -2,6 +2,8 @@
 // to watch rather than a check: it runs with `npm run test:e2e -- --demos` and
 // saves a video to .verify/e2e-videos/ (uploaded by CI as `multi-select-video`).
 // It still fails if a step doesn't do what it shows, so it doubles as a test.
+// It also writes multi-select.chapters.json, the time each part starts in the video, which CI
+// uses to cut one short GIF per part for the PR comment.
 // Its parts are added here, on the local database run.mjs has just reset.
 
 import { test, before, after } from "node:test";
@@ -103,6 +105,10 @@ test("multi-select walkthrough on the tracker and the BOM", async () => {
   await context.addCookies(await testUserCookies());
   await context.addInitScript(OVERLAY);
   const page = await context.newPage();
+  // the recording starts with the page, so times from here are times in the video
+  const t0 = Date.now();
+  const chapters = [];
+  const chapter = (slug, title) => chapters.push({ slug, title, start: (Date.now() - t0) / 1000 });
   page.setDefaultTimeout(TIMEOUT);
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e.message ?? e)));
@@ -112,6 +118,7 @@ test("multi-select walkthrough on the tracker and the BOM", async () => {
     // ---- the tracker
     await page.goto(base + "/tracker", { waitUntil: "domcontentloaded" });
     await pickBox(page, "E2E bracket A").waitFor();
+    chapter("1-pick", "Tick a box to pick a part, shift-click to pick a run");
     await caption(page, "Tracker: tick a part's box to pick it");
     await click(page, pickBox(page, "E2E bracket A"));
     const bar = page.getByRole("region", { name: "Change the picked parts" });
@@ -123,6 +130,7 @@ test("multi-select walkthrough on the tracker and the BOM", async () => {
     const picked = Number((await bar.getByText(/^\d+ parts picked/).textContent()).match(/\d+/)[0]);
     assert.ok(picked >= 2, `shift-click picked ${picked} parts`);
 
+    chapter("2-bulk-edit", "Set priority and status for every picked part at once");
     await caption(page, `Set the priority of all ${picked} at once`);
     await bar.getByRole("combobox", { name: "Set Priority on the picked parts" }).selectOption({ label: "#1" });
     await bar.getByRole("status").getByText(`Changed ${picked} parts`).waitFor();
@@ -133,6 +141,7 @@ test("multi-select walkthrough on the tracker and the BOM", async () => {
     await bar.getByRole("status").getByText(`Changed ${picked} parts`).waitFor();
     await beat(1500);
 
+    chapter("3-stock-prompt", "A status that takes stock asks first");
     await caption(page, "A status that takes stock off the rack asks first");
     await bar.getByRole("combobox", { name: "Set Status on the picked parts" }).selectOption({ label: "Finished" });
     const ask = bar.getByRole("alert");
@@ -141,6 +150,7 @@ test("multi-select walkthrough on the tracker and the BOM", async () => {
     await click(page, ask.getByRole("button", { name: "cancel" }));
     await ask.waitFor({ state: "hidden" });
 
+    chapter("4-pick-all-delete", "Pick every part shown, and delete with a confirmation");
     await caption(page, "The header box picks every part shown");
     await click(page, page.getByRole("checkbox", { name: "Pick every part shown" }).filter({ visible: true }).first());
     await bar.getByText(/^\d+ parts picked/).waitFor();
@@ -162,6 +172,7 @@ test("multi-select walkthrough on the tracker and the BOM", async () => {
     await beat(1500);
 
     // ---- the BOM
+    chapter("5-bom", "The BOM: shift-click a run of lines, and delete asks first");
     await page.goto(base + "/tracker/bom", { waitUntil: "domcontentloaded" });
     await pickBox(page, "E2E belt 60T").waitFor();
     await caption(page, "BOM: the same boxes, and shift-click picks a run of lines");
@@ -180,6 +191,7 @@ test("multi-select walkthrough on the tracker and the BOM", async () => {
     await click(page, bomSheet.getByRole("button", { name: "Cancel" }));
     await caption(page, "");
     await beat(1000);
+    const end = (Date.now() - t0) / 1000;
 
     // what the clicks saved
     const { data, error } = await db.from("fab_parts").select("id, status, priority").in("id", MADE.map((p) => p.id));
@@ -188,6 +200,9 @@ test("multi-select walkthrough on the tracker and the BOM", async () => {
     assert.ok(!left.has(id(2)) && !left.has(id(5)), "the two deleted parts are gone");
     assert.deepEqual({ status: left.get(id(1)).status, priority: left.get(id(1)).priority }, { status: "have_cam", priority: 1 });
     assert.deepEqual(errors, []);
+
+    chapters.forEach((c, i) => (c.end = chapters[i + 1]?.start ?? end));
+    fs.writeFileSync(path.join(VIDEO_DIR, "multi-select.chapters.json"), JSON.stringify({ video: "multi-select.webm", chapters }, null, 2));
   } finally {
     await context.close(); // writes the video
     const file = await video?.path().catch(() => null);
