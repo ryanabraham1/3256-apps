@@ -58,7 +58,7 @@ export function PartsDesigns({
 
       <div className="flex flex-col gap-4">
         <OnshapeAccount connected={connected} accessKey={accessKey} />
-        <form className="card p-4 flex flex-col gap-3" onSubmit={add.submit}>
+        <form className="card p-4 flex flex-col gap-3" onSubmit={add.submit} data-tour="designs-add">
           <h2 className="text-xl font-medium tracking-tight">Add a design</h2>
           <Field label="Onshape link" hint="Open the robot's top assembly (or a Part Studio) in Onshape and copy the URL.">
             <input name="url" className="input mono text-sm" placeholder="https://cad.onshape.com/documents/…/w/…/e/…" autoComplete="off" />
@@ -86,7 +86,7 @@ export function PartsDesigns({
           </p>
         </form>
 
-        <section className="card p-4 flex flex-col gap-2 text-sm">
+        <section className="card p-4 flex flex-col gap-2 text-sm" data-tour="designs-sorting">
           <h2 className="text-xl font-medium tracking-tight">How parts get sorted</h2>
           <p>
             <b>You don&apos;t need to set anything up.</b> A synced part goes on the tracker if its name starts with a part number (
@@ -165,7 +165,7 @@ function OnshapeAccount({ connected, accessKey }: { connected: boolean; accessKe
   const remove = useFabAction(removeOnshapeKeys, () => setNote(null));
   if (connected && !editing)
     return (
-      <section className="card p-4 flex flex-col gap-2 text-sm">
+      <section className="card p-4 flex flex-col gap-2 text-sm" data-tour="designs-account">
         <h2 className="text-xl font-medium tracking-tight">Your Onshape account</h2>
         <p>
           {note ?? "Connected."} Syncs and STEP exports you run use your key <span className="mono">{accessKey}</span>, so they count against your own Onshape API
@@ -189,7 +189,7 @@ function OnshapeAccount({ connected, accessKey }: { connected: boolean; accessKe
       </section>
     );
   return (
-    <form className="card p-4 flex flex-col gap-3" onSubmit={save.submit}>
+    <form className="card p-4 flex flex-col gap-3" onSubmit={save.submit} data-tour="designs-account">
       <h2 className="text-xl font-medium tracking-tight">Connect your Onshape account</h2>
       <p className="text-sm" style={{ color: "var(--muted)" }}>
         Everyone uses their own Onshape API keys, so syncing and exports count against your Onshape API calls, not the team&apos;s. Make a key pair at{" "}

@@ -137,6 +137,7 @@ export function Board({ items, settings }: { items: BatteryWithHealth[]; setting
       {grab ? (
         <section
           className="card mb-5 p-5 sm:p-6 flex flex-wrap items-center gap-x-6 gap-y-4"
+          data-tour="battery-grab"
           style={{ borderColor: "var(--purple)", boxShadow: "inset 0 0 0 1px var(--purple), var(--shadow-md)" }}
           aria-labelledby="grab-name"
         >
@@ -202,7 +203,7 @@ export function Board({ items, settings }: { items: BatteryWithHealth[]; setting
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5" data-tour="battery-columns">
         {STATES.map((state) => {
           const list = columns[state];
           return (

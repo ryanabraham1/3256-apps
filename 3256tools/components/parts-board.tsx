@@ -174,7 +174,7 @@ export function PartsBoard({
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 mb-4">
+      <div className="flex flex-wrap items-center gap-2 mb-4" data-tour="board-filters">
         <select className="input w-auto py-1.5 text-sm" style={{ minHeight: 38 }} value={bot} onChange={(e) => setBot(e.target.value)} aria-label="Bot">
           <option value="">All bots</option>
           {bots.map((b) => (
@@ -190,7 +190,7 @@ export function PartsBoard({
           {view === "all" ? "Plate, tube, shaft and machined parts" : KIND_HINT[view]}
         </span>
         <div className="ml-auto flex gap-2">
-          <Link href="/tracker/plan" className="btn btn-ghost text-sm">
+          <Link href="/tracker/plan" className="btn btn-ghost text-sm" data-tour="board-plan">
             Cut plan
           </Link>
           <button type="button" className="btn btn-primary text-sm" onClick={() => setAdding(true)}>

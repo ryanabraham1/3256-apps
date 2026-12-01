@@ -279,8 +279,9 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
   const workApp = pathname === "/work" || pathname.startsWith("/work/");
   const logsApp = pathname === "/logs" || pathname.startsWith("/logs/");
   const adminApp = pathname === "/admin" || pathname.startsWith("/admin/");
-  const batteryApp = !adminApp && !home && !stockApp && !trackerApp && !pitApp && !workApp && !logsApp;
-  const NAV = home || workApp || logsApp || adminApp ? [] : stockApp ? STOCK_NAV : trackerApp ? TRACKER_NAV : pitApp ? PIT_NAV : BATTERY_NAV;
+  const learnApp = pathname === "/learn";
+  const batteryApp = !adminApp && !learnApp && !home && !stockApp && !trackerApp && !pitApp && !workApp && !logsApp;
+  const NAV = home || workApp || logsApp || adminApp || learnApp ? [] : stockApp ? STOCK_NAV : trackerApp ? TRACKER_NAV : pitApp ? PIT_NAV : BATTERY_NAV;
   const canSearch = SEARCHABLE.includes(pathname) || pathname.startsWith("/battery/batteries/");
   const searchTarget = stockApp ? "/stock" : trackerApp ? "/tracker/board" : pathname.startsWith("/battery/batteries") ? "/battery/batteries" : "/battery";
   const searchWhat = stockApp ? "stock" : trackerApp ? "parts" : "batteries";
@@ -360,7 +361,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
           </div>
 
           {/* Desktop nav */}
-          <nav className="hidden xl:flex items-center gap-1">
+          <nav className="hidden xl:flex items-center gap-1" data-tour={NAV.length ? "tabs" : undefined}>
             {NAV.map((n) => {
               const active = isActive(n.href, pathname);
               return (
@@ -421,6 +422,12 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
                 Admin
               </Link>
             )}
+            <Link href="/learn" prefetch={false} className="theme-toggle" aria-label="Tutorials" title="Tutorials" aria-current={learnApp ? "page" : undefined}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5" />
+                <path d="M9.4 9.2a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.4-2.6 4M12 17.5h.01" />
+              </svg>
+            </Link>
             <ThemeToggle />
             <form action="/auth/work/sign-out" method="post" className="shrink-0">
               <button
@@ -467,6 +474,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
         className="xl:hidden fixed bottom-0 inset-x-0 z-30 border-t pb-safe"
         style={{ background: "var(--surface)", borderColor: "var(--line)" }}
         aria-label="Primary"
+        data-tour="tabs"
       >
         <div className="flex items-stretch gap-1 px-2 py-1">
           {NAV.filter((n) => trackerApp ? !["/tracker/bom", "/tracker/designs", "/tracker/machines"].includes(n.href) : !("desktopOnly" in n && n.desktopOnly)).map((n) => {

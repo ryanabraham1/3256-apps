@@ -6,7 +6,8 @@
 //      and resets it: every migration in ../supabase/migrations, then
 //      e2e/supabase/seed.sql (the test user and test parts).
 //   2. Builds the app and starts it on http://127.0.0.1:3100 against that database.
-//   3. Runs e2e/*.test.mjs in a real Chromium. Screenshots go to .verify/e2e/.
+//   3. Runs e2e/*.test.mjs in a real Chromium (app.test.mjs last). Screenshots go to
+//      .verify/e2e/, tutorial videos to .verify/e2e/videos/.
 //
 // Needs Docker running, the Supabase CLI (`supabase` on PATH, or set SUPABASE_BIN)
 // and Playwright's Chromium (`npx playwright install chromium`, or BROWSER_CHECK_CHROMIUM).
@@ -139,7 +140,12 @@ for (;;) {
 
 // ---- 3. the tests -------------------------------------------------------------------
 fs.rmSync(path.join(appDir, ".verify", "e2e"), { recursive: true, force: true });
-const tests = fs.readdirSync(e2eDir).filter((f) => f.endsWith(".test.mjs")).map((f) => path.join("e2e", f));
+// app.test.mjs goes last: its last test changes data (Mark cut) that the others look at
+const tests = fs
+  .readdirSync(e2eDir)
+  .filter((f) => f.endsWith(".test.mjs"))
+  .sort((a, b) => Number(a === "app.test.mjs") - Number(b === "app.test.mjs") || a.localeCompare(b))
+  .map((f) => path.join("e2e", f));
 const result = run(process.execPath, ["--test", "--test-concurrency=1", ...tests], { env, allowFail: true });
 
 stopServer();
@@ -148,5 +154,5 @@ if (result.status !== 0) {
 }
 if (args.has("--stop")) supabase(["stop"], { allowFail: true });
 else console.log(`\nLocal Supabase is still running. Stop it with: supabase stop --workdir e2e`);
-console.log("Screenshots: .verify/e2e/");
+console.log("Screenshots: .verify/e2e/  Tutorial videos: .verify/e2e/videos/");
 process.exit(result.status ?? 1);
