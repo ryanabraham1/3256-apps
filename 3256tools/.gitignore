@@ -49,3 +49,8 @@ next-env.d.ts
 
 # Browser check screenshots and reports (tools/browser-check)
 /.verify/
+
+# End-to-end tests: local Supabase state (migrations are copied in by e2e/run.mjs)
+/e2e/supabase/migrations/
+/e2e/supabase/.temp/
+/e2e/supabase/.branches/

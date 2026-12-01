@@ -1,0 +1,77 @@
+# End-to-end tests for 3256tools on every pull request: a local Supabase in Docker
+# with a fake, seeded test user, the app built and started against it, and a real
+# Chromium signing in and clicking through (3256tools/e2e/README.md).
+# Nothing here uses a secret or touches the hosted Supabase project or the live site.
+# Skipped runs still report success, so the check can be made required.
+name: e2e
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: e2e (3256tools)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Did 3256tools change?
+        id: changed
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff --name-only "$BASE" HEAD | grep -qE "^(3256tools/|tools/|\.github/)"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No changes under 3256tools/, tools/ or .github/; skipping."
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.changed.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: 3256tools/package-lock.json
+
+      - uses: supabase/setup-cli@v1
+        if: steps.changed.outputs.run == 'true'
+        with:
+          # pinned: "latest" asks the GitHub API, which rate-limits these runners
+          version: 3.4.0
+
+      - name: Install
+        if: steps.changed.outputs.run == 'true'
+        working-directory: 3256tools
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        if: steps.changed.outputs.run == 'true'
+        working-directory: 3256tools
+        run: npm run test:e2e -- --stop
+
+      - name: Screenshots
+        if: always() && steps.changed.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: 3256tools/.verify/e2e/
+          retention-days: 7
+          if-no-files-found: ignore

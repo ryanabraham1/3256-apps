@@ -1,0 +1,57 @@
+# Local Supabase for the end-to-end tests ONLY (npm run test:e2e, see e2e/README.md).
+#
+# This lives in e2e/ on purpose, not in ../supabase: nothing here is ever linked or pushed to
+# the hosted project. `supabase start --workdir e2e` runs it in Docker on this computer, applies
+# ../supabase/migrations (copied in by e2e/run.mjs) and then seed.sql, which adds a fake test
+# user that exists only in this local database.
+
+project_id = "3256tools-e2e"
+
+[api]
+enabled = true
+# Off the default 543xx ports so it can run next to another local Supabase project.
+port = 55321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 55322
+shadow_port = 55320
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[realtime]
+enabled = true
+
+[studio]
+enabled = false
+
+[local_smtp]
+enabled = false
+
+[storage]
+enabled = true
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:3100"
+additional_redirect_urls = ["http://localhost:3100"]
+jwt_expiry = 3600
+# Nobody signs up here: seed.sql makes the one test user.
+enable_signup = false
+
+[auth.email]
+# Keeps the email/password provider on; the test signs in with a password.
+# New signups stay off through [auth] enable_signup above.
+enabled = true
+enable_confirmations = false

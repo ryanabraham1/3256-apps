@@ -1,0 +1,54 @@
+# End-to-end tests
+
+Real-browser tests of the signed-in app, on a local copy of the app and database.
+
+```bash
+npm run test:e2e              # from 3256tools/
+npm run test:e2e -- --stop    # also stop the local Supabase afterwards
+```
+
+`run.mjs` starts a local Supabase in Docker (`supabase start --workdir e2e`), resets it to
+`../supabase/migrations` plus `supabase/seed.sql`, builds the app, starts it on
+`http://127.0.0.1:3100` pointed at that database, and runs `*.test.mjs` in Chromium.
+Screenshots of every page the tests open go to `.verify/e2e/` (gitignored); in CI they're
+uploaded as the `e2e-screenshots` artifact.
+
+The same run happens on every pull request that touches `3256tools/`, `tools/` or
+`.github/` (`.github/workflows/e2e.yml`). It needs no secrets.
+
+## The test login
+
+`seed.sql` adds one fake user, `e2e-member@example.com`, with a throwaway password and a fake
+Google identity, plus a `work_access` row (role: member). The tests sign it in with that
+password against the **local** Supabase and hand the session cookies to the browser
+(`helpers.mjs`).
+
+The app itself is unchanged: it still only offers Google sign-in, and there's no test-only
+route or flag in it. The password works only because this user exists in the local database.
+The hosted project has no such user and these files are never linked or pushed to it.
+`helpers.mjs` and `run.mjs` also refuse to run unless the app and Supabase URLs are on this
+computer.
+
+## What's covered
+
+- Signed out, a gated page (`/tracker/plan`) lands on `/login`.
+- The test user reaches home, and every main page loads signed in with no sign-in redirect,
+  no "Couldn't load data." / "Not found." page and no uncaught browser error.
+- The board shows an In Progress tube part.
+- Cut plan: that part is laid out on the stick on the rack; **Mark cut** → confirm marks both
+  copies cut, moves the part to Finished, takes 2 × 200 mm plus kerf off the stick, and the
+  plan then shows nothing waiting on stock.
+
+## Adding a test
+
+Add data to `supabase/seed.sql` (fixed ids, names starting "E2E") and a `test(...)` to
+`app.test.mjs` or a new `*.test.mjs`. Tests run one at a time, in order, on a freshly reset
+database; put tests that change data last in their file. Find things by visible text, role and
+aria-label (the app has no `data-testid`s; see `../docs/feature-map.md`).
+
+## Needs
+
+- Docker running, and the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started)
+  (`supabase` on your PATH, or set `SUPABASE_BIN`).
+- `npm install`, then `npx playwright install chromium` (or set `BROWSER_CHECK_CHROMIUM`).
+- The first run pulls the Supabase Docker images, which takes a few minutes.
