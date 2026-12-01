@@ -126,9 +126,11 @@ test("multi-select walkthrough on the tracker and the BOM", async () => {
 
     await caption(page, "Shift-click another box to pick every part in between");
     await click(page, pickBox(page, "E2E gusset"), { modifiers: ["Shift"] });
+    // the rows sort by name, so B and C sit between them
+    for (const name of ["E2E bracket B", "E2E bracket C"]) assert.ok(await pickBox(page, name).isChecked(), `shift-click picked ${name}`);
     await bar.getByText(/^\d+ parts picked/).waitFor();
     const picked = Number((await bar.getByText(/^\d+ parts picked/).textContent()).match(/\d+/)[0]);
-    assert.ok(picked >= 2, `shift-click picked ${picked} parts`);
+    assert.ok(picked >= 4, `shift-click picked ${picked} parts`);
 
     chapter("2-bulk-edit", "Set priority and status for every picked part at once");
     await caption(page, `Set the priority of all ${picked} at once`);
@@ -181,7 +183,7 @@ test("multi-select walkthrough on the tracker and the BOM", async () => {
     const lines = page.getByText(/^\d+ picked$/);
     await lines.waitFor();
     const n = Number((await lines.textContent()).match(/\d+/)[0]);
-    assert.ok(n >= 2, `shift-click on the BOM picked ${n} lines`);
+    assert.equal(n, COTS.length, "shift-click from the first line to the last picks them all");
     await beat(2000);
     await caption(page, "Delete asks first here too");
     await click(page, page.getByRole("button", { name: "Delete…" }));

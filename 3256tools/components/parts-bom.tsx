@@ -392,8 +392,10 @@ export function PartsBom({ lines, subsystems }: { lines: BomLine[]; subsystems: 
                   onDelete={() => setDeleting(l)}
                   picked={picked.has(l.id)}
                   onPick={(shift) => {
-                    setPicked((s) => pickRows(s, order, anchor.current, l.id, shift));
+                    // read the anchor now: React runs the updater later, after the anchor has moved to this line
+                    const from = anchor.current;
                     anchor.current = l.id;
+                    setPicked((s) => pickRows(s, order, from, l.id, shift));
                   }}
                 />
               ))}
