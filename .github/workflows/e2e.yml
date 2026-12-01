@@ -22,8 +22,6 @@ jobs:
     name: e2e (3256tools)
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    outputs:
-      video-url: ${{ steps.video.outputs.artifact-url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -93,7 +91,6 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload demo videos
-        id: video
         if: always() && steps.demos.outcome != 'skipped'
         uses: actions/upload-artifact@v4
         with:
@@ -102,101 +99,3 @@ jobs:
           retention-days: 30
           if-no-files-found: ignore
 
-  # GIFs of the walkthrough, one per part, shown right in a comment on the PR. This job runs
-  # none of the PR's code: it only cuts the uploaded video with ffmpeg, so the token that can
-  # push and comment never meets npm packages or the app. GIFs go on an orphan branch per PR,
-  # media/pr-<number>, replaced on every run, never on main. Skipped on PRs from forks, whose
-  # token can't push or comment.
-  demo-gifs:
-    name: demo GIFs on the PR
-    needs: e2e
-    if: >-
-      always() && needs.e2e.outputs.video-url != '' &&
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write # push the media/pr-<number> branch
-      pull-requests: write # the comment showing the GIFs
-    env:
-      GH_TOKEN: ${{ github.token }}
-      PR: ${{ github.event.pull_request.number }}
-      SHA: ${{ github.event.pull_request.head.sha }}
-      URL: ${{ needs.e2e.outputs.video-url }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: multi-select-video
-          path: video
-
-      - name: Cut the GIFs
-        run: |
-          command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; }
-          mkdir gifs
-          json=video/multi-select.chapters.json
-          [ -f "$json" ] || { echo "No chapters file; nothing to cut."; exit 0; }
-          short=${SHA:0:7}
-          jq -c '.chapters[]' "$json" | while read -r c; do
-            slug=$(jq -r '.slug' <<<"$c" | tr -cd 'a-z0-9-')
-            start=$(jq -r '.start' <<<"$c"); end=$(jq -r '.end' <<<"$c")
-            dur=$(awk -v s="$start" -v e="$end" 'BEGIN { printf "%.2f", e - s }')
-            out="gifs/$short-$slug.gif"
-            # smaller and slower until it's under 10 MB
-            for opts in "10 960" "8 800" "6 640"; do
-              set -- $opts
-              ffmpeg -nostdin -loglevel error -y -ss "$start" -t "$dur" -i video/multi-select.webm \
-                -vf "fps=$1,scale=$2:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" \
-                "$out"
-              [ "$(stat -c %s "$out")" -lt 10000000 ] && break
-            done
-            echo "$out: ${dur}s, $(du -h "$out" | cut -f1)"
-          done
-
-      - name: Push them to media/pr-${{ github.event.pull_request.number }}
-        run: |
-          [ -n "$(ls gifs)" ] || exit 0
-          branch="media/pr-$PR"
-          mkdir media && cd media
-          git init -q -b "$branch"
-          cp ../gifs/*.gif .
-          # this branch has no app; keep Vercel from trying to deploy it
-          for d in 3256tools attend scouting; do
-            mkdir -p "$d" && echo '{ "git": { "deploymentEnabled": false }, "ignoreCommand": "exit 0" }' > "$d/vercel.json"
-          done
-          cp 3256tools/vercel.json vercel.json
-          printf 'Demo GIFs for PR #%s, recorded by the e2e workflow. Replaced on every run.\n' "$PR" > README.md
-          git add -A
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "Demo GIFs for #$PR at ${SHA:0:7}"
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$branch"
-
-      # One comment on the PR, kept up to date, showing the GIFs and linking the full video.
-      - name: Show them on the PR
-        run: |
-          marker='<!-- e2e-demo-video -->'
-          json=video/multi-select.chapters.json
-          body="$marker
-          **Multi-select walkthrough**, recorded on ${SHA:0:7} against a local copy of the app with test data.
-          "
-          if [ -n "$(ls gifs)" ]; then
-            while read -r c; do
-              slug=$(jq -r '.slug' <<<"$c" | tr -cd 'a-z0-9-')
-              title=$(jq -r '.title' <<<"$c")
-              f="${SHA:0:7}-$slug.gif"
-              [ -f "gifs/$f" ] || continue
-              body="$body
-          **$title**
-
-          ![$title](https://raw.githubusercontent.com/$GITHUB_REPOSITORY/media/pr-$PR/$f)
-          "
-            done < <(jq -c '.chapters[]' "$json")
-          fi
-          body="$body
-          Full video: [download]($URL) (a zip, needs a GitHub sign-in)."
-          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --jq "[.[] | select(.body | startswith(\"$marker\"))][0].id // empty")
-          if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" >/dev/null
-          else
-            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" >/dev/null
-          fi

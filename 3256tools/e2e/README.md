@@ -49,14 +49,10 @@ computer.
 ## Demo videos
 
 `npm run test:e2e -- --demos` runs the walkthroughs in `demos/` instead of the tests: the same
-local app and test login, with pauses, a drawn pointer that ripples on click, a ring around
-what's about to be clicked, a caption card with the step it's on, and a title card at the
-start and end, recorded to
+local app and test login, with pauses, a pointer dot and captions, recorded to
 `.verify/e2e-videos/`. They still fail if a step doesn't do what it shows. In CI they run after
 the tests, on a freshly reset database; the video is uploaded as the `multi-select-video`
-artifact (also as `.mp4` when the runner has ffmpeg). A second job cuts it into one GIF per part,
-using the times the demo writes to `multi-select.chapters.json`, pushes them to the branch
-`media/pr-<number>` (replaced on every run, never merged) and shows them in a comment on the PR.
+artifact (also as `.mp4` when the runner has ffmpeg), so a reviewer can watch the change work.
 
 - `multi-select.demo.mjs`: pick a part, shift-click a run, set priority and status for all of
   them, the stock question before a status that takes stock, pick every part shown, delete two
