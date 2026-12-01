@@ -435,8 +435,9 @@ function SparesPanel({ parts }: { parts: SparePart[] }) {
 }
 
 /**
- * One zip per sheet thickness holding every plate's own outline DXF (named
- * with how many to cut), for laying out by hand in the machine's software.
+ * One zip per sheet thickness holding every plate's own contour DXF and holes
+ * DXF (named with how many to cut), for laying out by hand in the machine's
+ * software.
  */
 function DxfsByThickness({ parts, materials }: { parts: PlanPart[]; materials: Map<string, FabMaterial> }) {
   const byThick = new Map<string, PlanPart[]>();
@@ -451,16 +452,17 @@ function DxfsByThickness({ parts, materials }: { parts: PlanPart[]; materials: M
 
   function download(label: string, ps: PlanPart[]) {
     const mats = new Set(ps.map((p) => p.material_id ?? ""));
-    const files = ps.map((p) => {
+    const files = ps.flatMap((p) => {
       const g = p.geometry!;
-      const text = writeDxf([
-        { name: "OUTLINE", loops: g.loops.slice(0, 1), color: 7 },
-        { name: "HOLES", loops: g.loops.slice(1), color: 1 },
-      ]);
       const mat = p.material_id ? materials.get(p.material_id) : undefined;
       // more than one material at this thickness: a folder each, so they aren't cut together
       const folder = mats.size > 1 ? `${safeFile(mat ? materialName(mat) : p.material_text || "No material")}/` : "";
-      return { name: `${folder}${safeFile(p.name)} x${p.toCut}.dxf`, text };
+      const base = `${folder}${safeFile(p.name)} x${p.toCut}`;
+      // contour and holes in their own files; a plate with no holes gets the contour only
+      return [
+        { name: `${base} - contour.dxf`, text: writeDxf([{ name: "OUTLINE", loops: g.loops.slice(0, 1), color: 7 }]) },
+        ...(g.loops.length > 1 ? [{ name: `${base} - holes.dxf`, text: writeDxf([{ name: "HOLES", loops: g.loops.slice(1), color: 1 }]) }] : []),
+      ];
     });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([makeZip(files)], { type: "application/zip" }));
@@ -473,7 +475,7 @@ function DxfsByThickness({ parts, materials }: { parts: PlanPart[]; materials: M
     <section className="card p-4 flex flex-col gap-2">
       <h2 className="text-xl font-medium tracking-tight">Part DXFs by thickness</h2>
       <p className="text-sm" style={{ color: "var(--muted)" }}>
-        Every plate&apos;s own outline, one file each, named with how many to cut.
+        Every plate&apos;s contour and holes as their own files, named with how many to cut.
       </p>
       <div className="flex flex-wrap gap-2">
         {sorted.map(([label, ps]) => (
@@ -744,18 +746,53 @@ function SheetCard({
   });
   const missingOutline = placed.filter((p) => !p.hasOutline).length;
 
-  function download() {
-    const text = writeDxf([
-      { name: "SHEET", loops: [rect(0, 0, s.w, s.l)], color: 8 },
-      { name: "OUTSIDE", loops: placed.filter((p) => p.hasOutline).map((p) => p.loops[0]), color: 7 },
-      { name: "INSIDE", loops: placed.filter((p) => p.hasOutline).flatMap((p) => p.loops.slice(1)), color: 1 },
-      ...(missingOutline ? [{ name: "NO_OUTLINE_BOXES", loops: placed.filter((p) => !p.hasOutline).map((p) => p.loops[0]), color: 2 }] : []),
-    ]);
+  const fileBase = `${layerName(`${m.material}-${fmtRect(s.w, s.l, "in")}`).replace(/\s+/g, "")}-${n}`;
+  const withOutline = placed.filter((p) => p.hasOutline);
+
+  function save(blob: Blob, name: string) {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([text], { type: "application/dxf" }));
-    a.download = `${layerName(`${m.material}-${fmtRect(s.w, s.l, "in")}`).replace(/\s+/g, "")}-${n}.dxf`;
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
+  // The whole sheet. Each placed part is its own block, so ungrouping it in
+  // xTool (or LightBurn) gives one group per part: its contour with its holes.
+  function download() {
+    const text = writeDxf(
+      [
+        { name: "SHEET", loops: [rect(0, 0, s.w, s.l)], color: 8 },
+        ...(missingOutline ? [{ name: "NO_OUTLINE_BOXES", loops: placed.filter((p) => !p.hasOutline).map((p) => p.loops[0]), color: 2 }] : []),
+      ],
+      withOutline.map((p) => ({
+        name: p.name,
+        layers: [
+          { name: "OUTSIDE", loops: [p.loops[0]], color: 7 },
+          { name: "INSIDE", loops: p.loops.slice(1), color: 1 },
+        ],
+      })),
+    );
+    save(new Blob([text], { type: "application/dxf" }), `${fileBase}.dxf`);
+  }
+
+  // A contour DXF and a holes DXF for each part on the sheet, still where the
+  // layout put them, so they line up when imported together. Copies of a part
+  // share its two files, one group per copy.
+  function downloadParts() {
+    const files = ids.flatMap((id) => {
+      const copies = withOutline.filter((p) => p.id === id);
+      if (!copies.length) return [];
+      const name = safeFile(copies[0].name);
+      const holes = copies.some((p) => p.loops.length > 1);
+      return [
+        { name: `${name} - contour.dxf`, text: writeDxf([], copies.map((p) => ({ name: p.name, layers: [{ name: "OUTSIDE", loops: [p.loops[0]], color: 7 }] }))) },
+        ...(holes
+          ? [{ name: `${name} - holes.dxf`, text: writeDxf([], copies.map((p) => ({ name: p.name, layers: [{ name: "INSIDE", loops: p.loops.slice(1), color: 1 }] }))) }]
+          : []),
+      ];
+    });
+    save(new Blob([makeZip(files)], { type: "application/zip" }), `${fileBase}-parts.zip`);
   }
 
   const pad = Math.max(s.w, s.l) * 0.01;
@@ -832,6 +869,11 @@ function SheetCard({
         <button type="button" className="btn btn-ghost text-sm" onClick={download}>
           Download DXF
         </button>
+        {withOutline.length > 0 && (
+          <button type="button" className="btn btn-ghost text-sm" onClick={downloadParts} title="A contour DXF and a holes DXF for each part, in their places on this sheet">
+            Download per part
+          </button>
+        )}
         {s.pieceId && (
           <ConfirmButton
             className="btn btn-primary text-sm"

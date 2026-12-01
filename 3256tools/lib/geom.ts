@@ -463,10 +463,23 @@ export interface DxfLayer {
 }
 
 /**
+ * A set of layers written as one DXF block and placed once, so it imports as
+ * one group (xTool, LightBurn, Illustrator): ungrouping the drawing gives one
+ * group per block instead of loose lines.
+ */
+export interface DxfGroup {
+  /** Block name; made safe and unique when written. */
+  name: string;
+  layers: DxfLayer[];
+}
+
+/**
  * Minimal R12 DXF in millimetres: one closed POLYLINE per loop (arcs kept as
  * bulges), a layer per group. Opens in Fusion, VCarve, LightBurn, SheetCAM.
+ * `groups` go in as blocks (geometry already in place, inserted at 0,0) after
+ * the loose layers.
  */
-export function writeDxf(layers: DxfLayer[]): string {
+export function writeDxf(layers: DxfLayer[], groups: DxfGroup[] = []): string {
   const f = (n: number) => (Math.round(n * 10000) / 10000).toString();
   const out: string[] = [];
   const put = (code: number, v: string | number) => out.push(String(code), String(v));
@@ -479,40 +492,84 @@ export function writeDxf(layers: DxfLayer[]): string {
   put(0, "ENDSEC");
   put(0, "SECTION");
   put(2, "TABLES");
+  // every layer once (groups reuse names like OUTSIDE / INSIDE), plus "0" for the inserts
+  const table = new Map<string, number>();
+  if (groups.length) table.set("0", 7);
+  for (const l of [...layers, ...groups.flatMap((g) => g.layers)]) if (!table.has(l.name)) table.set(l.name, l.color ?? 7);
   put(0, "TABLE");
   put(2, "LAYER");
-  put(70, layers.length);
-  for (const l of layers) {
+  put(70, table.size);
+  for (const [name, color] of table) {
     put(0, "LAYER");
-    put(2, l.name);
+    put(2, name);
     put(70, 0);
-    put(62, l.color ?? 7);
+    put(62, color);
     put(6, "CONTINUOUS");
   }
   put(0, "ENDTAB");
   put(0, "ENDSEC");
-  put(0, "SECTION");
-  put(2, "ENTITIES");
-  for (const layer of layers) {
-    for (const loop of layer.loops) {
-      put(0, "POLYLINE");
-      put(8, layer.name);
-      put(66, 1);
+  const polylines = (ls: DxfLayer[]) => {
+    for (const layer of ls) {
+      for (const loop of layer.loops) {
+        put(0, "POLYLINE");
+        put(8, layer.name);
+        put(66, 1);
+        put(10, 0);
+        put(20, 0);
+        put(30, 0);
+        put(70, 1);
+        for (const s of loop.segs) {
+          put(0, "VERTEX");
+          put(8, layer.name);
+          put(10, f(s.a[0]));
+          put(20, f(s.a[1]));
+          put(30, 0);
+          if (s.bulge) put(42, f(s.bulge));
+        }
+        put(0, "SEQEND");
+        put(8, layer.name);
+      }
+    }
+  };
+  // block names: safe for DXF, unique, never empty
+  const used = new Set<string>();
+  const blocks = groups
+    .filter((g) => g.layers.some((l) => l.loops.length))
+    .map((g) => {
+      const base = layerName(g.name).replace(/\s+/g, "_");
+      let name = base;
+      for (let i = 2; used.has(name.toUpperCase()); i++) name = `${base}_${i}`;
+      used.add(name.toUpperCase());
+      return { name, layers: g.layers };
+    });
+  if (blocks.length) {
+    put(0, "SECTION");
+    put(2, "BLOCKS");
+    for (const b of blocks) {
+      put(0, "BLOCK");
+      put(8, "0");
+      put(2, b.name);
+      put(70, 0);
       put(10, 0);
       put(20, 0);
       put(30, 0);
-      put(70, 1);
-      for (const s of loop.segs) {
-        put(0, "VERTEX");
-        put(8, layer.name);
-        put(10, f(s.a[0]));
-        put(20, f(s.a[1]));
-        put(30, 0);
-        if (s.bulge) put(42, f(s.bulge));
-      }
-      put(0, "SEQEND");
-      put(8, layer.name);
+      put(3, b.name);
+      polylines(b.layers);
+      put(0, "ENDBLK");
+      put(8, "0");
     }
+    put(0, "ENDSEC");
+  }
+  put(0, "SECTION");
+  put(2, "ENTITIES");
+  polylines(layers);
+  for (const b of blocks) {
+    put(0, "INSERT");
+    put(8, "0");
+    put(2, b.name);
+    put(10, 0);
+    put(20, 0);
+    put(30, 0);
   }
   put(0, "ENDSEC");
   put(0, "EOF");
