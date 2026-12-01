@@ -29,6 +29,9 @@ import { DeletePartSheet, DeletePartsSheet } from "./delete-part-sheet";
 import { ErrorText, Field, SubmitButton, useFabAction } from "./fab-ui";
 import { FabablePill, PersonChip } from "./parts-ui";
 
+/** The width of the tracker sheet's first column, the pick boxes. */
+const PICK_W = 40;
+
 type Stock = Record<string, { name: string; onHand: string; low: boolean; out: boolean }>;
 type FabJob = FabPart;
 
@@ -419,15 +422,15 @@ export function TrackerTable({
   const addTo = subsystem || addInto || groups[0]?.[0] || teamSubsystems[0] || NO_SUBSYSTEM;
   const shownIds = groups.flatMap(([, rows]) => rows.map((j) => j.id));
 
-  /** The sheet's columns, in its order. Status and Part stay put while the rest scrolls. */
+  /** The sheet's columns, in its order. The pick boxes, Status and Part stay put while the rest scrolls. */
   const cols: { key: string; label: React.ReactNode; w: number; pin?: number; render: (j: FabPart) => React.ReactNode }[] = [
-    { key: "status", label: "Status", w: 150, pin: 0, render: (j) => <StatusSelect job={j} need={need(j)} /> },
     {
-      key: "part",
+      key: "pick",
       label: (
-        <span className="flex items-center gap-2">
+        <span className="flex justify-center">
           <input
             type="checkbox"
+            className="pick-box"
             checked={shownIds.length > 0 && shownIds.every((id) => picked.has(id))}
             onChange={(e) => {
               setPicked((p) => pickAll(p, shownIds, e.target.checked));
@@ -436,14 +439,24 @@ export function TrackerTable({
             aria-label="Pick every part shown"
             title="Pick every part shown. Shift-click a row's box to pick everything from the last one you clicked."
           />
-          Part #_Name
         </span>
       ),
+      w: PICK_W,
+      pin: 0,
+      render: (j) => (
+        <span className="flex justify-center">
+          <PickBox name={j.name} checked={picked.has(j.id)} onPick={(shift) => pick(j.id, shift)} />
+        </span>
+      ),
+    },
+    { key: "status", label: "Status", w: 150, pin: PICK_W, render: (j) => <StatusSelect job={j} need={need(j)} /> },
+    {
+      key: "part",
+      label: "Part #_Name",
       w: 300,
-      pin: 150,
+      pin: PICK_W + 150,
       render: (j) => (
         <span className="flex items-center gap-1 min-w-0 px-1">
-          <PickBox name={j.name} checked={picked.has(j.id)} onPick={(shift) => pick(j.id, shift)} />
           <Link prefetch={false} href={`/tracker/${j.id}`} className="font-medium hover:underline truncate" title={j.name}>
             {j.name}
           </Link>
@@ -625,27 +638,29 @@ export function TrackerTable({
         .map((x) => (
           <tr key={x.key} className="border-t" style={{ borderColor: "var(--line)" }}>
             <td className="pin px-1 py-1" style={{ left: 0 }} />
-            <td className="pin px-1 py-1" style={{ left: 150 }}>
+            <td className="pin px-1 py-1" style={{ left: PICK_W }} />
+            <td className="pin px-1 py-1" style={{ left: PICK_W + 150 }}>
               <span className="block px-1 font-medium truncate">{x.name}</span>
             </td>
-            <td colSpan={cols.length - 2} className="px-2 py-1 text-xs" style={{ color: "var(--muted)" }}>
+            <td colSpan={cols.length - 3} className="px-2 py-1 text-xs" style={{ color: "var(--muted)" }}>
               adding…
             </td>
           </tr>
         )),
       <tr key={`add-${name}`} className="border-t" style={{ borderColor: "var(--line)" }}>
         <td className="pin px-1 py-1" style={{ left: 0 }} />
-        <td className="pin px-1 py-1" style={{ left: 150 }}>
+        <td className="pin px-1 py-1" style={{ left: PICK_W }} />
+        <td className="pin px-1 py-1" style={{ left: PICK_W + 150 }}>
           <QuickAdd className="cell cell-add" placeholder={addLabel} onAdd={onAdd} onSheet={setImportText} />
         </td>
-        <td colSpan={cols.length - 2} className="px-2 py-1">
+        <td colSpan={cols.length - 3} className="px-2 py-1">
           {addErrors[name] && <ErrorText error={addErrors[name]} />}
         </td>
       </tr>,
     ];
   }
 
-  /** The sheet on desktop: one table that scrolls inside itself, with the header row and Status / Part columns frozen. */
+  /** The sheet on desktop: one table that scrolls inside itself, with the header row and the pick, Status and Part columns frozen. */
   function deskTable(body: React.ReactNode, scroll: boolean) {
     return (
       <div ref={scroll ? pageScrollsFirst : undefined} className={`hidden md:block card overflow-auto ${scroll ? "sheet-scroll" : ""}`} data-tour="tracker-table">
