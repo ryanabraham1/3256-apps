@@ -122,7 +122,7 @@ export function FabRack({
       ) : (
         <>
           {stocked.length > 0 && (
-            <section aria-labelledby="rack-in-stock" className="mb-8">
+            <section aria-labelledby="rack-in-stock" className="mb-8" data-tour="stock-rack">
               <h2 id="rack-in-stock" className="text-lg font-bold mb-3">
                 In stock <span className="text-sm font-medium" style={{ color: "var(--muted)" }}>{stocked.length} {stocked.length === 1 ? "material" : "materials"}</span>
               </h2>
@@ -176,7 +176,7 @@ export function FabRack({
             </section>
           )}
           {empty.length > 0 && (
-            <section aria-labelledby="rack-out">
+            <section aria-labelledby="rack-out" data-tour="stock-rack">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
                 <h2 id="rack-out" className="text-lg font-bold">Out of stock</h2>
                 <span className="text-sm" style={{ color: "var(--muted)" }}>

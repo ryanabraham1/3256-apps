@@ -220,7 +220,7 @@ export function PartsPlan({
   return (
     <div className="parts-plan flex flex-col gap-4">
       {/* Scope */}
-      <section className="card p-4 flex flex-col gap-3">
+      <section className="card p-4 flex flex-col gap-3" data-tour="plan-scope">
         <div className="flex flex-wrap gap-2 items-center">
           <span className="label mb-0">Designs</span>
           {designs.map((d) => (
@@ -483,7 +483,7 @@ function DxfsByThickness({ parts, materials }: { parts: PlanPart[]; materials: M
   }
 
   return (
-    <section className="card p-4 flex flex-col gap-2">
+    <section className="card p-4 flex flex-col gap-2" data-tour="plan-dxfs">
       <h2 className="text-xl font-medium tracking-tight">Part DXFs by thickness</h2>
       <p className="text-sm" style={{ color: "var(--muted)" }}>
         Every plate&apos;s contour and holes as their own files, named with how many to cut.
@@ -554,7 +554,7 @@ function MaterialGroup({
   const noSize = g.parts.filter((p) => (g.sheet ? !(p.geometry || (p.width && p.length)) : !p.length));
 
   return (
-    <section className="card p-4 flex flex-col gap-3">
+    <section className="card p-4 flex flex-col gap-3" data-tour="plan-material">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0">
           <p className="eyebrow" style={{ color: "var(--muted)" }}>
@@ -876,7 +876,7 @@ function SheetCard({
           {missingOutline} placed as a plain box — no outline yet.
         </p>
       )}
-      <div className="flex gap-2 flex-wrap">
+      <div className="flex gap-2 flex-wrap" data-tour="plan-cut plan-sheet-files">
         <button type="button" className="btn btn-ghost text-sm" onClick={download}>
           Download DXF
         </button>
@@ -992,7 +992,7 @@ function StickCard({
   const hue = (id: string) => HUES[ids.indexOf(id) % HUES.length];
   return (
     <div className="rounded-lg p-3 flex flex-col gap-2" style={{ background: "var(--paper)", border: s.pieceId ? "1px solid var(--line)" : "1px dashed var(--bad)" }}>
-      <div className="flex items-center justify-between gap-2 flex-wrap">
+      <div className="flex items-center justify-between gap-2 flex-wrap" data-tour="plan-cut">
         <p className="text-sm">
           <span className="font-medium">{s.pieceId ? "Stick" : "New stick"}</span> <span className="mono">{fmtLength(s.len, units)}</span>
           <span style={{ color: "var(--muted)" }}>

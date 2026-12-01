@@ -30,13 +30,15 @@ Home link aria-label "3256 Tools home". App switcher `nav[aria-label="App"]`: Ba
 `/battery`, Fab stock → `/stock`, Tracker → `/tracker`, Pit → `/pit`, Work → `/work`, Robot
 logs → `/logs`. Per-app tabs on desktop and in the phone bottom `nav[aria-label="Primary"]`.
 Search box (aria "Search batteries" / "Search stock" / "Search parts") sets `?q=`. Admins
-also see "Admin". Theme toggle and "Sign out".
+also see "Admin". A "?" link (aria-label "Tutorials") → `/learn`, the theme toggle and
+"Sign out".
 
 ## Pages (all need sign-in except `/login` and `/binder`)
 
 | Path | Working looks like |
 | --- | --- |
-| `/` | h1 "Team tools"; Work, battery and stock cards |
+| `/` | h1 "Team tools"; "Take a short tutorial" link; Work, battery and stock cards |
+| `/learn` | eyebrow "Help", h1 "Tutorials"; a card per tutorial, grouped by area, each with "Start" (aria "Start: <title>", then "Resume" / "Take again") |
 | `/admin` | admins only (others get "Not found."); h1 "People & access" |
 | `/battery` | h1 "Which battery next?"; "Use this battery" (or "Pre-match check" in comp mode) |
 | `/battery/log` | h1 "What's happened"; "Export CSV" |
@@ -65,6 +67,24 @@ also see "Admin". Theme toggle and "Sign out".
 | `/logs/advantagescope?log=<hash>` | embedded AdvantageScope viewer |
 | `/work/{section}/{id?}` | sections home, issues ("Tasks"), my-issues ("My work"), projects, robot, initiatives, views, documents, inbox, updates, archive, settings; sidebar `nav[aria-label="Work navigation"]` |
 | `/binder` | public technical binder; anchors "Contents", "Mechanical", "Software" |
+
+## Tutorials (`lib/tours.ts`, `components/tour.tsx`)
+
+Optional walkthroughs, one or more per area: Start here, Batteries, Fab stock, Fab tracker
+(machining list, board, cut plan, COTS BOM, Onshape and machines), Pit, Work, Robot logs.
+Started from `/learn`; progress is kept in this browser (`localStorage` keys `3256-tour-active`
+and `3256-tour-progress`), nothing goes to the server. While one runs, a card
+(`role="dialog"`, named by the step's title) shows "<tutorial> · n of N", "End tutorial",
+"Back" and "Next" / "Finish", and a ring highlights what the step is about. Nothing is blocked:
+the page underneath still works, and Esc ends the tutorial. On another page, a "Tutorial
+paused" pill offers "Resume" and "End". After Finish, "<tutorial> tutorial done." with a "More
+tutorials" link.
+
+Steps find what to highlight with `data-tour="…"` attributes (or an aria-label / heading); a step
+whose target isn't on screen shows its card in the middle instead. When you rename, move or
+remove something a tutorial points at or describes, update `lib/tours.ts` in the same PR.
+`tests/tours.test.mjs` checks every step's page exists and every `data-tour` hook it names is
+still in the components; `e2e/tutorials.test.mjs` steps through every tutorial in a browser.
 
 Error states: `(app)/error.tsx` "Couldn't load data."; the 404 page "Not found." with "Back to
 tools". Seeing either on a page you changed is a failure.

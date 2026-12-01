@@ -59,3 +59,14 @@ insert into public.fab_pieces (id, material_id, length_mm) values
 insert into public.fab_parts (id, name, kind, status, quantity, cut_qty, material_id, material_locked, material_text, size_l_mm, size_w_mm, size_t_mm, bot) values
   ('e2e00000-0000-4000-8000-0000000000c1', 'E2E spacer tube', 'tube', 'in_progress', 2, 0,
    'e2e00000-0000-4000-8000-0000000000a1', true, '6061 Aluminum', 200, 25.4, 25.4, 'E2E bot');
+
+-- ── Tutorial data ────────────────────────────────────────────────────────────
+-- A little more for the tutorials to point at (e2e/tutorials.test.mjs): two
+-- batteries for the battery board and two bought parts for the COTS BOM.
+insert into public.batteries (id, name, brand_model, capacity_ah, state) values
+  ('e2e00000-0000-4000-8000-0000000000d1', 'E2E-01', 'Test battery', 18, 'ready'),
+  ('e2e00000-0000-4000-8000-0000000000d2', 'E2E-02', 'Test battery', 18, 'charging');
+
+insert into public.fab_parts (id, name, kind, quantity, cots_status, vendor, part_number, unit_price, bot) values
+  ('e2e00000-0000-4000-8000-0000000000e1', 'E2E test motor', 'cots', 2, 'needed', 'Test vendor', 'E2E-MOTOR', 10, 'E2E bot'),
+  ('e2e00000-0000-4000-8000-0000000000e2', 'E2E test bearing', 'cots', 4, 'have', 'Test vendor', 'E2E-BEARING', 1, 'E2E bot');

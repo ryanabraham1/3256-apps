@@ -59,7 +59,7 @@ export function PitHome({
       {!event && <NoEventNote hasEvents={hasEvents} />}
 
       {canWrite && (
-        <section className="card p-4 flex flex-col gap-3">
+        <section className="card p-4 flex flex-col gap-3" data-tour="pit-start">
           <p className="eyebrow" style={{ color: "var(--muted)" }}>
             Start a checklist
           </p>
@@ -114,7 +114,7 @@ export function PitHome({
       )}
 
       <div className="grid gap-4 lg:grid-cols-2 items-start">
-        <section className="card">
+        <section className="card" data-tour="pit-problems">
           <div className="p-4 pb-2 flex items-center justify-between gap-2">
             <p className="eyebrow" style={{ color: "var(--muted)" }}>
               Open problems

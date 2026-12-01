@@ -135,6 +135,12 @@ export default async function Home() {
           FRC 3256 · {today}
         </p>
         <h1 className="display text-5xl sm:text-6xl">Team tools</h1>
+        <p className="mt-1 text-[15px]" style={{ color: "var(--muted)" }}>
+          New here, or new to a tool?{" "}
+          <Link prefetch={false} href="/learn" className="underline" style={{ color: "var(--purple)" }}>
+            Take a short tutorial
+          </Link>
+        </p>
       </div>
 
       {user && <AccountCard user={user} />}
