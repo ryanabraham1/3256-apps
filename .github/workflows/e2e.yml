@@ -65,7 +65,21 @@ jobs:
       - name: End-to-end tests
         if: steps.changed.outputs.run == 'true'
         working-directory: 3256tools
-        run: npm run test:e2e -- --stop
+        run: npm run test:e2e
+
+      # Recorded walkthroughs (e2e/demos/), on the same build and a freshly reset database
+      - name: Demo videos
+        id: demos
+        if: steps.changed.outputs.run == 'true'
+        working-directory: 3256tools
+        run: |
+          npm run test:e2e -- --no-build --demos --stop
+          for f in .verify/e2e-videos/*.webm; do
+            [ -e "$f" ] || continue
+            if command -v ffmpeg >/dev/null; then
+              ffmpeg -loglevel error -y -i "$f" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "${f%.webm}.mp4" || true
+            fi
+          done
 
       - name: Screenshots
         if: always() && steps.changed.outputs.run == 'true'
@@ -75,3 +89,13 @@ jobs:
           path: 3256tools/.verify/e2e/
           retention-days: 7
           if-no-files-found: ignore
+
+      - name: Upload demo videos
+        if: always() && steps.demos.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: multi-select-video
+          path: 3256tools/.verify/e2e-videos/
+          retention-days: 30
+          if-no-files-found: ignore
+

@@ -331,8 +331,10 @@ export function TrackerTable({
 
   /** Click a row's checkbox: flip it, or with shift held, the whole run from the last row clicked. */
   function pick(id: string, shift: boolean) {
-    setPicked((p) => pickRows(p, shownIds, anchor.current, id, shift));
+    // read the anchor now: React runs the updater later, after the anchor has moved to this row
+    const from = anchor.current;
     anchor.current = id;
+    setPicked((p) => pickRows(p, shownIds, from, id, shift));
   }
 
   function forgetAddedPart(id: string) {
