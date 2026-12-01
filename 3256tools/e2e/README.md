@@ -49,7 +49,9 @@ computer.
 ## Demo videos
 
 `npm run test:e2e -- --demos` runs the walkthroughs in `demos/` instead of the tests: the same
-local app and test login, with pauses, a pointer dot and captions, recorded to
+local app and test login, with pauses, a drawn pointer that ripples on click, a ring around
+what's about to be clicked, a caption card with the step it's on, and a title card at the
+start and end, recorded to
 `.verify/e2e-videos/`. They still fail if a step doesn't do what it shows. In CI they run after
 the tests, on a freshly reset database; the video is uploaded as the `multi-select-video`
 artifact (also as `.mp4` when the runner has ffmpeg). A second job cuts it into one GIF per part,
