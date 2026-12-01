@@ -208,7 +208,7 @@ export function guardrails({ kind, browserFiles = ["src/**/*.{ts,tsx,js,jsx}"] }
     configs.push({
       name: "3256/next-server-secrets",
       files: ["**/*.{ts,tsx,js,jsx,mjs}"],
-      ignores: ["scripts/**", "tests/**", "**/*.test.*", "*.config.*"],
+      ignores: ["scripts/**", "tests/**", "e2e/**", "**/*.test.*", "*.config.*"],
       rules: { "3256/server-secret-needs-server-only": "error" },
     });
   }

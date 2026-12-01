@@ -18,4 +18,4 @@ Edits made in place (status, priority, assignee, labels, archive, delete, drag o
 
 # Verify before you call it done
 
-`npm run verify` (lint, typecheck, tests, build) must pass, and a change a user could see gets `npm run check:browser`. The repo-wide rules are in `../AGENTS.md`; the page map for browser checks is `docs/feature-map.md`.
+`npm run verify` (lint, typecheck, tests, build) must pass, and a change a user could see gets `npm run check:browser`. Signed-in pages are covered by the end-to-end tests (`npm run test:e2e`, see `e2e/README.md`): a local app and database with a fake test user, run on every PR by `.github/workflows/e2e.yml`. When you change a signed-in flow, add or update a test there. The repo-wide rules are in `../AGENTS.md`; the page map for browser checks is `docs/feature-map.md`.

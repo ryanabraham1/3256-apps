@@ -46,6 +46,8 @@ through a flow, and update it in the same PR when you add, rename or move a page
 - **Don't sign in.** attend and 3256tools put almost everything behind sign-in. Check those
   pages only as far as the sign-in page, unless the user gives you a way in. Never ask for,
   type or commit a password, code or key.
+  For 3256tools, signed-in pages are tested on a local copy with a fake test user:
+  `npm run test:e2e` (see `3256tools/e2e/README.md`).
 - **Don't change shared data to make a page look full.** The dev server talks to the real
   Supabase project from `.env.local`. Loading pages is fine; pressing buttons that save
   (attendance, rosters, scouting reports, demo mode, the active event) changes live team

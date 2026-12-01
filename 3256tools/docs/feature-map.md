@@ -19,8 +19,10 @@ an h1.
 - `/login`: h1 "3256", label "FRC Team", one button "Sign in with Google". `?error=access` →
   "This Google account isn't on the team…"; `?error=provider` → "Google sign-in is
   unavailable…"; other errors → "Sign-in didn't finish…".
-- **Agents don't sign in.** Check gated pages only as far as the redirect to `/login`, unless
-  the user gives you a signed-in browser.
+- **Agents don't sign in to the real site.** Check gated pages there only as far as the redirect
+  to `/login`, unless the user gives you a signed-in browser. To test signed-in pages, use the
+  end-to-end tests (`npm run test:e2e`, `e2e/README.md`): a local copy of the app and database
+  with a fake test user, run on every PR.
 
 ## Header (`components/header.tsx`)
 
