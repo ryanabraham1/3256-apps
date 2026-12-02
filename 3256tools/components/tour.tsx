@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { tourById, type Tour } from "@/lib/tours";
+import { migrateProgress, resolveStep, tourById, type Tour, type TourProgress } from "@/lib/tours";
 
 // ── Saved state (this browser only) ─────────────────────────────────────────────
 // The tour in progress and how far each tour got. Nothing goes to the server:
@@ -13,7 +13,7 @@ const ACTIVE_KEY = "3256-tour-active";
 const PROGRESS_KEY = "3256-tour-progress";
 const CHANGE_EVENT = "tour-change";
 
-export type TourProgress = Record<string, { step: number; done: boolean }>;
+export type { TourProgress };
 type Active = { id: string; step: number };
 
 function read<T>(key: string, fallback: T): T {
@@ -54,33 +54,44 @@ function snapshot(key: string) {
   }
 }
 
-export function useTourProgress(): TourProgress {
-  const raw = useSyncExternalStore(subscribe, () => snapshot(PROGRESS_KEY), () => "");
+// Saved state may name tutorials that have since been merged into a longer one
+// (lib/tours.ts MERGED_TOURS); it's read as today's tutorial and step.
+function parseProgress(raw: string): TourProgress {
   try {
-    return raw ? (JSON.parse(raw) as TourProgress) : {};
+    return raw ? migrateProgress(JSON.parse(raw) as TourProgress) : {};
   } catch {
     return {};
   }
+}
+const readProgress = () => migrateProgress(read<TourProgress>(PROGRESS_KEY, {}));
+
+export function useTourProgress(): TourProgress {
+  const raw = useSyncExternalStore(subscribe, () => snapshot(PROGRESS_KEY), () => "");
+  return parseProgress(raw);
 }
 
 function useActive(): Active | null {
   const raw = useSyncExternalStore(subscribe, () => snapshot(ACTIVE_KEY), () => "");
   try {
     const a = raw ? (JSON.parse(raw) as Active) : null;
-    return a && tourById(a.id) ? a : null;
+    const r = a && typeof a.step === "number" ? resolveStep(a.id, a.step) : undefined;
+    return r ? { id: r.tour.id, step: r.step } : null;
   } catch {
     return null;
   }
 }
 
 function saveStep(tour: Tour, step: number) {
-  const progress = read<TourProgress>(PROGRESS_KEY, {});
+  const progress = readProgress();
   const was = progress[tour.id];
   write(PROGRESS_KEY, { ...progress, [tour.id]: { step: Math.max(step, was?.step ?? 0), done: was?.done ?? false } });
   write(ACTIVE_KEY, { id: tour.id, step });
 }
 
-/** Start (or restart) a tour from its first step, or pick up where it was left. */
+/**
+ * Start (or restart) a tour from its first step, pick up where it was left, or open
+ * it at a section (pass that section's first step).
+ */
 export function useStartTour() {
   const router = useRouter();
   const pathname = usePathname();
@@ -88,7 +99,7 @@ export function useStartTour() {
     (id: string, from = 0) => {
       const tour = tourById(id);
       if (!tour) return;
-      const step = Math.min(from, tour.steps.length - 1);
+      const step = Math.max(0, Math.min(from, tour.steps.length - 1));
       saveStep(tour, step);
       if (tour.steps[step].path !== pathname) router.push(tour.steps[step].path);
     },
@@ -219,7 +230,7 @@ export function TourRunner() {
 
   const finish = useCallback(() => {
     if (!tour) return;
-    const progress = read<TourProgress>(PROGRESS_KEY, {});
+    const progress = readProgress();
     write(PROGRESS_KEY, { ...progress, [tour.id]: { step: tour.steps.length - 1, done: true } });
     write(ACTIVE_KEY, null);
     setFinished(tour.title);
@@ -266,6 +277,7 @@ export function TourRunner() {
       <div className="tour-paused" role="status" data-tour-ui>
         <span>
           Tutorial paused: <b>{tour.title}</b>
+          {step.section && <> · {step.section}</>}
         </span>
         <button type="button" className="btn btn-primary text-sm" onClick={() => go(active.step)}>
           Resume
@@ -300,6 +312,11 @@ export function TourRunner() {
         <p className="eyebrow" style={{ color: "var(--purple-dark)" }}>
           {tour.title} · {n + 1} of {tour.steps.length}
         </p>
+        {step.section && (
+          <p className="text-sm font-medium" data-tour-section style={{ color: "var(--muted)" }}>
+            {step.section}
+          </p>
+        )}
         <h2 id="tour-title" className="text-lg font-semibold tracking-tight">
           {step.title}
         </h2>

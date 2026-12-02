@@ -130,3 +130,38 @@ test("a tutorial can be ended part way, and picks up where it stopped", async ()
     await context.close();
   }
 });
+
+test("a long tutorial starts at any section, and old saved tutorials open in it", async () => {
+  const tour = TOURS.find((t) => t.steps.some((s) => s.section));
+  const { tourSections, resolveStep } = loadTours();
+  const sections = tourSections(tour);
+  const section = sections[2];
+  const { page, context, errors } = await openLearn();
+  try {
+    // the contents on /learn: one button per section
+    const toc = page.getByRole("navigation", { name: `${tour.title} sections` });
+    for (const s of sections) await toc.getByRole("button", { name: `Start at ${s.title}: ${tour.title}`, exact: true }).waitFor();
+    await toc.getByRole("button", { name: `Start at ${section.title}: ${tour.title}`, exact: true }).click();
+    const card = page.getByRole("dialog", { name: tour.steps[section.step].title, exact: true });
+    await card.waitFor();
+    await card.getByText(`${tour.title} · ${section.step + 1} of ${tour.steps.length}`, { exact: true }).waitFor();
+    await card.getByText(section.title, { exact: true }).waitFor();
+    assert.equal(new URL(page.url()).pathname, tour.steps[section.step].path);
+    await card.getByRole("button", { name: "End tutorial" }).click();
+    await card.waitFor({ state: "detached" });
+
+    // a browser that had the old Board tutorial open at its second step
+    const r = resolveStep("board", 1);
+    await page.evaluate(() => localStorage.setItem("3256-tour-active", JSON.stringify({ id: "board", step: 1 })));
+    await page.goto(base + "/learn", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Resume", exact: true }).click();
+    const resumed = page.getByRole("dialog", { name: tour.steps[r.step].title, exact: true });
+    await resumed.waitFor();
+    await resumed.getByText(`${tour.title} · ${r.step + 1} of ${tour.steps.length}`, { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});

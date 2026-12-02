@@ -38,7 +38,7 @@ also see "Admin". A "?" link (aria-label "Tutorials") → `/learn`, the theme to
 | Path | Working looks like |
 | --- | --- |
 | `/` | h1 "Team tools"; "Take a short tutorial" link; Work, battery and stock cards |
-| `/learn` | eyebrow "Help", h1 "Tutorials"; a card per tutorial, grouped by area, each with "Start" (aria "Start: <title>", then "Resume" / "Take again") |
+| `/learn` | eyebrow "Help", h1 "Tutorials"; a card per tutorial, grouped by area, each with "Start" (aria "Start: <title>", then "Resume" / "Take again"); the Fab tracker card lists its sections (nav "<title> sections", buttons "Start at <section>: <title>") |
 | `/admin` | admins only (others get "Not found."); h1 "People & access" |
 | `/battery` | h1 "Which battery next?"; "Use this battery" (or "Pre-match check" in comp mode) |
 | `/battery/log` | h1 "What's happened"; "Export CSV" |
@@ -70,8 +70,12 @@ also see "Admin". A "?" link (aria-label "Tutorials") → `/learn`, the theme to
 
 ## Tutorials (`lib/tours.ts`, `components/tour.tsx`)
 
-Optional walkthroughs, one or more per area: Start here, Batteries, Fab stock, Fab tracker
-(machining list, board, cut plan, COTS BOM, Onshape and machines), Pit, Work, Robot logs.
+Optional walkthroughs, one per area: Start here, Batteries, Fab stock, Fab tracker, Pit, Work,
+Robot logs. Fab tracker is one long tutorial in sections (Machining & 3D print, Board, Cut plan,
+COTS BOM, Onshape & machines): each step's `section`, shown under the card's "n of N" and as a
+table of contents on `/learn` that starts the tutorial at any section. The sections used to be
+tutorials of their own (`tracker`, `board`, `plan`, `bom`, `onshape`); `MERGED_TOURS` maps those
+ids to their section, so a browser's saved tutorial or progress under an old id picks up there.
 Started from `/learn`; progress is kept in this browser (`localStorage` keys `3256-tour-active`
 and `3256-tour-progress`), nothing goes to the server. While one runs, a card
 (`role="dialog"`, named by the step's title) shows "<tutorial> · n of N", "End tutorial",
@@ -83,8 +87,8 @@ tutorials" link.
 Steps find what to highlight with `data-tour="…"` attributes (or an aria-label / heading); a step
 whose target isn't on screen shows its card in the middle instead. When you rename, move or
 remove something a tutorial points at or describes, update `lib/tours.ts` in the same PR.
-`tests/tours.test.mjs` checks every step's page exists and every `data-tour` hook it names is
-still in the components; `e2e/tutorials.test.mjs` steps through every tutorial in a browser.
+`tests/tours.test.mjs` checks every step's page exists, every `data-tour` hook it names is
+still in the components, sections are each one unbroken run, and old ids resolve; `e2e/tutorials.test.mjs` steps through every tutorial in a browser.
 
 Error states: `(app)/error.tsx` "Couldn't load data."; the 404 page "Not found." with "Back to
 tools". Seeing either on a page you changed is a failure.
