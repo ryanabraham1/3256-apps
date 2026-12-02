@@ -475,7 +475,8 @@ select.cell:hover, select.cell:focus {
   .tour-card[data-placement="bottom"] { bottom: 24px; left: auto; right: 24px; width: 360px; }
 }
 .tour-dots { display: flex; gap: 4px; }
-.tour-dots span { width: 18px; height: 4px; border-radius: 2px; background: var(--line); }
+/* a long tutorial's dots shrink to fit the card */
+.tour-dots span { flex: 0 1 18px; min-width: 3px; height: 4px; border-radius: 2px; background: var(--line); }
 .tour-dots span[data-on="true"] { background: var(--purple); }
 .tour-link { font-size: 14px; color: var(--muted); text-decoration: underline; min-height: 40px; }
 .tour-paused,

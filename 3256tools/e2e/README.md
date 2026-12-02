@@ -41,7 +41,9 @@ computer.
 - Tutorials (`tutorials.test.mjs`): every tutorial in `lib/tours.ts` is started from
   Tutorials (`/learn`) and stepped through to Finish, checking each card's title, its
   "n of N" count and the page it's on, then that Tutorials shows it done. One more test ends a
-  tutorial part way, resumes it from Tutorials, and ends it with Esc. Each tutorial is recorded
+  tutorial part way, resumes it from Tutorials, and ends it with Esc; another starts the Fab
+  tracker tutorial at a section from its contents on Tutorials, and checks a tutorial saved under
+  an old id (`board`) resumes at its place in the merged one. Each tutorial is recorded
   as a video in `.verify/e2e/videos/` (in the `e2e-screenshots` artifact in CI), paced to be
   watchable; `TUTORIAL_PACE=0` skips the pauses. This file runs before `app.test.mjs`, whose
   last test changes data.

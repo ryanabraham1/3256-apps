@@ -16,6 +16,8 @@ export type TourStep = {
   path: string;
   /** Selectors for the thing to point at, first visible match wins. None: a card in the middle. */
   target?: string[];
+  /** The heading this step sits under inside a longer tutorial (shown on /learn as its table of contents). */
+  section?: string;
   title: string;
   body: string;
 };
@@ -26,6 +28,8 @@ export type Tour = {
   area: string;
   title: string;
   blurb: string;
+  /** For a tutorial with sections: a line about each one, by section name, for its table of contents. */
+  sectionBlurbs?: Record<string, string>;
   steps: TourStep[];
 };
 
@@ -134,187 +138,187 @@ export const TOURS: Tour[] = [
   },
 
   {
-    id: "tracker",
+    id: "fab-tracker",
     area: "Fab tracker",
-    title: "Machining & 3D print trackers",
-    blurb: "The team's parts sheet: adding parts, filling them in, and changing many at once.",
+    title: "Fab tracker",
+    blurb: "The parts sheet, the board, the cut plan, the COTS BOM, and loading parts from Onshape.",
+    sectionBlurbs: {
+      "Machining & 3D print": "The team's parts sheet: adding parts, filling them in, and changing many at once.",
+      Board: "Moving parts from CAD to finished, and what that does to stock.",
+      "Cut plan": "Laying parts out on rack stock, DXFs for the machines, and Mark cut.",
+      "COTS BOM": "What we buy instead of make: the buy list, prices and ordering.",
+      "Onshape & machines": "Loading parts from CAD, and the machines the cut plan uses.",
+    },
     steps: [
       {
+        section: "Machining & 3D print",
         path: "/tracker",
         target: ['[data-tour="tracker-status"]'],
         title: "Where parts are",
         body: "Still to make is everything not finished. Needs info is parts missing details, Out of stock is parts with nothing on the rack that fits, and each status has its own chip.",
       },
       {
+        section: "Machining & 3D print",
         path: "/tracker",
         target: ['[data-tour="tracker-filters"]'],
         title: "Filter and search",
         body: "Narrow it to one bot, subsystem or machine, or search names, notes and people.",
       },
       {
+        section: "Machining & 3D print",
         path: "/tracker",
         target: ['[data-tour="tracker-add"]'],
         title: "Add parts like the sheet",
         body: "Type a part name and press Enter, then fill in what's outlined. Paste a list of names to add them all, or paste rows copied from the team sheet to import them.",
       },
       {
+        section: "Machining & 3D print",
         path: "/tracker",
         target: ['[aria-label="Pick every part shown"]', '[data-tour="tracker-table"]'],
         title: "Change many parts at once",
         body: "Tick the box on a row to pick it. Shift-click another box to pick everything in between. The bar that appears sets status, priority, subsystem, bot, machine or Fab DRI on all of them, or deletes them after asking.",
       },
       {
+        section: "Machining & 3D print",
         path: "/tracker",
         target: ['[data-tour="tracker-actions"]'],
         title: "Tools for the whole sheet",
         body: "Auto-match stock links parts to what's on the rack (parts you matched by hand are left alone). Subsystems edits the list, Import from sheet brings in rows, and Add part opens the full form.",
       },
       {
+        section: "Machining & 3D print",
         path: "/tracker/print",
         target: ['[data-tour="tracker-actions"]'],
         title: "3D printing works the same",
         body: "Same table, with material instead of machine. Get STLs from Onshape saves each part's STL once, and Download selected zips the picked parts' STLs, named with how many to print.",
       },
-    ],
-  },
-  {
-    id: "board",
-    area: "Fab tracker",
-    title: "Board",
-    blurb: "Moving parts from CAD to finished, and what that does to stock.",
-    steps: [
       {
+        section: "Board",
         path: "/tracker/board",
         target: ['[role="tablist"][aria-label="Board"]'],
         title: "Pick a board",
         body: "All machining, one kind of part (plate, tube, shaft…), or 3D printing. The numbers are how many parts are on each.",
       },
       {
+        section: "Board",
         path: "/tracker/board",
         target: ['[data-tour="board-filters"]'],
         title: "Your parts",
         body: "Show one bot, or press Mine to see only the parts you're on.",
       },
       {
+        section: "Board",
         path: "/tracker/board",
         target: ["[data-cols]"],
         title: "Move parts along",
         body: "Drag a card to the next column, or tap it and use Move to. Right-click a card for Open full page, Move to and Copy link. Moving a plate, tube or shaft part to Needs Deburring or Finished takes its uncut stock off the rack.",
       },
       {
+        section: "Board",
         path: "/tracker/board",
         target: ['[data-tour="board-plan"]'],
         title: "Then cut it",
         body: "Parts in the early columns and In Progress are on the cut plan, laid out on the stock we have.",
       },
-    ],
-  },
-  {
-    id: "plan",
-    area: "Fab tracker",
-    title: "Cut plan",
-    blurb: "Laying parts out on rack stock, DXFs for the machines, and Mark cut.",
-    steps: [
       {
+        section: "Cut plan",
         path: "/tracker/plan",
         target: ['[data-tour="plan-scope"]'],
         title: "What to plan for",
         body: "Pick the designs and statuses to include. The totals say how many parts to cut, how many sheets or sticks come off the rack, what to buy and what our machines can't make. In Progress parts stay here until they're marked cut.",
       },
       {
+        section: "Cut plan",
         path: "/tracker/plan",
         target: ['[data-tour="plan-dxfs"]'],
         title: "Part DXFs by thickness",
         body: "One zip per plate thickness: every plate's contour and holes as their own DXF files, named with how many to cut.",
       },
       {
+        section: "Cut plan",
         path: "/tracker/plan",
         target: ['[data-tour="plan-material"]'],
         title: "Laid out on real stock",
         body: "Each material is laid out on the pieces we have on the rack. If it's short, Add to shopping list puts what to buy on the list.",
       },
       {
+        section: "Cut plan",
         path: "/tracker/plan",
         target: ['[data-tour~="plan-sheet-files"]'],
         title: "Files for the machine",
         body: "On a sheet, Download DXF is the whole sheet, each part as its own group. Download per part gives a contour DXF and a holes DXF for every part, in its place on the sheet. Mark in progress moves the parts to In Progress with you as Fab DRI.",
       },
       {
+        section: "Cut plan",
         path: "/tracker/plan",
         target: ['[data-tour~="plan-cut"]'],
         title: "Mark cut when it's done",
         body: "Press Mark cut and confirm. The stock comes off the rack, and parts with every copy cut move to Finished (Spares Needed ones to Spares Finished). Cut by mistake? Undo it from the stock log.",
       },
-    ],
-  },
-  {
-    id: "bom",
-    area: "Fab tracker",
-    title: "COTS BOM",
-    blurb: "What we buy instead of make: the buy list, prices and ordering.",
-    steps: [
       {
+        section: "COTS BOM",
         path: "/tracker/bom",
         target: ['[data-tour="bom-status"]'],
         title: "Where each part is",
         body: "Not here yet is everything still to buy or on order. Need to buy, Ordered and Have it each have their own chip.",
       },
       {
+        section: "COTS BOM",
         path: "/tracker/bom",
         target: ['[data-tour="bom-controls"]'],
         title: "Find and add",
         body: "Filter by bot or subsystem, group by subsystem or see one list, and search names and vendors. Copy buy list copies what's still to buy.",
       },
       {
+        section: "COTS BOM",
         path: "/tracker/bom",
         target: ['[data-tour="bom-totals"]'],
         title: "Prices and exports",
         body: "Find links & prices looks part numbers up at their vendors. Copy for Sheets pastes straight into Google Sheets, or Download CSV.",
       },
       {
+        section: "COTS BOM",
         path: "/tracker/bom",
         target: ['input[aria-label^="Pick "]'],
         title: "Change many lines at once",
         body: "Tick lines to pick them; shift-click picks a run. The picked bar edits them together: Edit picked…, mark them ordered or here, set spares, move them to a subsystem, or delete them after asking.",
       },
       {
+        section: "COTS BOM",
         path: "/tracker/bom",
         title: "Made, not bought?",
         body: "If a line is really something we make, pick We make this… in its menu to move it to the tracker.",
       },
-    ],
-  },
-  {
-    id: "onshape",
-    area: "Fab tracker",
-    title: "Onshape & machines",
-    blurb: "Loading parts from CAD, and the machines the cut plan uses.",
-    steps: [
       {
+        section: "Onshape & machines",
         path: "/tracker/designs",
         target: ['[data-tour="designs-account"]'],
         title: "Your Onshape keys",
         body: "Everyone connects their own Onshape API keys (Read permission), so syncs and exports count against your own Onshape calls.",
       },
       {
+        section: "Onshape & machines",
         path: "/tracker/designs",
         target: ['[data-tour="designs-add"]'],
         title: "Add a design",
         body: "Paste the robot's top assembly link from Onshape. Its parts load onto the tracker, and the bought ones go on the COTS BOM.",
       },
       {
+        section: "Onshape & machines",
         path: "/tracker/designs",
         target: ['[data-tour="designs-sorting"]'],
         title: "How parts get sorted",
         body: "Parts whose names start with a part number (0201_…) or that are 3D printed go on the tracker. Motors, gears, bearings and bolts go on the BOM.",
       },
       {
+        section: "Onshape & machines",
         path: "/tracker/machines",
         target: ['[data-tour="machines-list"]'],
         title: "Machines",
         body: "Each machine's bed size and limits. The cut plan and the design checks use these to say what we can make and on what.",
       },
       {
+        section: "Onshape & machines",
         path: "/tracker/machines",
         target: ['[data-tour="machines-settings"]'],
         title: "Nesting settings",
@@ -406,3 +410,74 @@ export const TOURS: Tour[] = [
 ];
 
 export const tourById = (id: string) => TOURS.find((t) => t.id === id);
+
+/** A tutorial's sections in order, each with the step it starts on. Empty when it has none. */
+export type TourSection = { title: string; blurb?: string; step: number; steps: number };
+export function tourSections(tour: Tour): TourSection[] {
+  const out: TourSection[] = [];
+  tour.steps.forEach((s, i) => {
+    if (!s.section) return;
+    const last = out[out.length - 1];
+    if (last && last.title === s.section) last.steps += 1;
+    else out.push({ title: s.section, blurb: tour.sectionBlurbs?.[s.section], step: i, steps: 1 });
+  });
+  return out;
+}
+
+/**
+ * Tutorials that were merged into a longer one, by their old id: the tutorial they're
+ * in now and the section they became. A browser that saved one of these (a tour in
+ * progress, or how far it got) picks up at that section instead of losing it.
+ */
+export const MERGED_TOURS: Record<string, { id: string; section: string }> = {
+  tracker: { id: "fab-tracker", section: "Machining & 3D print" },
+  board: { id: "fab-tracker", section: "Board" },
+  plan: { id: "fab-tracker", section: "Cut plan" },
+  bom: { id: "fab-tracker", section: "COTS BOM" },
+  onshape: { id: "fab-tracker", section: "Onshape & machines" },
+};
+
+/**
+ * Where a tutorial id starts: the tutorial and the step to open. An old (merged) id
+ * gives its new tutorial and the first step of the section it became.
+ */
+export function resolveTour(id: string): { tour: Tour; step: number; steps: number } | undefined {
+  const tour = tourById(id);
+  if (tour) return { tour, step: 0, steps: tour.steps.length };
+  const merged = MERGED_TOURS[id];
+  const into = merged && tourById(merged.id);
+  if (!into) return undefined;
+  const section = tourSections(into).find((x) => x.title === merged.section);
+  return section ? { tour: into, step: section.step, steps: section.steps } : undefined;
+}
+
+/**
+ * A saved step under any id (old or current) as a step in today's tutorial. Old steps
+ * keep their place: step 2 of the old Board tutorial is step 2 of the Board section.
+ */
+export function resolveStep(id: string, step: number): { tour: Tour; step: number } | undefined {
+  const r = resolveTour(id);
+  if (!r) return undefined;
+  return { tour: r.tour, step: r.step + Math.max(0, Math.min(step, r.steps - 1)) };
+}
+
+export type TourProgress = Record<string, { step: number; done: boolean }>;
+
+/**
+ * Saved progress with old (merged) ids folded into the tutorial they're in now. A
+ * finished old tutorial counts as reaching the end of its section; the longer
+ * tutorial is only done once it's finished itself. Ids nobody knows are dropped.
+ */
+export function migrateProgress(progress: TourProgress): TourProgress {
+  const out: TourProgress = {};
+  for (const [id, p] of Object.entries(progress)) {
+    if (!p || typeof p.step !== "number") continue;
+    const r = resolveTour(id);
+    if (!r) continue;
+    const legacy = r.tour.id !== id;
+    const step = resolveStep(id, legacy && p.done ? r.steps - 1 : p.step)!.step;
+    const was = out[r.tour.id];
+    out[r.tour.id] = { step: Math.max(step, was?.step ?? 0), done: (was?.done ?? false) || (!legacy && !!p.done) };
+  }
+  return out;
+}

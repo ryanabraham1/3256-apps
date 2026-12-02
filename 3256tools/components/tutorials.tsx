@@ -1,6 +1,6 @@
 "use client";
 
-import { TOUR_AREAS, TOURS } from "@/lib/tours";
+import { TOUR_AREAS, TOURS, tourSections } from "@/lib/tours";
 import { resetTourProgress, useStartTour, useTourProgress } from "./tour";
 
 /** /learn: every tutorial by area, with how far you got on this device. */
@@ -35,13 +35,53 @@ export function TutorialList() {
               {tours.map((t) => {
                 const p = progress[t.id];
                 const steps = t.steps.length;
+                const sections = tourSections(t);
                 const status = p?.done ? "Done ✓" : p ? `Stopped at step ${Math.min(p.step, steps - 1) + 1} of ${steps}` : `${steps} steps`;
                 return (
-                  <article key={t.id} className="card p-4 flex flex-col gap-2" aria-labelledby={`tour-${t.id}`}>
+                  <article
+                    key={t.id}
+                    className={`card p-4 flex flex-col gap-2${sections.length ? " sm:col-span-2" : ""}`}
+                    aria-labelledby={`tour-${t.id}`}
+                  >
                     <h3 id={`tour-${t.id}`} className="text-lg font-semibold tracking-tight">
                       {t.title}
                     </h3>
                     <p className="text-sm flex-1">{t.blurb}</p>
+                    {sections.length > 0 && (
+                      // a longer tutorial's contents: start it at any section
+                      <nav aria-label={`${t.title} sections`}>
+                        <ol className="flex flex-col">
+                          {sections.map((s, i) => {
+                            const seen = !!p && (p.done || p.step >= s.step + s.steps - 1);
+                            return (
+                              <li key={s.title}>
+                                <button
+                                  type="button"
+                                  className="w-full flex items-baseline gap-2 text-left text-sm py-1.5 rounded group"
+                                  style={{ minHeight: 36 }}
+                                  aria-label={`Start at ${s.title}: ${t.title}`}
+                                  onClick={() => start(t.id, s.step)}
+                                >
+                                  <span className="tabular-nums" style={{ color: "var(--muted)" }}>
+                                    {i + 1}.
+                                  </span>
+                                  <span className="flex flex-col">
+                                    <span className="font-medium group-hover:underline" style={{ color: "var(--ink)" }}>
+                                      {s.title}
+                                    </span>
+                                    {s.blurb && <span style={{ color: "var(--muted)" }}>{s.blurb}</span>}
+                                  </span>
+                                  <span className="ml-auto shrink-0" style={{ color: seen ? "var(--good)" : "var(--muted)" }}>
+                                    {seen ? "✓ " : ""}
+                                    {s.steps} steps
+                                  </span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </nav>
+                    )}
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm" style={{ color: p?.done ? "var(--good)" : "var(--muted)" }}>
                         {status}
