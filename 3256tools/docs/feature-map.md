@@ -66,6 +66,7 @@ also see "Admin". A "?" link (aria-label "Tutorials") → `/learn`, the theme to
 | `/logs` | h1 "Robot logs"; "Connect Mayhem", "Open a .wpilog", "Team library" |
 | `/logs/advantagescope?log=<hash>` | embedded AdvantageScope viewer |
 | `/work/{section}/{id?}` | sections home, issues ("Tasks"), my-issues ("My work"), projects, robot, initiatives, views, documents, inbox, updates, archive, settings; sidebar `nav[aria-label="Work navigation"]` |
+| `/discord/link?token=…` | h1 "Link your Discord account"; "Link account" (from the bot's `/link`), "Unlink Discord"; status text in `role="status"`. See `docs/discord-bot.md` |
 | `/binder` | public technical binder; anchors "Contents", "Mechanical", "Software" |
 
 ## Tutorials (`lib/tours.ts`, `components/tour.tsx`)

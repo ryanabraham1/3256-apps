@@ -18,6 +18,7 @@
 //   npm run test:e2e -- --demos      # record the walkthroughs in e2e/demos/ (videos in .verify/e2e-videos/)
 
 import { spawn, spawnSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { isLocal } from "./helpers.mjs";
@@ -78,12 +79,17 @@ if (!isLocal(supabaseUrl)) {
 // Process env beats .env.local in Next.js, so these point the app at the local
 // database even if .env.local has the real project. Optional integrations are
 // blanked so nothing posts anywhere from a test run.
+// A throwaway Discord app key for this run: the app checks requests against the public
+// half, and e2e/discord.test.mjs signs fake Discord requests with the private half.
+const discordKey = generateKeyPairSync("ed25519");
 const env = {
   ...process.env,
   NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
   SUPABASE_SERVICE_ROLE_KEY: serviceKey,
   DISCORD_WEBHOOK_URL: "",
+  DISCORD_PUBLIC_KEY: Buffer.from(discordKey.publicKey.export({ format: "jwk" }).x, "base64url").toString("hex"),
+  E2E_DISCORD_PRIVATE_KEY: discordKey.privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
   ROBOT_LOG_UPLOAD_TOKEN: "",
   ONSHAPE_BASE_URL: "",
   NEXT_TELEMETRY_DISABLED: "1",

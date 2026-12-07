@@ -402,6 +402,7 @@ test('saving work reads stored rows in one batch and hands back newer rows inste
     '@/lib/work-auth': { requireWorkUser: async () => ({ role: 'member', userId: 'google-id', memberId: 'member-id', name: 'Ryan' }) },
     '@/lib/supabase': { supabaseAdmin: () => db },
     '@/lib/work-snapshot': load('lib/work-snapshot.ts'),
+    '@/lib/work-updates': { postDiscordUpdate: async () => {} },
     '@/lib/work': load('lib/work.ts'),
   }, { process, AbortSignal, fetch });
 

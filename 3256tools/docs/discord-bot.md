@@ -1,0 +1,63 @@
+# Discord bot: post project updates from Discord
+
+Teammates post a project update to 3256tools without leaving Discord:
+
+- **`/update project:<pick> text:<update>`**: the project autocompletes from active projects
+  (open ones first). The update is also sent to the updates webhook (`DISCORD_WEBHOOK_URL`),
+  the same as one posted on the site.
+- **Right-click a message → Apps → Post to 3256tools**: a form opens with the message text
+  (editable) and a project list (the 25 most recently changed active projects). The update
+  gets a "View on Discord" link back to the message. It isn't sent to the webhook again,
+  since it's already in Discord. It's credited to the message's author when their Discord
+  account is linked, otherwise to whoever posted it.
+- **`/link`**: replies (only to you) with a 15-minute link. Open it, sign in to 3256tools,
+  click **Link account**. Your Discord account then posts as you. `/discord/link` also has
+  **Unlink Discord**.
+
+Only linked accounts with edit access can post; viewers and unlinked Discord users get a
+private "link your account first" reply, and unlinked users see no project names. Disabling
+someone's workspace access also stops the bot posting for them.
+
+## How it works
+
+Discord sends each command as a signed HTTP request to `/api/discord`
+(`app/api/discord/route.ts`), so nothing has to stay running: it's a normal Vercel route.
+The route checks Discord's Ed25519 signature (`lib/discord.ts`) and rejects anything
+unsigned or older than 5 minutes. The proxy lets this one API route through without a
+browser session (`lib/work-session.ts`).
+
+- `lib/discord.ts`: signatures, link tokens, command definitions, modal/reply shapes (unit tests in
+  `tests/discord.test.mjs`).
+- `lib/discord-server.ts`: database lookups (linked member, projects) and saving the update.
+- `app/discord/link/page.tsx` + `app/discord-actions.ts`: the link page.
+- `work_access.discord_id` (migration `20261207170000_work_discord_link.sql`) stores the link.
+- Link tokens are HMAC-signed with a key derived from `SUPABASE_SERVICE_ROLE_KEY`.
+- End-to-end: `e2e/discord.test.mjs` signs fake Discord requests with a throwaway key.
+
+## Setup (once)
+
+1. Apply the migration to the Supabase project.
+2. https://discord.com/developers/applications → **New Application** (e.g. "3256Tools").
+3. **General Information**: copy the **Application ID** and **Public Key**.
+4. In Vercel (3256tools project → Settings → Environment Variables, Production) add
+   `DISCORD_PUBLIC_KEY` = the public key, and redeploy.
+5. Back on **General Information**, set **Interactions Endpoint URL** to
+   `https://<your 3256tools domain>/api/discord` and save. Discord tests it immediately; the
+   save fails if the deploy with `DISCORD_PUBLIC_KEY` isn't live yet.
+6. **Bot** → **Reset Token**, copy the token. It's only needed to register commands (next
+   step), not by the deployed app; keep it in `.env.local`, never in Vercel or git.
+7. Register the commands from `3256tools/`, with `DISCORD_APPLICATION_ID` and
+   `DISCORD_BOT_TOKEN` in `.env.local`:
+
+   ```bash
+   npm run discord:commands
+   ```
+
+   Run it again whenever `DISCORD_COMMANDS` in `lib/discord.ts` changes.
+8. **Installation**: under Guild Install, scopes `applications.commands` (the bot needs no
+   permissions: it never reads channels or sends messages, it only answers commands).
+   Open the install link and add it to the team server.
+9. Everyone runs `/link` once.
+
+To limit who can use the commands, use the server's **Settings → Integrations → 3256Tools**
+(per role or channel). The bot also refuses anyone who isn't linked.
