@@ -791,7 +791,8 @@ export function TrackerTable({
       {/* status chips */}
       <div className="mb-3" data-tour="tracker-status">
         <TrackerScroll className="overflow-x-auto no-scrollbar" label="Tracker status filters" overflowLabel="Scroll sideways for more statuses">
-          <div className="flex w-max gap-2">
+          {/* Chips wrap onto more rows rather than hiding off the edge of a phone. */}
+          <div className="flex flex-wrap gap-2">
             {(["open", "all", "missing", ...(print ? [] : ["nostock"]), ...STATUSES[tracker]] as StatusFilter[]).map((s) => {
               const n = counts.get(s) ?? 0;
               if (s !== "open" && s !== "all" && !n && status !== s) return null;

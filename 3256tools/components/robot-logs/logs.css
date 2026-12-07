@@ -1004,3 +1004,11 @@
 @media (pointer: coarse), (max-width: 767px) {
   .rl-link { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 4px; }
 }
+
+/* With nothing open, the drop area on a phone is a compact card, not a screen-tall box. */
+@media (max-width: 640px) {
+  .rl-content:has(.rl-empty) { min-height: 0; padding: 12px; }
+  .rl-empty { padding: 16px 12px; gap: 6px; }
+  .rl-empty-icon { width: 40px; height: 40px; border-radius: 12px; }
+  .rl-empty h2 { font-size: 17px; }
+}

@@ -20,7 +20,7 @@ export default async function WorkLayout({
       <Suspense fallback={null}>
         <Header isAdmin={user.role === "admin"} />
       </Suspense>
-      <main className="flex-1 mx-auto w-full max-w-[1800px] px-4 py-4 sm:py-5 pb-12">
+      <main id="main-content" tabIndex={-1} className="outline-none flex-1 mx-auto w-full max-w-[1800px] px-4 py-4 sm:py-5 pb-12">
         <WorkProvider snapshot={snapshot} user={user} access={access}>
           <WorkWorkspace />
           {children}

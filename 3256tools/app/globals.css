@@ -525,3 +525,19 @@ select.cell:hover, select.cell:focus {
 @media (prefers-reduced-motion: reduce) {
   .tour-spotlight { transition: none; }
 }
+
+/* Keyboard users can jump past the header; the link shows only when focused. */
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: 8px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--purple);
+  color: #fff;
+  font-weight: 600;
+  font-size: 15px;
+  transform: translateY(-200%);
+}
+.skip-link:focus { transform: none; }

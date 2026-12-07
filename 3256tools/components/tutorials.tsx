@@ -29,9 +29,13 @@ export function TutorialList() {
         if (!tours.length) return null;
         const headingId = `area-${area.toLowerCase().replace(/[^a-z]+/g, "-")}`;
         const wide = tours.length > 1 || tours.some((t) => tourSections(t).length > 0);
+        // The area name isn't printed twice when its only tutorial has the same name. A lone card
+        // in the side-by-side grid shows a different area name inside the card, so the cards line up.
+        const repeat = tours.length === 1 && tours[0].title === area;
+        const inCard = !wide && !repeat;
         return (
           <section key={area} aria-labelledby={headingId} className={wide ? "col-span-full" : undefined}>
-            <h2 id={headingId} className="eyebrow mb-2" style={{ color: "var(--muted)" }}>
+            <h2 id={headingId} className={repeat || inCard ? "sr-only" : "eyebrow mb-2"} style={{ color: "var(--muted)" }}>
               {area}
             </h2>
             <div className={`grid gap-3 ${wide ? "sm:grid-cols-2 xl:grid-cols-3" : ""}`}>
@@ -46,6 +50,11 @@ export function TutorialList() {
                     className={`card p-4 flex flex-col gap-2${sections.length ? " sm:col-span-2" : ""}`}
                     aria-labelledby={`tour-${t.id}`}
                   >
+                    {inCard && (
+                      <p className="eyebrow -mb-1" aria-hidden style={{ color: "var(--purple-dark)" }}>
+                        {area}
+                      </p>
+                    )}
                     <h3 id={`tour-${t.id}`} className="text-lg font-semibold tracking-tight">
                       {t.title}
                     </h3>

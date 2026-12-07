@@ -65,7 +65,7 @@ test("Work on a small phone: one project action and reachable task and property 
     assert.equal(await create.count(), 1);
     await page.getByRole("button", { name: "Timeline", exact: true }).click();
     assert.equal(await create.count(), 1);
-    await page.getByText("Scroll sideways for more weeks", { exact: false }).waitFor();
+    await page.getByText("Scroll sideways to see more", { exact: false }).waitFor();
     const timeline = page.getByRole("region", { name: "Project timeline" });
     const startingPosition = await timeline.evaluate((el) => el.scrollLeft);
     await timeline.press("ArrowRight");

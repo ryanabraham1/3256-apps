@@ -385,12 +385,13 @@
 .work-card-progress-head span { color: var(--muted); }
 .work-shell .work-progress-split { display: flex; overflow: hidden; }
 .work-shell .work-progress-split > span { border-radius: 0; }
-.work-shell .work-progress-split > span[data-doing] { background: color-mix(in srgb, var(--warn) 40%, transparent); }
+/* Only finished work is solid; in-progress is a faint stripe, so a project at 0% never looks full. */
+.work-shell .work-progress-split > span[data-doing] { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--warn) 30%, transparent) 0 4px, color-mix(in srgb, var(--warn) 12%, transparent) 4px 8px); }
 .work-card-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
 .work-card-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .work-card-legend span::before { content: ""; width: 9px; height: 9px; border-radius: 5px; background: var(--line); }
 .work-card-legend [data-tone="good"]::before { background: var(--good); }
-.work-card-legend [data-tone="warn"]::before { background: var(--warn); }
+.work-card-legend [data-tone="warn"]::before { background: color-mix(in srgb, var(--warn) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 55%, transparent); }
 .work-card-meta { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); text-align: left; }
 .work-card-meta > span { white-space: nowrap; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .work-card-meta b { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -622,7 +623,7 @@
     box-shadow: none;
     background: var(--surface);
   }
-  .work-shell :focus-visible { outline-width: 1.5px; outline-offset: 1px; }
+  .work-shell :focus-visible { outline-width: 2px; outline-offset: 2px; }
 
   /* Sidebar */
   .work-shell .work-sidebar { padding: 12px 10px 10px; gap: 4px; background: var(--paper); }
@@ -655,7 +656,7 @@
   .work-shell .work-page-tabs > button { font-size: 13px; padding: 8px 1px; min-height: 38px; }
   .work-shell .work-page-heading,
   .work-shell .work-page-tabs + .work-page-heading { padding: 18px var(--work-pad) 12px; background: var(--surface); }
-  .work-shell .work-page-heading h1 { font-size: 20px; letter-spacing: -.2px; font-weight: 600; line-height: 1.3; }
+  .work-shell .work-page-heading h1 { font-size: 28px; letter-spacing: -.5px; font-weight: 700; line-height: 1.2; }
   .work-shell .work-page-heading div > p:last-child { font-size: 13px; margin-top: 2px; }
   .work-shell .btn { border-radius: 7px; min-height: 30px; padding: 0 11px; font-size: 13px; font-weight: 500; box-shadow: none; }
   .work-shell .btn svg { width: 14px; height: 14px; }
@@ -791,7 +792,7 @@
   .work-shell .work-project-tabs > button { font-size: 13px; min-height: 28px; padding: 0 10px; border-radius: 6px; }
   .work-shell .work-project-tabs > button > span { font-size: 12px; }
   .work-shell .work-project-content, .work-shell .work-detail-main { padding: 28px clamp(24px, 5vw, 64px); }
-  .work-shell .work-project-content h1, .work-shell .work-detail-main h1 { font-size: 22px; font-weight: 600; letter-spacing: -.2px; line-height: 1.3; margin-bottom: 10px; }
+  .work-shell .work-project-content h1, .work-shell .work-detail-main h1 { font-size: 26px; font-weight: 700; letter-spacing: -.4px; line-height: 1.25; margin-bottom: 10px; }
   .work-shell .work-detail-kicker { font-size: 12.5px; }
   .work-shell .work-detail-section { margin-top: 20px; padding: 16px 0 0; background: transparent; border: 0; border-top: 1px solid var(--work-row-line); border-radius: 0; }
   .work-shell .work-section-title h2 { font-size: 13px; font-weight: 600; }
@@ -1034,4 +1035,26 @@
     justify-content: center;
   }
   .work-shell .work-issue-row .work-row-prop .work-picker-chevron { display: none; }
+}
+
+/* Project properties: section headings line up with the field labels below them. */
+.work-shell .work-project-property-card > h2,
+.work-shell .work-project-property-card .work-section-title h2 { margin-left: 0; }
+/* An empty date reads "Not set" instead of the browser's mm/dd/yyyy until it is picked. */
+.work-date-field { position: relative; display: block; min-width: 0; }
+.work-date-field[data-empty="true"]:not(:focus-within) input[type="date"] { color: transparent; }
+.work-date-field[data-empty="true"]:not(:focus-within)::after {
+  content: "Not set";
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+/* Status filters on the narrowest phones: "In progress" stays on one line. */
+@media (max-width: 379px) {
+  .work-shell .work-status-tabs > button { white-space: nowrap; font-size: 12.5px; gap: 2px; padding-inline: 1px; }
+  .work-shell .work-status-tabs > button > span { padding: 0 3px; }
 }

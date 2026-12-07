@@ -104,6 +104,6 @@
   .wtl-label-short { display: inline; }
   .wtl-legend { display: none; }
   .wtl-scroll-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* The "No dates yet" chip keeps its slim look but takes a full-size tap. */
-  .wtl-nodates::before { content: ""; position: absolute; inset: -8px 0; }
+  /* The "No dates yet" chip becomes a short, full-size "Set dates" button. */
+  .wtl-nodates { height: 44px; margin-top: -8px; font-size: 13px; }
 }

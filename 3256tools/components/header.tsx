@@ -327,6 +327,9 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
         className="sticky top-0 z-30 border-b pt-safe"
         style={{ background: "var(--surface)", borderColor: "var(--line)" }}
       >
+        <a href="#main-content" className="skip-link">
+          Skip to content
+        </a>
         <div className="mx-auto max-w-[1400px] px-4 sm:px-6 py-2.5 grid grid-cols-[auto_minmax(0,1fr)] sm:flex sm:flex-wrap items-center gap-x-2 sm:gap-x-3 gap-y-1.5 min-h-[56px]">
           <div className="contents sm:flex sm:items-center sm:gap-2 min-w-0 sm:min-h-[44px]">
             {/* Home: the 3256 Tools dashboard */}
@@ -334,13 +337,14 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
               <span className="px-2 py-1 rounded-[9px] text-sm font-bold" style={{ background: "var(--purple)", color: "#fff" }}>
                 3256
               </span>
-              <span className={`text-[17px] font-bold tracking-tight ${home ? "" : "hidden max-sm:inline min-[1150px]:inline"}`}>Tools</span>
+              {/* Same on every page: dropped only where the tablet header needs the room, so the nav never jumps. */}
+              <span className="text-[17px] font-bold tracking-tight hidden max-sm:inline min-[1150px]:inline">Tools</span>
             </Link>
             {/* App switcher: batteries ↔ fab stock */}
             <nav className="col-span-full row-start-2 flex sm:inline-flex gap-0.5 sm:gap-1 rounded-xl p-1 sm:overflow-x-auto min-w-0" style={{ background: "var(--neutral-soft)" }} aria-label="App">
               {(
                 [
-                  ["/battery", "Batteries", "Battery", batteryApp],
+                  ["/battery", "Batteries", "Batteries", batteryApp],
                   ["/stock", "Fab stock", "Stock", stockApp],
                   ["/tracker", "Tracker", "Tracker", trackerApp],
                   ["/pit", "Pit", "Pit", pitApp],

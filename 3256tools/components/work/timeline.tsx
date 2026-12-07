@@ -48,6 +48,9 @@ export function Timeline({
   const scroller = useRef<HTMLDivElement>(null);
   const scrollHintId = useId();
   const [geometry, setGeometry] = useState({ paneWidth: 1100, projectWidth: SIDE });
+  // How far the calendar is scrolled, so the first month's name stays readable beside the project column.
+  const [scrollX, setScrollX] = useState(0);
+  const scrollFrame = useRef(0);
   const { paneWidth, projectWidth } = geometry;
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -133,24 +136,37 @@ export function Timeline({
         </div>
       </div>
 
-      {overflow && <p className="wtl-scroll-hint" id={scrollHintId}><span aria-hidden>↔</span> Scroll sideways for more weeks</p>}
-      <div className="wtl-scroll" ref={scroller} role="region" aria-label="Project timeline" aria-describedby={overflow ? scrollHintId : undefined} tabIndex={overflow ? 0 : undefined}>
+      {overflow && <p className="wtl-scroll-hint" id={scrollHintId}><span aria-hidden>↔</span> Scroll sideways to see more</p>}
+      <div
+        className="wtl-scroll"
+        ref={scroller}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          cancelAnimationFrame(scrollFrame.current);
+          scrollFrame.current = requestAnimationFrame(() => setScrollX(el.scrollLeft));
+        }}
+        role="region" aria-label="Project timeline" aria-describedby={overflow ? scrollHintId : undefined} tabIndex={overflow ? 0 : undefined}>
         <div className="wtl-grid" style={{ width: projectWidth + width }}>
           <div className="wtl-head">
             <div className="wtl-corner">Project</div>
             <div className="wtl-head-track" style={{ width }}>
               <div className="wtl-months">
-                {months.map((m, i) => (
-                  <span key={m.t} data-alt={i % 2 === 1} style={{ left: m.left, width: m.width }}>
-                    {m.width > m.label.length * 7.5 + 16 ? m.label : ""}
-                  </span>
-                ))}
+                {months.map((m, i) => {
+                  // A month partly behind the project column prints its name in the part still showing,
+                  // and only when the whole name fits there.
+                  const shift = Math.max(0, scrollX - m.left);
+                  return (
+                    <span key={m.t} data-alt={i % 2 === 1} style={{ left: m.left, width: m.width, paddingLeft: 8 + shift }}>
+                      {m.width - shift > m.label.length * 7.5 + 16 ? m.label : ""}
+                    </span>
+                  );
+                })}
               </div>
               <div className="wtl-weeks">
                 {weeks.map((t) => (
                   <span key={t} style={{ left: x(t) }}>
-                    {/* Leave room for the Today pill instead of printing a date under it. */}
-                    {showWeekLabels && Math.abs(x(t) + 8 - x(today)) > 40 ? new Date(t).getUTCDate() : ""}
+                    {/* Leave room for the Today pill, and skip dates half-hidden behind the project column. */}
+                    {showWeekLabels && Math.abs(x(t) + 8 - x(today)) > 40 && x(t) >= scrollX - 2 ? new Date(t).getUTCDate() : ""}
                   </span>
                 ))}
               </div>
@@ -219,8 +235,9 @@ export function Timeline({
                     </button>
                   )}
                   {start === null && !dated && (
-                    <button className="wtl-nodates" style={{ left: x(today) + 14, top: BAR_TOP }} onClick={() => (onPreview ?? onOpen)(p)}>
-                      No dates yet. Set a start and target
+                    <button className="wtl-nodates" style={{ left: x(today) + 14, top: BAR_TOP }} aria-label="Set dates" onClick={() => (onPreview ?? onOpen)(p)}>
+                      <span className="wtl-label-long">No dates yet. Set a start and target</span>
+                      <span className="wtl-label-short" aria-hidden>Set dates</span>
                     </button>
                   )}
                   {slots.map(({ m, left, lane, width: labelWidth }) => {

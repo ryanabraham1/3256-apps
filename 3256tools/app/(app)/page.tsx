@@ -233,7 +233,7 @@ export default async function Home() {
           }
           links={[
             ["/battery/log", "Log"],
-            ["/battery/batteries", "Roster"],
+            ["/battery/batteries", "Batteries"],
             ["/battery/comp", "Comp"],
           ]}
           open="Open board"
@@ -507,7 +507,7 @@ function Stat({ label, value, tone }: { label: string; value: number | string; t
       <p className="mono text-2xl font-semibold leading-none" style={{ color: tone ? `var(--${tone})` : "var(--ink)" }}>
         {value}
       </p>
-      <p className="eyebrow mt-1.5 truncate" style={{ color: "var(--muted)", fontSize: 9.5, letterSpacing: "0.12em" }}>
+      <p className="eyebrow mt-1.5 text-[11.5px] leading-tight break-words" style={{ color: "var(--muted)" }}>
         {label}
       </p>
     </div>
