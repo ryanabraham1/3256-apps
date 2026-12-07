@@ -96,10 +96,6 @@ export function Timeline({
   for (let t = min; t < max; t += 7 * DAY) weeks.push(t);
   const showWeekLabels = pxPerDay * 7 >= 36;
 
-  function openProject(p: WorkItem) {
-    if (onPreview) onPreview(p);
-    else onOpen(p);
-  }
   function jumpToday() {
     const el = scroller.current;
     if (el) el.scrollTo({ left: Math.max(0, x(today) - (el.clientWidth - sideWidth(el)) / 3), behavior: "smooth" });
@@ -170,7 +166,7 @@ export function Timeline({
             return (
               <div className="wtl-row" key={p.id} style={{ minHeight: rowHeight }}>
                 <div className="wtl-side">
-                  <button className="wtl-project" onContextMenu={menuFor(p)} onClick={() => openProject(p)} onDoubleClick={() => onPreview && onOpen(p)}>
+                  <button className="wtl-project" onContextMenu={menuFor(p)} onClick={() => onOpen(p)}>
                     <span className="wtl-project-icon" style={{ color }}>
                       <Icon name={p.data.icon || "projects"} size={14} />
                     </span>
@@ -195,9 +191,8 @@ export function Timeline({
                       className="wtl-bar"
                       data-narrow={barWidth < 170}
                       style={{ left: barLeft, top: BAR_TOP, width: barWidth, ["--bar" as string]: color }}
-                      onClick={() => openProject(p)}
+                      onClick={() => onOpen(p)}
                       onContextMenu={menuFor(p)}
-                      onDoubleClick={() => onPreview && onOpen(p)}
                       title={`${p.title}: ${dateLabel(p.data.start) || "?"} – ${dateLabel(p.data.due) || "?"} · ${pct}% done`}
                     >
                       <span className="wtl-bar-fill" style={{ width: `${pct}%` }} />
@@ -212,7 +207,7 @@ export function Timeline({
                     </button>
                   )}
                   {start === null && !dated && (
-                    <button className="wtl-nodates" style={{ left: x(today) + 14, top: BAR_TOP }} onClick={() => openProject(p)}>
+                    <button className="wtl-nodates" style={{ left: x(today) + 14, top: BAR_TOP }} onClick={() => (onPreview ?? onOpen)(p)}>
                       No dates yet. Set a start and target
                     </button>
                   )}

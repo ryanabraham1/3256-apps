@@ -39,7 +39,7 @@ export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, 
   onOpen: (item: WorkItem) => void; onCreate: (kind: WorkKind, preset?: WorkData) => void;
   onArchive: () => void; onDelete: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>("Overview");
+  const [tab, setTab] = useState<Tab>("Issues");
   const milestoneMenu = useMilestoneMenu(milestoneActions);
   const menuFor = useItemMenuShow();
   const [composer, setComposer] = useState(false);

@@ -779,7 +779,11 @@
   /* Project and task pages: content on the sheet, properties in a quiet side column */
   .work-shell .work-project-browser, .work-shell .work-project-columns, .work-shell .work-detail { background: var(--surface); }
   /* Heights: the header (--work-top), the 44px top bar and, on a project, its 45px tab bar. */
-  .work-shell .work-project-columns { grid-template-columns: minmax(0, 1fr) 300px; height: calc(100dvh - var(--work-top, 69px) - 89px); }
+  .work-shell .work-project-columns { height: calc(100dvh - var(--work-top, 69px) - 89px); }
+  .work-shell .work-project-columns[data-sidebar="true"] { grid-template-columns: minmax(0, 1fr) clamp(248px, 25cqi, 300px); }
+  .work-shell .work-project-content[data-tab="Issues"] { padding: 24px clamp(18px, 2.5cqi, 32px); }
+  .work-shell .work-project-content .work-search-field { flex: 1 1 152px; max-width: 240px; }
+  .work-shell .work-project-content .work-search-field .work-inline-search { flex: 1; width: 100%; min-width: 0; }
   .work-shell .work-detail, .work-shell .work-detail[data-kind="issue"] { grid-template-columns: minmax(0, 1fr) 300px; }
   .work-shell .work-detail[data-kind="issue"] { height: calc(100dvh - var(--work-top, 69px) - 44px); }
   .work-shell .work-project-preview { top: 44px; height: calc(100dvh - var(--work-top, 69px) - 44px); background: var(--surface); }
@@ -811,6 +815,7 @@
   .work-shell .work-properties .work-detail-section { border-top: 0; }
   .work-shell .work-properties .work-field,
   .work-shell .work-project-property-card .work-field { grid-template-columns: 80px minmax(0, 1fr); min-height: 30px; gap: 6px; }
+  .work-shell .work-project-property-card .work-field { grid-template-columns: 62px minmax(0, 1fr); }
   .work-shell .work-properties .work-field > span { padding-top: 7px; }
   .work-shell .work-properties .work-field > span,
   .work-shell .work-project-property-card .work-field > span { font-size: 12.5px; }
@@ -850,4 +855,18 @@
   .work-command > .work-muted { padding: 8px 16px; border-top: 1px solid var(--line); font-size: 12px; }
   /* Dim, don't blur: a blurred backdrop repaints the whole page on open. */
   .work-dialog::backdrop { backdrop-filter: none; background: #0000004d; }
+}
+
+.work-project-detail { container: work-project / inline-size; }
+@container work-project (max-width: 760px) {
+  .work-shell .work-project-columns[data-sidebar] {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .work-shell :is(.work-project-content, .work-project-sidebar) { overflow: visible; }
+  .work-shell .work-project-sidebar {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
 }

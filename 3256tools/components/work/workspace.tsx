@@ -482,6 +482,7 @@ export function WorkWorkspace() {
     actor,
     disabled: readOnly,
     onOpen: open,
+    onPreviewProject: !current && section === "projects" ? (item) => setPreviewId(item.id) : undefined,
     onEdit: (item) => { setError(""); setEditor({ kind: item.kind, item }); },
     onPatch: patch,
     onArchive: archiveItem,
@@ -901,7 +902,6 @@ export function WorkWorkspace() {
                     items={items}
                     kind="project"
                     onOpen={open}
-                    onPreview={item => setPreviewId(item.id)}
                     onCreate={() => create("project")}
                   />
                 )}

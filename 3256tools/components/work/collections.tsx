@@ -414,9 +414,7 @@ export function Collection({
   kind,
   onOpen,
   onCreate,
-  onPreview,
 }: {
-  onPreview?: (item: WorkItem) => void;
   rows: WorkItem[];
   items: WorkItem[];
   kind: WorkKind;
@@ -469,8 +467,7 @@ export function Collection({
             className="work-project-card"
             key={item.id}
             onContextMenu={menuFor(item)}
-            onClick={() => onPreview && item.kind === "project" ? onPreview(item) : onOpen(item)}
-            onDoubleClick={() => { if (onPreview && item.kind === "project") onOpen(item); }}
+            onClick={() => onOpen(item)}
           >
             <div className="work-project-top">
               <span
