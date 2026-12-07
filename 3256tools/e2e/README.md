@@ -55,7 +55,10 @@ computer.
   saves it with a link back; `/task` and "Make a task" create tasks (assignee, project, details
   with a link back) and refuse unlinked assignees; `/blocked` sets and clears a block and
   `/mytasks` lists it; `/robot-issue` logs a pit issue; `/battery` lists batteries and moves
-  one (then back); unlinking stops the bot posting. Rows it creates are deleted again.
+  one (then back); the app's Discord posts (caught by a local server `run.mjs` points the
+  webhooks at) are checked: `/update` to updates as typed, an assignment ping to tasks for a
+  teammate but not for yourself, a robot issue to pit; unlinking stops the bot posting. Rows
+  it creates are deleted again.
 
 ## Demo videos
 

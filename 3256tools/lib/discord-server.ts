@@ -117,7 +117,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type TaskRow = Pick<WorkItem, "id" | "number" | "title" | "data" | "revision">;
 
 /** "WB-12": the task's team code and number, as the site shows it. */
-async function taskCodes(tasks: TaskRow[]) {
+export async function taskCodes(tasks: TaskRow[]) {
   const teamIds = [...new Set(tasks.map((t) => t.data.team).filter(Boolean))] as string[];
   const { data } = teamIds.length
     ? await supabaseAdmin().from("work_items").select("id,data").in("id", teamIds)
@@ -161,7 +161,7 @@ export async function createTask(
   const { data, error } = await db.rpc("mutate_work_authenticated", { changes: [valid], auth_id: member.userId });
   if (error) throw error;
   const task = (data as WorkItem[])[0];
-  return { id: task.id, title: task.title, code: (await taskCodes([task]))(task) };
+  return { id: task.id, title: task.title, code: (await taskCodes([task]))(task), item: task };
 }
 
 /** Open tasks: assigned to the member first (all of theirs when `mineOnly`), most urgent first. */

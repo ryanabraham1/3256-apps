@@ -397,12 +397,15 @@ test('saving work reads stored rows in one batch and hands back newer rows inste
     rpc: async (name, args) => { calls.push([name, args]); return { data: args.changes.map(c => { const row = stored.find(r => r.id === c.id); return { ...row, data: { ...row.data, ...c.data }, revision: c.revision + 1 }; }), error: null }; },
   };
   let revalidated = 0;
+  const pinged = [];
   const { mutateWork } = load('app/work-actions.ts', {
     'next/cache': { revalidatePath: () => { revalidated++; } },
     '@/lib/work-auth': { requireWorkUser: async () => ({ role: 'member', userId: 'google-id', memberId: 'member-id', name: 'Ryan' }) },
     '@/lib/supabase': { supabaseAdmin: () => db },
     '@/lib/work-snapshot': load('lib/work-snapshot.ts'),
     '@/lib/work-updates': { postDiscordUpdate: async () => {} },
+    '@/lib/discord-notify': { notifyAssignments: async (items) => { pinged.push(...items.map(i => i.id)); }, notifyMentions: async () => {} },
+    'next/server': { after: fn => fn() },
     '@/lib/work': load('lib/work.ts'),
   }, { process, AbortSignal, fetch });
 
@@ -423,6 +426,13 @@ test('saving work reads stored rows in one batch and hands back newer rows inste
 
   for (const bad of [[{ id: 'not-a-uuid', revision: 1 }], [{ id: id(9), revision: 1 }], []]) assert.equal((await mutateWork(bad)).ok, false);
   assert.equal(calls.length, 0);
+
+  // Only a newly given task pings its assignee on Discord; other edits don't.
+  assert.deepEqual(pinged, []);
+  stored.push({ id: id(7), kind: 'member', title: 'Sam', revision: 1, data: {} });
+  stored[2].data.assignee = id(7);
+  assert.equal((await mutateWork([{ id: id(2), revision: 2, data: { assignee: id(7) } }, { id: id(3), revision: 3, data: { status: 'Done' } }])).ok, true);
+  assert.deepEqual(pinged, [id(2)]);
 });
 
 test('the Work save endpoint only accepts same-origin requests and passes changes to the checked save', async () => {

@@ -4,6 +4,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createPrivateKey, sign } from "node:crypto";
+import http from "node:http";
 import { chromium } from "playwright";
 import { e2eEnv, localDb, shotPath, testUserCookies, TEST_USER } from "./helpers.mjs";
 
@@ -15,9 +16,28 @@ const CHANNEL = "300000000000000001";
 const PROJECT = { id: "e2e00000-0000-4000-8000-0000000000f1", title: "E2E Drivetrain" };
 let browser;
 let base;
+let catcher;
+/** What the app posted to its Discord webhooks, as [channel, payload]. */
+const posted = [];
+
+/** Waits (up to 5 s) for the app's after-response Discord posts to a channel that match. */
+async function postsTo(channel, match = () => true, count = 1) {
+  const found = () => posted.filter(([c, body]) => c === channel && match(body)).map(([, body]) => body);
+  for (let n = 0; n < 50 && found().length < count; n++) await new Promise((r) => setTimeout(r, 100));
+  return found();
+}
 
 before(async () => {
   base = e2eEnv().baseUrl;
+  catcher = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      posted.push([req.url.slice(1), JSON.parse(body || "{}")]);
+      res.writeHead(204).end();
+    });
+  });
+  await new Promise((r) => catcher.listen(Number(process.env.E2E_WEBHOOK_PORT), "127.0.0.1", r));
   browser = await chromium.launch({ executablePath: process.env.BROWSER_CHECK_CHROMIUM || undefined });
   const { error } = await localDb()
     .from("work_items")
@@ -27,6 +47,7 @@ before(async () => {
 
 after(async () => {
   await browser?.close();
+  catcher?.close();
 });
 
 /** POSTs an interaction to the bot, signed the way Discord signs it. */
@@ -244,6 +265,38 @@ test("/robot-issue logs a pit issue and /battery lists and moves batteries", asy
   // Put it back for the tutorials, which point at a ready battery.
   await discord(command("battery", [["battery", "E2E-01"], ["state", "ready"]]));
   assert.equal(await state(), "ready");
+});
+
+test("Discord posts: /update to updates, assignment pings to tasks, robot issues to pit", async () => {
+  const db = localDb();
+  // A second, linked teammate to be pinged.
+  const TEAMMATE = { id: "100000000000000003", username: "e2e-teammate" };
+  const { data: mate } = await db.from("work_items").insert({ kind: "member", title: "E2E Teammate", data: {} }).select("id").single();
+  await db.from("work_access").insert({ email: "e2e-teammate@example.com", role: "member", member_id: mate.id, discord_id: TEAMMATE.id });
+  posted.length = 0;
+
+  await discord(updateCommand(PROJECT.id, "Gearbox **assembled**"));
+  const [update] = await postsTo("updates", (b) => b.embeds?.[0]?.description?.startsWith("Gearbox"));
+  assert.equal(update.embeds[0].title, "Project update: E2E Drivetrain");
+  assert.equal(update.embeds[0].description, "Gearbox **assembled**", "sent as typed");
+
+  // Giving yourself a task pings no one; giving it to a teammate pings them.
+  await discord(command("task", [["title", "E2E self task"], ["assignee", DISCORD_USER.id]]));
+  await discord(command("task", [["title", "E2E their task"], ["assignee", TEAMMATE.id]]));
+  const [ping] = await postsTo("tasks", (b) => b.content?.includes("E2E their task"));
+  assert.match(ping.content, /^<@100000000000000003> you were assigned \*\*\[[A-Z]+-\d+\]\(<.*\/work\/issues\/[0-9a-f-]+>\)\*\* E2E their task/);
+  assert.deepEqual(ping.allowed_mentions, { users: [TEAMMATE.id] });
+  assert.deepEqual(await postsTo("tasks", (b) => b.content?.includes("E2E self task")), [], "no ping for a self-assigned task");
+
+  await discord(command("robot-issue", [["title", "E2E bumper loose"], ["severity", "critical"], ["match", "Q7"]]));
+  const [pit] = await postsTo("pit", (b) => b.embeds?.[0]?.title === "Robot issue: E2E bumper loose");
+  assert.equal(pit.embeds[0].title, "Robot issue: E2E bumper loose");
+  assert.deepEqual(pit.embeds[0].fields.map((f) => f.value), ["Critical", "Q7"]);
+  assert.equal(pit.embeds[0].footer.text, "E2E Tester");
+
+  await db.from("pit_problems").delete().eq("title", "E2E bumper loose");
+  await db.from("work_items").delete().in("title", ["E2E self task", "E2E their task"]);
+  await db.from("work_access").delete().eq("email", "e2e-teammate@example.com");
 });
 
 test("unlinking stops the bot posting for that Discord account", async () => {
