@@ -39,7 +39,8 @@ also see "Admin". A "?" link (aria-label "Tutorials") → `/learn`, the theme to
 | --- | --- |
 | `/` | h1 "Team tools"; "Take a short tutorial" link; Work, battery and stock cards |
 | `/learn` | eyebrow "Help", h1 "Tutorials"; a card per tutorial, grouped by area, each with "Start" (aria "Start: <title>", then "Resume" / "Take again"); the Fab tracker card lists its sections (nav "<title> sections", buttons "Start at <section>: <title>") |
-| `/admin` | admins only (others get "Not found."); h1 "People & access" |
+| `/admin` | admins only (others get "Not found."); h1 "People & access"; each person has a "Scouting lead" checkbox (aria "Scouting lead: <email>") |
+| `/scouting/sign-in` | not a page: the scouting app sends people here (`?return=<scouting>/auth/tools&state=…`); signed out it goes to `/login` first, then redirects back to scouting with a signed token. Needs `SCOUTING_SIGN_IN_SECRET` and `SCOUTING_APP_URL` |
 | `/battery` | h1 "Which battery next?"; "Use this battery" (or "Pre-match check" in comp mode) |
 | `/battery/log` | h1 "What's happened"; "Export CSV" |
 | `/battery/batteries` | h1 "Batteries"; "Add battery", "Export summary", "Export all data" |

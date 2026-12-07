@@ -18,7 +18,7 @@
 //   npm run test:e2e -- --demos      # record the walkthroughs in e2e/demos/ (videos in .verify/e2e-videos/)
 
 import { spawn, spawnSync } from "node:child_process";
-import { generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { isLocal } from "./helpers.mjs";
@@ -90,6 +90,9 @@ const env = {
   DISCORD_WEBHOOK_URL: "",
   DISCORD_PUBLIC_KEY: Buffer.from(discordKey.publicKey.export({ format: "jwk" }).x, "base64url").toString("hex"),
   E2E_DISCORD_PRIVATE_KEY: discordKey.privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+  // Scouting app sign-in (app/scouting/sign-in): a throwaway secret for this run.
+  SCOUTING_SIGN_IN_SECRET: randomBytes(32).toString("hex"),
+  SCOUTING_APP_URL: "http://scout.e2e.invalid",
   ROBOT_LOG_UPLOAD_TOKEN: "",
   ONSHAPE_BASE_URL: "",
   NEXT_TELEMETRY_DISABLED: "1",

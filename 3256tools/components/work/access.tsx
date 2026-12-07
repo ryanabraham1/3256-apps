@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { removeWorkAccess, setWorkAccess } from "@/app/work-actions";
+import { removeWorkAccess, setScoutingLead, setWorkAccess } from "@/app/work-actions";
 import type { WorkAccess, WorkRole } from "@/lib/work-auth";
 
 const ROLE_ORDER: Record<WorkRole, number> = { admin: 0, member: 1, viewer: 2 };
@@ -27,9 +27,10 @@ export function AccessPanel({
   const me = currentEmail.toLowerCase();
 
   const counts = useMemo(() => {
-    const c = { admin: 0, member: 0, viewer: 0, pending: 0, disabled: 0 };
+    const c = { admin: 0, member: 0, viewer: 0, pending: 0, disabled: 0, leads: 0 };
     for (const a of accounts) {
       c[a.role]++;
+      if (a.scouting_lead) c.leads++;
       if (a.disabled) c.disabled++;
       else if (!a.user_id) c.pending++;
     }
@@ -56,6 +57,14 @@ export function AccessPanel({
         setEmail("");
         router.refresh();
       }
+    });
+  }
+  function setLead(email: string, lead: boolean) {
+    startTransition(async () => {
+      setError("");
+      const result = await setScoutingLead(email, lead);
+      if (!result.ok) setError(result.error || "Couldn't save scouting lead.");
+      else router.refresh();
     });
   }
   function remove(email: string) {
@@ -109,6 +118,7 @@ export function AccessPanel({
           {accounts.length} people · {counts.admin} admin · {counts.member} member · {counts.viewer} viewer
           {counts.pending > 0 && ` · ${counts.pending} not signed in`}
           {counts.disabled > 0 && ` · ${counts.disabled} disabled`}
+          {` · ${counts.leads} scouting ${counts.leads === 1 ? "lead" : "leads"}`}
         </span>
         {accounts.length > 8 && (
           <input
@@ -148,6 +158,20 @@ export function AccessPanel({
                   </span>
                 )}
               </div>
+              <label
+                className="flex items-center gap-1.5 h-11 sm:h-8 px-1.5 text-sm shrink-0 cursor-pointer"
+                title="Can open the scouting app's lead dashboard"
+              >
+                <input
+                  type="checkbox"
+                  className="size-4 accent-[var(--purple)]"
+                  aria-label={`Scouting lead: ${a.email}`}
+                  checked={a.scouting_lead}
+                  disabled={pending}
+                  onChange={(e) => setLead(a.email, e.target.checked)}
+                />
+                Scouting lead
+              </label>
               <select
                 className={`${control} w-28`}
                 aria-label={`Role for ${a.email}`}

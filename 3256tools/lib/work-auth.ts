@@ -11,6 +11,8 @@ export type WorkUser = {
   memberId: string;
   name: string;
   userId: string;
+  /** May open the scouting app's lead dashboard. */
+  scoutingLead: boolean;
 };
 export type WorkAccess = {
   email: string;
@@ -18,6 +20,7 @@ export type WorkAccess = {
   disabled: boolean;
   user_id: string | null;
   member_id: string | null;
+  scouting_lead: boolean;
   /** The member's display name, when they have a member row. */
   name?: string;
 };
@@ -78,6 +81,7 @@ export const getWorkUser = cache(async (): Promise<WorkUser | null> => {
     memberId: access.member_id,
     name: member?.title || user.email,
     userId: user.id,
+    scoutingLead: access.scouting_lead === true,
   };
 });
 export async function requireWorkUser(write = false, admin = false) {
@@ -94,7 +98,7 @@ export async function getWorkAccess(): Promise<WorkAccess[]> {
   if (user.role !== "admin") return [];
   const { data, error } = await supabaseAdmin()
     .from("work_access")
-    .select("email,role,disabled,user_id,member_id")
+    .select("email,role,disabled,user_id,member_id,scouting_lead")
     .order("email");
   if (error) throw error;
   const ids = (data ?? []).map((a) => a.member_id).filter(Boolean) as string[];

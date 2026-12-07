@@ -363,6 +363,26 @@ export async function setWorkAccess(
     return { ok: false, error: message(e) };
   }
 }
+/** Admins choose who may open the scouting app's lead dashboard. */
+export async function setScoutingLead(email: string, lead: boolean) {
+  try {
+    await requireWorkUser(true, true);
+    if (typeof email !== "string" || !email.trim() || typeof lead !== "boolean")
+      throw new Error("Choose someone to update.");
+    const { data, error } = await supabaseAdmin()
+      .from("work_access")
+      .update({ scouting_lead: lead })
+      .eq("email", email.trim().toLowerCase())
+      .select("email");
+    if (error) throw error;
+    if (!data?.length) throw new Error("That person no longer has access.");
+    revalidatePath("/work", "layout");
+    revalidatePath("/admin");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: message(e) };
+  }
+}
 export async function removeWorkAccess(email: string) {
   try {
     const user = await requireWorkUser(true, true);
