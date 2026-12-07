@@ -386,7 +386,7 @@
 .work-shell .work-progress-split { display: flex; overflow: hidden; }
 .work-shell .work-progress-split > span { border-radius: 0; }
 /* Only finished work is solid; in-progress is a faint stripe, so a project at 0% never looks full. */
-.work-shell .work-progress-split > span[data-doing] { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--warn) 30%, transparent) 0 4px, color-mix(in srgb, var(--warn) 12%, transparent) 4px 8px); }
+.work-shell .work-progress-split > span[data-doing] { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--warn) 16%, transparent) 0 3px, transparent 3px 8px); }
 .work-card-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
 .work-card-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .work-card-legend span::before { content: ""; width: 9px; height: 9px; border-radius: 5px; background: var(--line); }
@@ -1058,3 +1058,10 @@
   .work-shell .work-status-tabs > button { white-space: nowrap; font-size: 12.5px; gap: 2px; padding-inline: 1px; }
   .work-shell .work-status-tabs > button > span { padding: 0 3px; }
 }
+
+/* On a phone Work fills the width like the other tools, not an inset card. */
+@media (max-width: 767px) {
+  .work-shell { margin: -16px -16px -48px; border: 0; border-radius: 0; box-shadow: none; min-height: calc(100dvh - var(--app-header-height, 120px)); }
+}
+/* "Skip to content" focuses the content pane; it doesn't need a ring around the whole page. */
+.work-shell .work-content:focus { outline: none; }

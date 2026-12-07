@@ -7,7 +7,7 @@ import { Avatar, LabelPicker, Labels, Empty } from "./collections";
 import { DEFAULT_ISSUE_VIEW, IssueBrowser, type IssueView } from "./issue-browser";
 import { RichText } from "./detail";
 import { CommitInput, EntitySelect, Field } from "./editor";
-import { Icon, MilestoneIcon, PriorityIcon, PROJECT_ICONS, StatusIcon } from "./icons";
+import { Icon, MilestoneIcon, PriorityIcon, PROJECT_ICONS, StatusIcon, statusLabel } from "./icons";
 import type { IssueActions } from "./issue-menu";
 import { useItemMenuShow } from "./item-menu";
 import { MilestoneAdd, useMilestoneMenu, type MilestoneActions } from "./milestone-menu";
@@ -131,7 +131,7 @@ export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, 
           <div className="work-project-heading"><ProjectEmblemPicker icon={item.data.icon} color={item.data.color} disabled={readOnly} onChange={onPatch} /><button className="work-text-button" onClick={onEdit}>Edit project</button></div>
           <InlineEdit label="Project name" value={item.title} disabled={readOnly} onSave={title => milestoneActions.onSave(item, { title })}><h1>{item.title}</h1></InlineEdit>
           <InlineEdit label="Summary" multiline value={item.data.description ?? ""} disabled={readOnly} placeholder="Add a short summary…" onSave={description => onPatch({ description })}>{item.data.description ? <RichText text={item.data.description} /> : <span className="work-description-placeholder">Add a short summary…</span>}</InlineEdit>
-          <div className="work-project-inline-properties"><StatusIcon status={item.data.status} /><span>{item.data.status || "Planned"}</span><span className="work-priority" data-priority={item.data.priority}>{PRIORITIES[item.data.priority ?? 0]}</span><Avatar small name={items.find(i => i.id === item.data.assignee)?.title} /><span>{dateLabel(item.data.start)} → {dateLabel(item.data.due)}</span></div>
+          <div className="work-project-inline-properties"><StatusIcon status={item.data.status} /><span>{statusLabel(item.data.status || "Planned")}</span><span className="work-priority" data-priority={item.data.priority}>{PRIORITIES[item.data.priority ?? 0]}</span><Avatar small name={items.find(i => i.id === item.data.assignee)?.title} /><span>{dateLabel(item.data.start)} → {dateLabel(item.data.due)}</span></div>
           <Labels item={item} items={items} />
           <section className="work-project-resources"><div className="work-section-title"><h2>Resources</h2><button className="work-text-button" disabled={readOnly} onClick={() => onCreate("document", { project: item.id })}><Icon name="plus" size={14} /> Add document</button></div>
             {item.data.url && <a className="work-reference" href={item.data.url} target="_blank" rel="noreferrer"><Icon name="link" size={14} />{item.data.url}</a>}
@@ -163,7 +163,7 @@ export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, 
             <h2 id={`${propertiesId}-heading`} ref={propertiesHeading} tabIndex={-1}>Properties</h2>
             {!preview && <button type="button" className="work-text-button work-project-properties-phone" onClick={closePhoneProperties}>Close properties</button>}
           </div>
-          <Field label="Status"><PropertyPicker label="Status" value={item.data.status || "Planned"} disabled={readOnly} onChange={status => onPatch({ status })} options={uniqueStatuses([item.data.status || "Planned", "Planned", "In progress", "Done", "Canceled"]).map(s => ({ value: s, label: s, icon: <StatusIcon status={s}/> }))}/></Field>
+          <Field label="Status"><PropertyPicker label="Status" value={item.data.status || "Planned"} disabled={readOnly} onChange={status => onPatch({ status })} options={uniqueStatuses([item.data.status || "Planned", "Planned", "In progress", "Done", "Canceled"]).map(s => ({ value: s, label: statusLabel(s), icon: <StatusIcon status={s}/> }))}/></Field>
           <Field label="Priority"><PropertyPicker label="Priority" value={String(item.data.priority ?? 0)} disabled={readOnly} onChange={v => onPatch({ priority: Number(v) })} icon={<PriorityIcon priority={item.data.priority} size={15}/>} options={PRIORITIES.map((p,n) => ({value:String(n),label:p,icon:<PriorityIcon priority={n}/>}))}/></Field>
           <Field label="Lead"><EntitySelect disabled={readOnly} kind="member" items={items} value={item.data.assignee} onChange={assignee => onPatch({assignee})} empty="Assign lead" /></Field>
           <Field label="Start"><span className="work-date-field" data-empty={!item.data.start}><CommitInput className="work-inline-date" type="date" aria-label="Project start date" data-empty={!item.data.start} disabled={readOnly} value={item.data.start || ""} onCommit={start => onPatch({start})}/></span></Field>

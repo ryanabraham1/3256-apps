@@ -83,7 +83,7 @@ export function Icon({
 }
 export function StatusIcon({ status = "Backlog" }: { status?: string }) {
   return (
-    <span className="work-status" data-status={status === "In Progress" ? "In progress" : status === "In Review" ? "In review" : status === "Completed" ? "Done" : status} title={status}>
+    <span className="work-status" data-status={status === "In Progress" ? "In progress" : status === "In Review" ? "In review" : status === "Completed" ? "Done" : status} title={statusLabel(status)}>
       {(status === "Done" || status === "Completed")
         ? "✓"
         : status === "Canceled" || status === "Duplicate"
@@ -101,8 +101,10 @@ export function statusTone(status = "Backlog") {
   if (s === "todo") return "info";
   return "muted";
 }
+/** How a status reads on screen: one spelling for each built-in status, whatever case it was stored in. */
+const STATUS_DISPLAY: Record<string, string> = { todo: "To do", "in progress": "In progress", "in review": "In review", completed: "Done" };
 export function statusLabel(status = "Backlog") {
-  return status === "Todo" ? "To do" : status;
+  return STATUS_DISPLAY[status.toLowerCase()] ?? status;
 }
 /**
  * Priority as signal bars: High fills three, Medium two, Low one. Urgent is a red "!" badge and

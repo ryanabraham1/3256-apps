@@ -33,7 +33,7 @@ export type Tour = {
   steps: TourStep[];
 };
 
-export const TOUR_AREAS = ["Start here", "Batteries", "Fab stock", "Fab tracker", "Pit", "Work", "Robot logs"] as const;
+export const TOUR_AREAS = ["Start here", "Batteries", "Fab stock", "Tracker", "Pit", "Work", "Robot logs"] as const;
 
 const TABS = ['[data-tour="tabs"]'];
 
@@ -139,8 +139,8 @@ export const TOURS: Tour[] = [
 
   {
     id: "fab-tracker",
-    area: "Fab tracker",
-    title: "Fab tracker",
+    area: "Tracker",
+    title: "Tracker",
     blurb: "The parts sheet, the board, the cut plan, the COTS BOM, and loading parts from Onshape.",
     sectionBlurbs: {
       "Machining & 3D print": "The team's parts sheet: adding parts, filling them in, and changing many at once.",
@@ -211,21 +211,21 @@ export const TOURS: Tour[] = [
         path: "/tracker/board",
         target: ["[data-cols]"],
         title: "Move parts along",
-        body: "Drag a card to the next column, or tap it and use Move to. Right-click a card for Open full page, Move to and Copy link. Moving a plate, tube or shaft part to Needs Deburring or Finished takes its uncut stock off the rack.",
+        body: "Drag a card to the next column, or tap it and use Move to. Right-click a card for Open full page, Move to and Copy link. Moving a plate, tube or shaft part to Needs deburring or Finished takes its uncut stock off the rack.",
       },
       {
         section: "Board",
         path: "/tracker/board",
         target: ['[data-tour="board-plan"]'],
         title: "Then cut it",
-        body: "Parts in the early columns and In Progress are on the cut plan, laid out on the stock we have.",
+        body: "Parts in the early columns and In progress are on the cut plan, laid out on the stock we have.",
       },
       {
         section: "Cut plan",
         path: "/tracker/plan",
         target: ['[data-tour="plan-scope"]'],
         title: "What to plan for",
-        body: "Pick the designs and statuses to include. The totals say how many parts to cut, how many sheets or sticks come off the rack, what to buy and what our machines can't make. In Progress parts stay here until they're marked cut.",
+        body: "Pick the designs and statuses to include. The totals say how many parts to cut, how many sheets or sticks come off the rack, what to buy and what our machines can't make. In progress parts stay here until they're marked cut.",
       },
       {
         section: "Cut plan",
@@ -246,14 +246,14 @@ export const TOURS: Tour[] = [
         path: "/tracker/plan",
         target: ['[data-tour~="plan-sheet-files"]'],
         title: "Files for the machine",
-        body: "On a sheet, Download DXF is the whole sheet, each part as its own group. Download per part gives a contour DXF and a holes DXF for every part, in its place on the sheet. Mark in progress moves the parts to In Progress with you as Fab DRI.",
+        body: "On a sheet, Download DXF is the whole sheet, each part as its own group. Download per part gives a contour DXF and a holes DXF for every part, in its place on the sheet. Mark in progress moves the parts to In progress with you as Fab DRI.",
       },
       {
         section: "Cut plan",
         path: "/tracker/plan",
         target: ['[data-tour~="plan-cut"]'],
         title: "Mark cut when it's done",
-        body: "Press Mark cut and confirm. The stock comes off the rack, and parts with every copy cut move to Finished (Spares Needed ones to Spares Finished). Cut by mistake? Undo it from the stock log.",
+        body: "Press Mark cut and confirm. The stock comes off the rack, and parts with every copy cut move to Finished (Spares needed ones to Spares finished). Cut by mistake? Undo it from the stock log.",
       },
       {
         section: "COTS BOM",

@@ -269,7 +269,7 @@ export function ItemDetail({
               >
                 <Icon name="projects" />
                 <span>{p.title}</span>
-                <span className="work-muted">{p.data.status}</span>
+                <span className="work-muted">{p.data.status && statusLabel(p.data.status)}</span>
               </button>
             ))}
           </section>

@@ -477,7 +477,7 @@ export function Collection({
                 <Icon name={kind === "project" && item.data.icon ? item.data.icon : kind + "s"} size={22} />
               </span>
               <span className="work-chip">
-                {item.data.status ||
+                {item.data.status ? statusLabel(item.data.status) :
                   (kind === "document" ? "Document" : "Planned")}
               </span>
               <Icon name="arrow" size={16} />

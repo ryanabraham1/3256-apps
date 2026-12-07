@@ -59,7 +59,7 @@ export default async function PartsPage() {
 
   return (
     <>
-      <PageHead eyebrow="Fab tracker" title="Board">
+      <PageHead eyebrow="Tracker" title="Board">
         <UnitsToggle units={units} />
       </PageHead>
       <Suspense fallback={null}>

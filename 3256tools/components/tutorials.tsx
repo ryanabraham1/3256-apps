@@ -47,7 +47,7 @@ export function TutorialList() {
                 return (
                   <article
                     key={t.id}
-                    className={`card p-4 flex flex-col gap-2${sections.length ? " sm:col-span-2" : ""}`}
+                    className={`card p-4 flex flex-col gap-2${sections.length ? " col-span-full" : ""}`}
                     aria-labelledby={`tour-${t.id}`}
                   >
                     {inCard && (
@@ -62,7 +62,7 @@ export function TutorialList() {
                     {sections.length > 0 && (
                       // a longer tutorial's contents: start it at any section
                       <nav aria-label={`${t.title} sections`}>
-                        <ol className="flex flex-col">
+                        <ol className="grid lg:grid-cols-2 lg:gap-x-8">
                           {sections.map((s, i) => {
                             const seen = !!p && (p.done || p.step >= s.step + s.steps - 1);
                             return (

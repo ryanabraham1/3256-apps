@@ -637,7 +637,6 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     >
       <header className="rl-heading">
         <div>
-          <p className="eyebrow">Software · FRC 3256</p>
           <h1 className="display text-3xl sm:text-4xl">Robot logs</h1>
           <p id="rl-connect-note">Open a .wpilog from a match, or connect Mayhem (the team&apos;s driver-station uploader) so laptops send logs here on their own.</p>
         </div>

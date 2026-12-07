@@ -1874,12 +1874,15 @@ function JobCard({
         <Link prefetch={false} href={`/tracker/${j.id}`} className="ml-auto underline shrink-0" style={{ color: "var(--purple)" }}>
           Files &amp; checks →
         </Link>
-        <button type="button" className="btn btn-ghost text-xs shrink-0" aria-label={`Move ${j.name}`} onClick={onMove}>
-          Move
-        </button>
-        <button type="button" className="btn btn-danger text-xs shrink-0" aria-label={`Delete ${j.name}`} onClick={onDelete}>
-          Delete
-        </button>
+        {/* Move and Delete stay together; Delete is a quiet outline button, not a red block. */}
+        <span className="flex gap-1.5 shrink-0">
+          <button type="button" className="btn btn-ghost text-xs px-3" aria-label={`Move ${j.name}`} onClick={onMove}>
+            Move
+          </button>
+          <button type="button" className="btn btn-ghost text-xs px-3" style={{ color: "var(--bad)" }} aria-label={`Delete ${j.name}`} onClick={onDelete}>
+            Delete
+          </button>
+        </span>
       </div>
       {j.notes && (
         <p className="text-xs" style={{ color: "var(--muted)" }}>
@@ -2123,7 +2126,7 @@ function MovePartSheet({
           </Field>
         ) : <input type="hidden" name="kind" value="print" />}
         {to !== "cots" && !STATUSES[to].includes(job.status) && (
-          <p className="text-sm">Status will change to <strong>Not Started</strong>.</p>
+          <p className="text-sm">Status will change to <strong>Not started</strong>.</p>
         )}
         <ErrorText error={move.error} />
         <div className="flex flex-wrap justify-end gap-2">
@@ -2233,7 +2236,7 @@ function JobForm({
               <TextField name="designer" label="Design DRI" value={j ? v("designer") : defaults.designer} list="tr-people" />
               <TextField name="dri" label="Fab DRI" value={v("dri")} list="tr-people" />
               </div>
-            <Field label="Cut from (on the rack)" hint="Matched from the material and dims automatically; pick one to lock it. Stock is taken off the rack with the cut plan's Mark cut, or when the part goes to Needs Deburring / Finished.">
+            <Field label="Cut from (on the rack)" hint="Matched from the material and dims automatically; pick one to lock it. Stock is taken off the rack with the cut plan's Mark cut, or when the part goes to Needs deburring / Finished.">
               <select name="material_id" className="input" defaultValue={j?.material_locked ? (j.material_id ?? "") : "auto"}>
                 <option value="auto">Auto{j?.material_id && !j.material_locked && stock[j.material_id] ? ` (${stock[j.material_id].name})` : ""}</option>
                 <option value="">None</option>

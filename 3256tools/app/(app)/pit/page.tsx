@@ -16,7 +16,7 @@ export default async function PitPage() {
   const checks = await getPitChecks(runs.map((r) => r.id));
   return (
     <>
-      <PageHead eyebrow={event ? "Competition" : "Practice"} title={event?.name ?? "Pit checklist"} />
+      <PageHead eyebrow="Pit" title={event?.name ?? "Pit checklist"} />
       <PitHome
         event={event}
         hasEvents={events.length > 0}

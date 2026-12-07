@@ -425,6 +425,15 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
               </button>
             )}
             {batteryApp && compPill}
+            {/* Tutorials stay one click away where the header has room; elsewhere they're in the account menu. */}
+            <span className="hidden min-[1150px]:contents">
+              <Link href="/learn" prefetch={false} className="theme-toggle shrink-0" aria-label="Tutorials" title="Tutorials" aria-current={learnApp ? "page" : undefined}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17.5h.01" />
+                </svg>
+              </Link>
+            </span>
             <button
               type="button"
               className="theme-toggle shrink-0"

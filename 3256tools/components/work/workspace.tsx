@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { addWorkComment, markWorkRead } from "@/app/work-actions";
@@ -598,8 +599,9 @@ export function WorkWorkspace() {
                   <Icon name={path === "inbox" ? "bell" : path} size={17} />
                   <span>{title}</span>
                   {path === "issues" && (
-                    <span className="work-nav-count">
-                      {activeIssues.length}
+                    // Open tasks only; the Tasks page's "All" also counts finished ones.
+                    <span className="work-nav-count" title={`${activeIssues.length} open ${activeIssues.length === 1 ? "task" : "tasks"}`}>
+                      {activeIssues.length} open
                     </span>
                   )}
                   {path === "inbox" && inbox.length > 0 && (
@@ -636,6 +638,10 @@ export function WorkWorkspace() {
             <Icon name="help" />
             <span>Help & shortcuts</span>
           </button>
+          <Link className="work-nav-link" href="/learn" prefetch={false}>
+            <Icon name="documents" />
+            <span>Tutorials</span>
+          </Link>
           <WorkLink
             className="work-nav-link"
             href="/work/settings"
@@ -671,7 +677,8 @@ export function WorkWorkspace() {
           onClick={() => setSidebarOpen(false)}
         />
       )}
-      <div className="work-content" ref={content}>
+      {/* "Skip to content" lands here, past the header and the Work sidebar. */}
+      <div className="work-content" id="main-content" tabIndex={-1} ref={content}>
         <header className="work-topbar" data-item-kind={current?.kind}>
           <button
             className="work-icon-button work-mobile-only"
@@ -692,8 +699,9 @@ export function WorkWorkspace() {
           )}
           <div className="work-topbar-right">
             {saving && <span className="work-saving" role="status">Saving…</span>}
+            {/* Phones only: on a computer the sidebar's "Search anything" opens the same menu. */}
             <button
-              className="work-icon-button"
+              className="work-icon-button work-mobile-only"
               aria-label="Open command menu"
               onClick={openCommand}
             >

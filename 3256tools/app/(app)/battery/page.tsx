@@ -11,7 +11,7 @@ export default async function BoardPage() {
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
           <p className="eyebrow" style={{ color: "var(--muted)" }}>
-            Live board
+            Batteries
           </p>
           <h1 className="display text-3xl sm:text-[34px]">Which battery next?</h1>
         </div>

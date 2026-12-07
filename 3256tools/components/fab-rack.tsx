@@ -84,7 +84,7 @@ export function FabRack({
 
   return (
     <>
-      <div className="hscroll no-scrollbar mb-5 pb-1">
+      <div className="flex flex-wrap gap-2 mb-5">
         {filters.map((f) => (
           <button key={f.value} type="button" className="tile tile-chip text-sm" data-selected={filter === f.value} onClick={() => setFilter(f.value)}>
             {f.label}

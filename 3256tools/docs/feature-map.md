@@ -5,7 +5,8 @@ see `../../tools/browser-check/SKILL.md`) visits the pages in `../browser-check.
 file when you need to click deeper. When you add, rename or move a page, a nav link or a
 button, update this file in the same PR. The app has no `data-testid`s: find things by visible
 text, aria-label and role. Most pages use `PageHead` (`components/fab-ui.tsx`): an eyebrow and
-an h1.
+an h1. On a tool's top-level pages the eyebrow is the tool's name ("Batteries", "Fab stock",
+"Tracker", "Pit"), left out where the h1 already is the tool's name; detail pages use it for context.
 
 ## Sign-in
 
@@ -40,16 +41,16 @@ Tracker board have their own search fields.
 | Path | Working looks like |
 | --- | --- |
 | `/` | h1 "Team tools"; "Take a short tutorial" link; next Work task and ready battery at the top; "Tasks" shortcut in Work; tools, Robot logs and account farther down |
-| `/learn` | eyebrow "Help", h1 "Tutorials"; a card per tutorial, grouped by area, each with "Start" (aria "Start: <title>", then "Resume" / "Take again"); the Fab tracker card lists its sections (nav "<title> sections", buttons "Start at <section>: <title>") |
+| `/learn` | eyebrow "Help", h1 "Tutorials"; a card per tutorial, grouped by area, each with "Start" (aria "Start: <title>", then "Resume" / "Take again"); the Tracker card lists its sections (nav "<title> sections", buttons "Start at <section>: <title>") |
 | `/admin` | admins only (others get "Not found."); h1 "People & access" |
 | `/battery` | h1 "Which battery next?"; "Use this battery" (or "Pre-match check" in comp mode) |
 | `/battery/log` | h1 "What's happened"; "Export CSV" |
-| `/battery/batteries` | h1 "Batteries"; "Add battery", "Export summary", "Export all data" |
+| `/battery/batteries` | h1 "All batteries"; "Add battery", "Export summary", "Export all data" |
 | `/battery/batteries/new` | h1 "Add a battery" |
 | `/battery/batteries/[name]` | h1 is the battery name; "Log usage", "Log charge", tests, "Flag incident" |
 | `/battery/comp` | h1 "Match day" |
 | `/battery/settings` | h1 "Thresholds & access" |
-| `/stock` | eyebrow "Rack", h1 "Fab stock"; "Add material", "Export CSV" |
+| `/stock` | eyebrow "Fab stock", h1 "Rack"; "Add material", "Export CSV" |
 | `/stock/new`, `/stock/[id]`, `/stock/[id]/edit` | add / view / edit a piece |
 | `/stock/shopping` | h1 "Shopping list" |
 | `/stock/log` | h1 "What's been cut" |
@@ -73,8 +74,8 @@ Tracker board have their own search fields.
 
 ## Tutorials (`lib/tours.ts`, `components/tour.tsx`)
 
-Optional walkthroughs, one per area: Start here, Batteries, Fab stock, Fab tracker, Pit, Work,
-Robot logs. Fab tracker is one long tutorial in sections (Machining & 3D print, Board, Cut plan,
+Optional walkthroughs, one per area: Start here, Batteries, Fab stock, Tracker, Pit, Work,
+Robot logs. Tracker is one long tutorial in sections (Machining & 3D print, Board, Cut plan,
 COTS BOM, Onshape & machines): each step's `section`, shown under the card's "n of N" and as a
 table of contents on `/learn` that starts the tutorial at any section. The sections used to be
 tutorials of their own (`tracker`, `board`, `plan`, `bom`, `onshape`); `MERGED_TOURS` maps those

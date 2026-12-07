@@ -254,7 +254,7 @@ export function PartsPlan({
         )}
         {shown.has("in_progress") && byStatus.has("in_progress") && (
           <p className="text-xs" style={{ color: "var(--muted)" }}>
-            In Progress parts stay here until they&rsquo;re marked cut, then move to Finished.
+            In progress parts stay here until they&rsquo;re marked cut, then move to Finished.
           </p>
         )}
         {shown.has("in_progress") && alreadyCut.length > 0 && <AlreadyCut parts={alreadyCut} />}
@@ -911,7 +911,7 @@ function AlreadyCut({ parts }: { parts: CutPart[] }) {
     <div className="card p-3 flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">
-          Cut already, still In Progress <span className="mono" style={{ color: "var(--muted)" }}>{parts.length}</span>
+          Cut already, still in progress <span className="mono" style={{ color: "var(--muted)" }}>{parts.length}</span>
         </span>
         <button type="button" className="btn btn-ghost text-sm ml-auto" disabled={a.pending} onClick={() => a.call({ ids: parts.map((p) => p.id).join(",") })} title="Moves them to Finished. No more stock is taken.">
           {a.pending ? "Working…" : "Mark all done"}
@@ -953,7 +953,7 @@ function MarkInProgress({ ids, statusById }: { ids: string[]; statusById: Map<st
   }
   return (
     <>
-      <button type="button" className="btn btn-ghost text-sm" disabled={a.pending} onClick={() => a.call({ ids: todo.join(",") })} title="Moves them to In Progress with you as their Fab DRI">
+      <button type="button" className="btn btn-ghost text-sm" disabled={a.pending} onClick={() => a.call({ ids: todo.join(",") })} title="Moves them to In progress with you as their Fab DRI">
         {a.pending ? "Working…" : `Mark in progress${todo.length < ids.length ? ` (${todo.length})` : ""}`}
       </button>
       <ErrorText error={a.error} />

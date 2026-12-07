@@ -16,7 +16,7 @@ export default async function StockPage() {
   ]);
   return (
     <>
-      <PageHead eyebrow="Rack" title="Fab stock">
+      <PageHead eyebrow="Fab stock" title="Rack">
         <UnitsToggle units={units} />
         <a href="/api/export/stock" className="btn btn-ghost text-sm shrink-0">
           Export CSV

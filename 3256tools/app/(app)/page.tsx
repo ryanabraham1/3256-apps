@@ -69,8 +69,10 @@ export default async function Home() {
   const byState = Object.fromEntries(STATES.map((s) => [s, live.filter((i) => i.battery.state === s)]));
   const ready = sortReady(byState.ready);
   const grab = ready.find((i) => i.battery.status === "active" && i.health.restRemainingMin === 0) ?? ready[0];
+  // One line per battery: its warnings together, the worst ones first.
   const alerts = live
-    .flatMap((i) => i.health.warnings.map((w) => ({ name: i.battery.name, ...w })))
+    .filter((i) => i.health.warnings.length > 0)
+    .map((i) => ({ name: i.battery.name, text: batteryWarnings(i.health.warnings.map((w) => w.text)), level: i.health.warnings.some((w) => w.level === "fail") ? "fail" : "warn" }))
     .sort((a, b) => (a.level === b.level ? 0 : a.level === "fail" ? -1 : 1));
   const nameById = new Map(board.items.map((i) => [i.battery.id, i.battery.name]));
 
@@ -233,7 +235,6 @@ export default async function Home() {
           }
           links={[
             ["/battery/log", "Log"],
-            ["/battery/batteries", "Batteries"],
             ["/battery/comp", "Comp"],
           ]}
           open="Open board"
@@ -310,7 +311,7 @@ export default async function Home() {
         {/* Fab tracker */}
         <ToolCard
           href="/tracker"
-          name="Fab tracker"
+          name="Tracker"
           tagline="The machining and 3D printing tracker"
           icon={
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -512,6 +513,14 @@ function Stat({ label, value, tone }: { label: string; value: number | string; t
       </p>
     </div>
   );
+}
+
+/** A battery's warnings as one phrase: "Never Beak or CBA tested", "Never Beak tested, low voltage". */
+function batteryWarnings(texts: string[]): string {
+  const never = texts.filter((t) => /^Never \w+ tested$/.test(t)).map((t) => t.split(" ")[1]);
+  const rest = texts.filter((t) => !/^Never \w+ tested$/.test(t));
+  const parts = [...(never.length ? [`Never ${never.join(" or ")} tested`] : []), ...rest];
+  return parts.map((t, i) => (i && /^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t)).join(", ");
 }
 
 function AlertList({
