@@ -149,14 +149,14 @@ export function FabRack({
                   </div>
                 </div>
                 <div className="flex items-baseline gap-2 flex-wrap">
-                  <span className="mono text-2xl font-semibold">{r.pieces.length ? fmtAmount(m, r.total, units) : "—"}</span>
+                  <span className="text-2xl font-bold tabular-nums">{r.pieces.length ? fmtAmount(m, r.total, units) : "—"}</span>
                   <span className="text-sm" style={{ color: "var(--muted)" }}>
                     {r.pieces.length} {r.pieces.length === 1 ? "piece" : "pieces"}
                     {r.fullCount > 0 && ` · ${r.fullCount} full`}
                   </span>
                 </div>
                 {r.pieces.length > 0 && (
-                  <p className="mono text-xs" style={{ color: "var(--muted)" }}>
+                  <p className="text-[13px] tabular-nums" style={{ color: "var(--muted)" }}>
                     {isSheet(m) ? "Biggest" : "Longest"}: {fmtPiece(m, r.pieces[0], units)}
                   </p>
                 )}

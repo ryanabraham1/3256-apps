@@ -26,7 +26,7 @@
 .wtl-months > span:first-child { border-left: 0; }
 .wtl-weeks { position: absolute; left: 0; right: 0; top: 26px; height: 22px; }
 .wtl-weeks > span { position: absolute; top: 0; bottom: 0; padding: 3px 0 0 8px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.wtl-today-pill { position: absolute; bottom: 4px; transform: translateX(-50%); z-index: 2; padding: 0 6px; border-radius: 999px; background: var(--purple); color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.wtl-today-pill { position: absolute; bottom: 4px; transform: translateX(-50%); z-index: 2; padding: 0 6px; border-radius: 999px; background: var(--purple-fill); color: #fff; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
 
 /* Rows */
 .wtl-row { display: flex; border-bottom: 1px solid var(--work-row-line, var(--line)); }

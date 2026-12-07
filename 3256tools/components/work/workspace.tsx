@@ -687,9 +687,10 @@ export function WorkWorkspace() {
           >
             <Icon name="menu" />
           </button>
-          <button className="work-breadcrumb" aria-label={current ? `Back to ${info?.title ?? "Work"}` : (info?.title ?? "Work")} onClick={() => navigate(section)}>
+          {/* On a list page the top bar names the tool (the page title is right below it); inside an item it's the way back to its list. */}
+          <button className="work-breadcrumb" aria-label={current ? `Back to ${info?.title ?? "Work"}` : "Work home"} onClick={() => navigate(current ? section : "home")}>
             {current?.kind === "project" && <span className="work-project-back-icon" aria-hidden>←</span>}
-            <span className="work-breadcrumb-label">{info?.title ?? "Work"}</span>
+            <span className="work-breadcrumb-label">{current ? (info?.title ?? "Work") : "Work"}</span>
           </button>
           {current && (
             <>

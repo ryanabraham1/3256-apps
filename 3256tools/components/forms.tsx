@@ -360,7 +360,7 @@ export function PreMatchForm({ battery, onDone }: { battery: Battery; onDone: ()
         <label className="flex items-center gap-2 text-sm">
           <input type="hidden" name="move" value={move ? "1" : "0"} />
           <input type="checkbox" checked={move} onChange={(e) => setMove(e.target.checked)} className="accent-[var(--purple)] w-4 h-4" />
-          Move <b>{battery.name}</b> to In Robot
+          Move <b>{battery.name}</b> to In robot
         </label>
       )}
     </ActionForm>
@@ -607,7 +607,7 @@ export function IncidentForm({ battery, onDone }: { battery: Battery; onDone: ()
       <label className="flex items-center gap-2 text-sm">
         <input type="hidden" name="flag" value={flag ? "1" : "0"} />
         <input type="checkbox" checked={flag} onChange={(e) => setFlag(e.target.checked)} className="accent-[var(--purple)] w-4 h-4" />
-        Move to Needs Attention
+        Move to Needs attention
       </label>
     </ActionForm>
   );

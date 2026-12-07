@@ -334,7 +334,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
           <div className="contents sm:flex sm:items-center sm:gap-2 min-w-0 sm:min-h-[44px]">
             {/* Home: the 3256 Tools dashboard */}
             <Link href="/" prefetch={false} className="flex items-center gap-2 min-h-[44px]" aria-label="3256 Tools home" aria-current={home ? "page" : undefined}>
-              <span className="px-2 py-1 rounded-[9px] text-sm font-bold" style={{ background: "var(--purple)", color: "#fff" }}>
+              <span className="px-2 py-1 rounded-[9px] text-sm font-bold" style={{ background: "var(--purple-fill)", color: "#fff" }}>
                 3256
               </span>
               {/* Same on every page: dropped only where the tablet header needs the room, so the nav never jumps. */}
@@ -368,32 +368,12 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
             </nav>
           </div>
 
-          {NAV.length > 0 && <nav className="hidden context:flex order-last basis-full items-center gap-1" aria-label="Primary" data-tour="tabs">
-            {NAV.map((n) => {
-              const active = isActive(n.href, pathname);
-              return (
-                <Link
-                  key={n.href}
-                  href={n.href}
-                  className={`text-[15px] px-3 py-2 min-h-10 inline-flex items-center rounded-[9px] whitespace-nowrap ${active ? "font-semibold" : "font-medium"}`}
-                  aria-label={n.accessibleLabel}
-                  aria-current={active ? "page" : undefined}
-                  style={{
-                    color: active ? "var(--purple-dark)" : "var(--muted)",
-                    background: active ? "var(--purple-soft)" : "transparent",
-                  }}
-                >
-                  {n.label}
-                </Link>
-              );
-            })}
-          </nav>}
 
           <div className="col-start-2 row-start-1 ml-auto flex min-w-0 max-w-full justify-end sm:shrink-0 items-center gap-1 sm:gap-2">
             {canSearch && (
               <form onSubmit={search} className="hidden context:block">
                 <input
-                  className="input py-1.5 w-40 xl:w-52"
+                  className="input py-1.5 w-32 min-[1100px]:w-40 min-[1280px]:w-52"
                   style={{ minHeight: 40, fontSize: 15 }}
                   placeholder="Search…"
                   value={q}
@@ -425,12 +405,11 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
               </button>
             )}
             {batteryApp && compPill}
-            {/* Tutorials stay one click away where the header has room; elsewhere they're in the account menu. */}
-            <span className="hidden min-[1150px]:contents">
+            {/* Tutorials stay one click away from tablet width up; on phones they're in the account menu. */}
+            <span className="hidden context:contents">
               <Link href="/learn" prefetch={false} className="theme-toggle shrink-0" aria-label="Tutorials" title="Tutorials" aria-current={learnApp ? "page" : undefined}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17.5h.01" />
+                  <path d="M12 7v13M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
                 </svg>
               </Link>
             </span>
@@ -466,6 +445,28 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
               </form>
             </div>
           </div>
+
+          {/* Tool tabs: after the right-hand controls in the DOM so Tab follows the rows top to bottom (order-last puts them on their own row). */}
+          {NAV.length > 0 && <nav className="hidden context:flex order-last basis-full items-center gap-1" aria-label="Primary" data-tour="tabs">
+            {NAV.map((n) => {
+              const active = isActive(n.href, pathname);
+              return (
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  className={`text-[15px] px-3 py-2 min-h-10 inline-flex items-center rounded-[9px] whitespace-nowrap ${active ? "font-semibold" : "font-medium"}`}
+                  aria-label={n.accessibleLabel}
+                  aria-current={active ? "page" : undefined}
+                  style={{
+                    color: active ? "var(--purple-dark)" : "var(--muted)",
+                    background: active ? "var(--purple-soft)" : "transparent",
+                  }}
+                >
+                  {n.label}
+                </Link>
+              );
+            })}
+          </nav>}
         </div>
         {canSearch && searchOpen && (
           <form onSubmit={search} className="context:hidden px-4 pb-2.5 fade-in">

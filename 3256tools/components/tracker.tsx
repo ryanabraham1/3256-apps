@@ -516,7 +516,7 @@ export function TrackerTable({
               {j.cut_qty}/{need(j)}
             </span>
           )}
-          <button type="button" className="text-xs px-1 py-1 ml-auto shrink-0 hover:underline" style={{ color: "var(--purple)" }} aria-label={`Move ${j.name}`} onClick={() => setMoving(j)}>
+          <button type="button" className="text-xs px-1 py-1 ml-auto shrink-0 hover:underline" style={{ color: "var(--purple-dark)" }} aria-label={`Move ${j.name}`} onClick={() => setMoving(j)}>
             Move
           </button>
           <button type="button" className="text-xs px-1 py-1 shrink-0 hover:underline" style={{ color: "var(--bad)" }} aria-label={`Delete ${j.name}`} onClick={() => setDeleting(j)}>
@@ -1783,13 +1783,13 @@ function StatusSelect({ job, need }: { job: FabJob; need: number }) {
   );
 }
 
-/** "needs 3" on a part that can't be made yet; hover says what. */
+/** "Needs 3" on a part that can't be made yet; hover says what. */
 function NeedsPill({ job }: { job: FabJob }) {
   const m = missing(job);
   if (!m.length) return null;
   return (
     <span className="pill pill-warn shrink-0 text-xs" title={`Still needs: ${m.map((x) => x.label).join(", ")}`}>
-      needs {m.length}
+      Needs {m.length}
     </span>
   );
 }

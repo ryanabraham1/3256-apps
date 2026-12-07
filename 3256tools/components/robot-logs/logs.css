@@ -243,12 +243,12 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--purple);
+  background: var(--purple-fill);
   color: #fff;
   box-shadow: var(--shadow-sm);
 }
 .rl-play:hover {
-  background: color-mix(in srgb, var(--purple), #000 16%);
+  background: var(--purple-fill-hover);
 }
 .rl-clock {
   flex: none;

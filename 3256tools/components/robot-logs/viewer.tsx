@@ -637,7 +637,8 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     >
       <header className="rl-heading">
         <div>
-          <h1 className="display text-3xl sm:text-4xl">Robot logs</h1>
+          <p className="eyebrow">Robot logs</p>
+          <h1 className="display text-3xl sm:text-4xl">Recordings</h1>
           <p id="rl-connect-note">Open a .wpilog from a match, or connect Mayhem (the team&apos;s driver-station uploader) so laptops send logs here on their own.</p>
         </div>
         <div className="rl-heading-actions">
@@ -1135,8 +1136,8 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                   />
                 </svg>
               </span>
-              <h2>{busy ? "Reading the recording…" : "Pick a recording from the library"}</h2>
-              <p>or drop a .wpilog here</p>
+              <h2>{busy ? "Reading the recording…" : logs.length || loadingLibrary ? "Pick a recording from the library" : "No recordings yet"}</h2>
+              <p>{busy || logs.length || loadingLibrary ? "or drop a .wpilog here" : "Open a .wpilog, drop one here, or connect Mayhem."}</p>
               {fileInput}
             </label>
           )}

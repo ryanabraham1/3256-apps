@@ -87,7 +87,7 @@ export const TOURS: Tour[] = [
         path: "/battery",
         target: ['[data-tour="battery-columns"]'],
         title: "Every battery, by state",
-        body: "Ready, In Robot, Charging and Needs Attention. Tap a battery to move it, log usage or a charge, run a Beak check, flag an issue or add a note. Right-click one for the same actions.",
+        body: "Ready, In robot, Charging and Needs attention. Tap a battery to move it, log usage or a charge, run a Beak check, flag an issue or add a note. Right-click one for the same actions.",
       },
       {
         path: "/battery",

@@ -67,25 +67,25 @@ export function BatteryCard({
       <div className="flex flex-wrap gap-1.5">
         {queued && (
           <span className="chip" style={{ color: "var(--info)", borderColor: "var(--info)", background: "var(--info-soft)" }}>
-            queued
+            Queued
           </span>
         )}
         {h.irTier && h.irTier !== "comp" && (
           <span className="chip" style={{ color: `var(--${IR_TIER_TONE[h.irTier]})` }} title="IR band of last Beak reading">
-            {IR_TIER_LABEL[h.irTier].toLowerCase()}
+            {IR_TIER_LABEL[h.irTier]}
           </span>
         )}
         {b.cycle_count != null && <span className="chip">{b.cycle_count} cyc</span>}
-        <span className="chip">{lastTest ? `tested ${timeAgo(lastTest, now)}` : "untested"}</span>
+        <span className="chip">{lastTest ? `Tested ${timeAgo(lastTest, now)}` : "Untested"}</span>
         <span className="chip">{durationShort(inState)} here</span>
         {rest > 0 && (
           <span className="chip" style={{ color: "var(--warn)", borderColor: "var(--warn)", background: "var(--warn-soft)" }}>
-            rests {rest}m
+            Rests {rest}m
           </span>
         )}
         {h.chargingTooLong && (
           <span className="chip" style={{ color: "var(--bad)", borderColor: "var(--bad)", background: "var(--bad-soft)" }}>
-            too long
+            Too long
           </span>
         )}
         {(fails > 0 || warns > 0) && (
@@ -94,10 +94,10 @@ export function BatteryCard({
             style={fails ? { color: "var(--bad)", borderColor: "var(--bad)", background: "var(--bad-soft)" } : { color: "var(--warn)" }}
             title={h.warnings.map((w) => w.text).join("\n")}
           >
-            {fails ? `${fails} fail` : `${warns} warn`}
+            {fails ? `${fails} failed` : `${warns} ${warns === 1 ? "warning" : "warnings"}`}
           </span>
         )}
-        {b.status === "practice_only" && <span className="chip">practice</span>}
+        {b.status === "practice_only" && <span className="chip">Practice</span>}
       </div>
       {extra}
     </div>

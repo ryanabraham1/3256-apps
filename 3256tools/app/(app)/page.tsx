@@ -192,7 +192,7 @@ export default async function Home() {
 
       {/* The dashboard links to many dynamic pages. Fetch them on navigation. */}
       <div className="grid gap-4 lg:grid-cols-2 items-stretch">
-        <ToolCard href="/work" name="Work" tagline="Tasks and project planning" icon={<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M4 5h16M4 12h16M4 19h16" /></svg>} links={[["/work/issues", "Tasks"], ["/work/projects", "Projects"], ["/work/initiatives", "Initiatives"]]} open="Open workspace">
+        <ToolCard href="/work" name="Work" tagline="Tasks and project planning" icon={<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M4 5h16M4 12h16M4 19h16" /></svg>} links={[["/work/issues", "Tasks"], ["/work/projects", "Projects"]]} open="Open workspace">
           {work.state === "ready" && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <Link prefetch={false} href="/work/my-issues" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="My open tasks" value={myIssues.length} tone={myIssues.length ? "info" : undefined} /></Link>
@@ -241,12 +241,13 @@ export default async function Home() {
         >
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {STATES.map((s) => (
-              <Stat key={s} label={s === "needs_attention" ? "Attention" : STATE_LABEL[s]} value={byState[s].length} tone={byState[s].length ? STATE_TONE[s] : undefined} />
+              <Stat key={s} label={STATE_LABEL[s]} value={byState[s].length} tone={byState[s].length ? STATE_TONE[s] : undefined} />
             ))}
           </div>
 
           <AlertList
             empty="No battery warnings."
+            title={`${alerts.length} ${alerts.length === 1 ? "battery has" : "batteries have"} warnings`}
             rows={alerts.slice(0, 3).map((a) => ({ key: `${a.name}-${a.text}`, strong: a.name, text: a.text, bad: a.level === "fail" }))}
             more={alerts.length - 3}
             moreHref="/battery/batteries"
@@ -508,7 +509,7 @@ function Stat({ label, value, tone }: { label: string; value: number | string; t
       <p className="mono text-2xl font-semibold leading-none" style={{ color: tone ? `var(--${tone})` : "var(--ink)" }}>
         {value}
       </p>
-      <p className="eyebrow mt-1.5 text-[11.5px] leading-tight break-words" style={{ color: "var(--muted)" }}>
+      <p className="eyebrow mt-1.5 text-xs leading-tight break-words" style={{ color: "var(--muted)" }}>
         {label}
       </p>
     </div>
@@ -528,9 +529,12 @@ function AlertList({
   empty,
   more,
   moreHref,
+  title,
 }: {
   rows: { key: string; strong: string; text: string; bad: boolean; href?: string }[];
   empty: string;
+  /** Optional caption over the list, e.g. how many batteries it covers. */
+  title?: string;
   more: number;
   moreHref: string;
 }) {
@@ -541,7 +545,7 @@ function AlertList({
       </p>
     );
   }
-  return (
+  const list = (
     <ul className="flex flex-col gap-1.5 max-sm:gap-0">
       {rows.map((r) => (
         <li key={r.key} className="text-sm flex gap-2 items-baseline">
@@ -572,5 +576,14 @@ function AlertList({
         </li>
       )}
     </ul>
+  );
+  if (!title) return list;
+  return (
+    <div>
+      <p className="text-xs font-semibold mb-1.5" style={{ color: "var(--muted)" }}>
+        {title}
+      </p>
+      {list}
+    </div>
   );
 }

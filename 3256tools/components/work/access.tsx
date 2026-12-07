@@ -97,7 +97,7 @@ export function AccessPanel({
           <option value="viewer">Viewer</option>
         </select>
         <button
-          className="h-11 sm:h-8 px-3 rounded-md text-sm font-semibold bg-[var(--purple)] text-white disabled:opacity-50 shrink-0"
+          className="h-11 sm:h-8 px-3 rounded-md text-sm font-semibold bg-[var(--purple-fill)] text-white disabled:opacity-50 shrink-0"
           disabled={pending}
         >
           Add
