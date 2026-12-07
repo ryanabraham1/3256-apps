@@ -499,7 +499,7 @@ export function TrackerTable({
     { key: "status", label: "Status", w: 150, pin: PICK_W, render: (j) => <StatusSelect job={j} need={need(j)} /> },
     {
       key: "part",
-      label: "Part #_Name",
+      label: "Part # / name",
       w: 300,
       pin: PICK_W + 150,
       render: (j) => (
@@ -833,7 +833,7 @@ export function TrackerTable({
         <button type="button" className="btn btn-ghost px-2 text-sm sm:hidden" data-tour="tracker-tools" aria-controls={toolsId} aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}>
           Tools
         </button>
-        <div id={filtersId} className={`${filtersOpen ? "grid" : "hidden"} w-full grid-cols-2 gap-2 sm:grid sm:w-auto sm:flex-1 sm:grid-cols-3`}>
+        <div id={filtersId} className={`${filtersOpen ? "grid" : "hidden"} w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-none`}>
           <FilterSelect label="Bot" value={bot} onChange={setBot} options={bots} />
           <FilterSelect label="Subsystem" value={subsystem} onChange={setSubsystem} options={subsystems} />
           <FilterSelect label={print ? "Material" : "Machine"} value={machine} onChange={setMachine} options={machines} />
@@ -864,10 +864,13 @@ export function TrackerTable({
             Import from sheet
           </button>
         </div>
-        <div data-tour="tracker-add" className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-          <QuickAdd className="input col-span-2 sm:flex-1 sm:min-w-[240px]" placeholder="+ Part name, then Enter (or paste a list)" onAdd={addFromBar} onSheet={setImportText} />
+        <div
+          data-tour="tracker-add"
+          className={`grid grid-cols-2 gap-2 sm:grid-cols-4 ${print ? "lg:grid-cols-[minmax(0,2fr)_5rem_repeat(2,minmax(0,1fr))]" : "lg:grid-cols-[minmax(0,2fr)_5rem_repeat(4,minmax(0,1fr))]"}`}
+        >
+          <QuickAdd className="input col-span-2 sm:col-span-3 lg:col-span-1" placeholder="+ Part name, or paste a list" onAdd={addFromBar} onSheet={setImportText} />
           <input
-            className="input mono sm:w-20"
+            className="input mono"
             type="number"
             min={0}
             inputMode="numeric"
@@ -883,7 +886,7 @@ export function TrackerTable({
               <BarSelect label="Machine" value={draft.machine} options={lists.machine} onChange={(v) => setDraft((d) => ({ ...d, machine: v }))} />
             </>
           )}
-          <select className="input sm:w-48" value={addTo} onChange={(e) => setAddInto(e.target.value)} aria-label="Subsystem for new parts">
+          <select className="input min-w-0" value={addTo} onChange={(e) => setAddInto(e.target.value)} aria-label="Subsystem for new parts">
             {[...new Set([...lists.subsystem, ...groups.map(([g]) => g)])].map((s) => (
               <option key={s} value={s}>
                 {s === NO_SUBSYSTEM ? "No subsystem" : `Into ${s}`}
@@ -1524,7 +1527,7 @@ function BarSelect({ label, value, options, onChange }: { label: string; value: 
     return (
       <input
         autoFocus
-        className="input sm:w-44"
+        className="input min-w-0"
         placeholder={label}
         defaultValue={value}
         aria-label={`${label} for new parts`}
@@ -1540,7 +1543,7 @@ function BarSelect({ label, value, options, onChange }: { label: string; value: 
   const opts = value && !options.includes(value) ? [value, ...options] : options;
   return (
     <select
-      className="input sm:w-44"
+      className="input min-w-0"
       value={value}
       onChange={(e) => (e.target.value === OTHER ? setTyping(true) : onChange(e.target.value))}
       aria-label={`${label} for new parts`}
@@ -1689,7 +1692,7 @@ function SubsystemEditor({
 
 function FilterSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: string[] }) {
   return (
-    <select className="input" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} style={{ color: value ? undefined : "var(--muted)" }}>
+    <select className="input sm:w-auto sm:max-w-64" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} style={{ color: value ? undefined : "var(--muted)" }}>
       <option value="">All {label.toLowerCase()}s</option>
       {options.map((o) => (
         <option key={o} value={o}>
@@ -1826,9 +1829,10 @@ function JobCard({
   return (
     <div className="tracker-job-card flex flex-col gap-2" style={{ opacity: isDone(j.status) ? 0.65 : 1 }}>
       <div className="flex items-start gap-2">
-        <span className="pt-0.5">
+        {/* The label makes the whole strip around the box a tap target on a phone. */}
+        <label className="tracker-pick pt-0.5">
           <PickBox name={j.name} checked={picked} onPick={onPick} />
-        </span>
+        </label>
         <button type="button" className="min-w-0 flex-1 text-left" onClick={onOpen}>
           <span className="font-medium break-words">
             {j.priority !== null && (
@@ -1860,7 +1864,7 @@ function JobCard({
       )}
       {!print && <StockNote job={j} stock={stock} />}
       {missing(j).length > 0 && (
-        <button type="button" className="text-xs text-left font-medium" style={{ color: "var(--warn)" }} onClick={onOpen}>
+        <button type="button" className="tracker-needs text-xs text-left font-medium" style={{ color: "var(--warn)" }} onClick={onOpen}>
           Still needs: {missing(j).map((x) => x.label).join(", ")} →
         </button>
       )}

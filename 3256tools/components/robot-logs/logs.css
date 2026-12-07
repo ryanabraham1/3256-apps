@@ -999,3 +999,8 @@
 .rl-coverage-box[open] summary {
   margin-bottom: 8px;
 }
+
+/* Small text links stay small, but take a full-size tap on touch screens. */
+@media (pointer: coarse), (max-width: 767px) {
+  .rl-link { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 4px; }
+}

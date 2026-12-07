@@ -137,7 +137,7 @@ export default async function Home() {
         <h1 className="display text-5xl sm:text-6xl">Team tools</h1>
         <p className="mt-1 text-[15px]" style={{ color: "var(--muted)" }}>
           New here, or new to a tool?{" "}
-          <Link prefetch={false} href="/learn" className="underline" style={{ color: "var(--purple)" }}>
+          <Link prefetch={false} href="/learn" className="underline max-sm:inline-block max-sm:py-3 max-sm:-my-3" style={{ color: "var(--purple)" }}>
             Take a short tutorial
           </Link>
         </p>
@@ -167,7 +167,7 @@ export default async function Home() {
           </h2>
           {grab ? (
             <div className="flex items-end justify-between gap-3 flex-wrap mt-1">
-              <Link prefetch={false} href={`/battery/batteries/${encodeURIComponent(grab.battery.name)}`} className="display text-3xl hover:underline break-all">
+              <Link prefetch={false} href={`/battery/batteries/${encodeURIComponent(grab.battery.name)}`} className="display text-3xl hover:underline break-all inline-block py-1 -my-1">
                 {grab.battery.name}
               </Link>
               <div className="flex gap-1.5 flex-wrap">
@@ -533,25 +533,31 @@ function AlertList({
     );
   }
   return (
-    <ul className="flex flex-col gap-1.5">
+    <ul className="flex flex-col gap-1.5 max-sm:gap-0">
       {rows.map((r) => (
         <li key={r.key} className="text-sm flex gap-2 items-baseline">
           <span className="w-1.5 h-1.5 rounded-full shrink-0 translate-y-[-2px]" style={{ background: r.bad ? "var(--bad)" : "var(--warn)" }} />
           <span className="min-w-0">
+            {/* A linked row is one link, a full-size tap on a phone. */}
             {r.href ? (
-              <Link prefetch={false} href={r.href} className="font-semibold hover:underline">
-                {r.strong}
+              <Link prefetch={false} href={r.href} className="group max-sm:flex max-sm:items-center max-sm:min-h-11">
+                <span>
+                  <span className="font-semibold group-hover:underline">{r.strong}</span>{" "}
+                  <span style={{ color: "var(--muted)" }}>{r.text}</span>
+                </span>
               </Link>
             ) : (
-              <span className="font-semibold">{r.strong}</span>
-            )}{" "}
-            <span style={{ color: "var(--muted)" }}>{r.text}</span>
+              <>
+                <span className="font-semibold">{r.strong}</span>{" "}
+                <span style={{ color: "var(--muted)" }}>{r.text}</span>
+              </>
+            )}
           </span>
         </li>
       ))}
       {more > 0 && (
         <li>
-          <Link prefetch={false} href={moreHref} className="text-xs underline" style={{ color: "var(--muted)" }}>
+          <Link prefetch={false} href={moreHref} className="text-xs underline max-sm:inline-flex max-sm:items-center max-sm:min-h-11 max-sm:min-w-11" style={{ color: "var(--muted)" }}>
             +{more} more
           </Link>
         </li>

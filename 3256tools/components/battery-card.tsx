@@ -75,7 +75,7 @@ export function BatteryCard({
             {IR_TIER_LABEL[h.irTier].toLowerCase()}
           </span>
         )}
-        <span className="chip">{b.cycle_count} cyc</span>
+        {b.cycle_count != null && <span className="chip">{b.cycle_count} cyc</span>}
         <span className="chip">{lastTest ? `tested ${timeAgo(lastTest, now)}` : "untested"}</span>
         <span className="chip">{durationShort(inState)} here</span>
         {rest > 0 && (

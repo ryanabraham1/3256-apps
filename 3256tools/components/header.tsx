@@ -304,7 +304,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
     <button
       type="button"
       onClick={() => setCompMode(!compMode)}
-      className="pill h-11 max-w-[160px] overflow-hidden text-ellipsis rounded-[10px] px-2 sm:px-3"
+      className="pill h-11 max-w-[160px] sm:max-w-[280px] overflow-hidden text-ellipsis whitespace-nowrap rounded-[10px] px-2 sm:px-3"
       style={{
         ...(compMode
           ? { background: "var(--warn-soft)", color: "var(--warn)", border: "1px solid color-mix(in srgb, var(--warn) 40%, transparent)" }
@@ -315,7 +315,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
       data-tour="battery-comp-mode"
       aria-pressed={compMode}
     >
-      Comp <span className="hidden sm:inline">mode </span>{compMode ? "on" : "off"}
+      <span className="sm:hidden">Comp:</span><span className="hidden sm:inline xl:hidden">Comp mode:</span><span className="hidden xl:inline">Competition mode:</span>&nbsp;{compMode ? "on" : "off"}
       {compMode && matchLabel && <span className="hidden min-w-0 truncate sm:inline">· {matchLabel}</span>}
     </button>
   );
@@ -334,15 +334,15 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
               <span className="px-2 py-1 rounded-[9px] text-sm font-bold" style={{ background: "var(--purple)", color: "#fff" }}>
                 3256
               </span>
-              <span className={`text-[17px] font-bold tracking-tight ${home ? "" : "sm:hidden lg:inline"}`}>Tools</span>
+              <span className={`text-[17px] font-bold tracking-tight ${home ? "" : "hidden max-sm:inline min-[1150px]:inline"}`}>Tools</span>
             </Link>
             {/* App switcher: batteries ↔ fab stock */}
-            <nav className="col-span-full row-start-2 grid grid-cols-6 sm:inline-flex gap-1 rounded-xl p-1 sm:overflow-x-auto min-w-0" style={{ background: "var(--neutral-soft)" }} aria-label="App">
+            <nav className="col-span-full row-start-2 flex sm:inline-flex gap-0.5 sm:gap-1 rounded-xl p-1 sm:overflow-x-auto min-w-0" style={{ background: "var(--neutral-soft)" }} aria-label="App">
               {(
                 [
-                  ["/battery", "Batteries", "Batt", batteryApp],
+                  ["/battery", "Batteries", "Battery", batteryApp],
                   ["/stock", "Fab stock", "Stock", stockApp],
-                  ["/tracker", "Tracker", "Track", trackerApp],
+                  ["/tracker", "Tracker", "Tracker", trackerApp],
                   ["/pit", "Pit", "Pit", pitApp],
                   ["/work", "Work", "Work", workApp],
                   ["/logs", "Robot logs", "Logs", logsApp],
@@ -352,7 +352,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
                   key={href}
                   href={href}
                   prefetch={false}
-                  className={`rounded-[9px] px-1 sm:px-3.5 flex items-center justify-center text-[14px] sm:text-[15px] whitespace-nowrap min-h-11 sm:min-h-10 ${on ? "font-semibold" : "font-medium"}`}
+                  className={`flex-auto sm:flex-none min-w-9 rounded-[9px] px-0.5 min-[380px]:px-1 sm:px-3.5 flex items-center justify-center text-[13px] min-[380px]:text-[14px] sm:text-[15px] whitespace-nowrap min-h-11 sm:min-h-10 ${on ? "font-semibold" : "font-medium"}`}
                   style={{ background: on ? "var(--surface)" : "transparent", color: on ? "var(--ink)" : "var(--muted)", boxShadow: on ? "var(--shadow-sm)" : undefined }}
                   aria-label={label}
                   aria-current={on ? "page" : undefined}
@@ -389,7 +389,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
             {canSearch && (
               <form onSubmit={search} className="hidden context:block">
                 <input
-                  className="input py-1.5 w-52"
+                  className="input py-1.5 w-40 xl:w-52"
                   style={{ minHeight: 40, fontSize: 15 }}
                   placeholder="Search…"
                   value={q}

@@ -92,8 +92,8 @@ export const TOURS: Tour[] = [
       {
         path: "/battery",
         target: ['[data-tour="battery-comp-mode"]'],
-        title: "Comp mode",
-        body: "At an event, turn comp mode on. Use this battery becomes Pre-match check, so every battery is checked before it goes in.",
+        title: "Competition mode",
+        body: "At an event, turn competition mode on. Use this battery becomes Pre-match check, so every battery is checked before it goes in.",
       },
       {
         path: "/battery",

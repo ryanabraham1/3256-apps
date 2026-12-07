@@ -190,9 +190,8 @@ export function UnitsToggle({ units }: { units: Units }) {
           type="button"
           onClick={() => set(u)}
           aria-pressed={u === units}
-          className="mono text-xs font-semibold rounded-md px-3"
+          className="mono text-xs font-semibold rounded-md px-3 min-h-11 sm:min-h-9"
           style={{
-            minHeight: 36,
             background: u === units ? "var(--purple)" : "transparent",
             color: u === units ? "#fff" : "var(--muted)",
           }}

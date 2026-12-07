@@ -639,9 +639,10 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
         <div>
           <p className="eyebrow">Software · FRC 3256</p>
           <h1 className="display text-3xl sm:text-4xl">Robot logs</h1>
+          <p id="rl-connect-note">Open a .wpilog from a match, or connect Mayhem (the team&apos;s driver-station uploader) so laptops send logs here on their own.</p>
         </div>
         <div className="rl-heading-actions">
-          <button className="btn btn-ghost" onClick={() => setConnecting(true)}>
+          <button className="btn btn-ghost" aria-describedby="rl-connect-note" title="Give a team laptop an upload token so Mayhem sends its robot logs here" onClick={() => setConnecting(true)}>
             Connect Mayhem
           </button>
           <label className={`btn btn-primary ${busy ? "is-busy" : ""}`}>

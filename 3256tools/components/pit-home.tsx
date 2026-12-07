@@ -120,7 +120,7 @@ export function PitHome({
               Open problems
             </p>
             {canWrite && (
-              <button type="button" className="btn btn-ghost text-sm min-h-10 py-1.5" onClick={() => setLogging(true)}>
+              <button type="button" className="btn btn-ghost text-sm min-h-11 sm:min-h-10 py-1.5" onClick={() => setLogging(true)}>
                 + Log problem
               </button>
             )}

@@ -28,7 +28,7 @@ an h1.
 
 Home link aria-label "3256 Tools home". App switcher `nav[aria-label="App"]`: Batteries →
 `/battery`, Fab stock → `/stock`, Tracker → `/tracker`, Pit → `/pit`, Work → `/work`, Robot
-logs → `/logs`. Per-app tabs in `nav[aria-label="Primary"]` sit in the header from 1152px up and along
+logs → `/logs`. Per-app tabs in `nav[aria-label="Primary"]` sit in the header from 1024px up and along
 the bottom edge at narrower sizes.
 The Account menu holds "Tutorials" (→ `/learn`), the theme toggle, "Sign out" and
 "Admin" for admins. Every Batteries page offers "Search batteries" and the "Competition

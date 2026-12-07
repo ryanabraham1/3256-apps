@@ -16,9 +16,9 @@ const MARK_TOP = 46;
 const LABEL_TOP = 66;
 const LANE = 20;
 const ZOOMS = [
-  { value: "week", label: "Weeks", px: 28 },
-  { value: "month", label: "Months", px: 9 },
-  { value: "fit", label: "Whole season", px: 0 },
+  { value: "week", label: "Weeks", short: "Weeks", px: 28 },
+  { value: "month", label: "Months", short: "Months", px: 9 },
+  { value: "fit", label: "Whole season", short: "Season", px: 0 },
 ] as const;
 type Zoom = (typeof ZOOMS)[number]["value"];
 
@@ -116,13 +116,15 @@ export function Timeline({
       <div className="wtl-toolbar">
         <div className="wtl-zoom" role="group" aria-label="Timeline zoom">
           {ZOOMS.map((z) => (
-            <button key={z.value} aria-pressed={zoom === z.value} onClick={() => setZoom(z.value)}>
-              {z.label}
+            <button key={z.value} aria-pressed={zoom === z.value} aria-label={z.label} onClick={() => setZoom(z.value)}>
+              {/* Phones show the short name so the zoom and Today fit on one line. */}
+              <span className="wtl-label-long">{z.label}</span>
+              <span className="wtl-label-short" aria-hidden>{z.short}</span>
             </button>
           ))}
         </div>
-        <button className="wtl-today-button" onClick={jumpToday}>
-          <Icon name="target" size={14} /> Today
+        <button className="wtl-today-button" aria-label="Today" title="Scroll to today" onClick={jumpToday}>
+          <Icon name="target" size={14} /> <span className="wtl-label-long">Today</span>
         </button>
         <div className="wtl-legend" aria-label="Milestone key">
           <span><MilestoneIcon complete /> Done</span>
@@ -131,7 +133,7 @@ export function Timeline({
         </div>
       </div>
 
-      {overflow && <p className="wtl-scroll-hint" id={scrollHintId}><span aria-hidden>↔</span> Scroll sideways to see project dates</p>}
+      {overflow && <p className="wtl-scroll-hint" id={scrollHintId}><span aria-hidden>↔</span> Scroll sideways for more weeks</p>}
       <div className="wtl-scroll" ref={scroller} role="region" aria-label="Project timeline" aria-describedby={overflow ? scrollHintId : undefined} tabIndex={overflow ? 0 : undefined}>
         <div className="wtl-grid" style={{ width: projectWidth + width }}>
           <div className="wtl-head">

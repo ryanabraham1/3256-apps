@@ -125,6 +125,8 @@ export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, 
     </nav>}
     <div className="work-project-columns" data-sidebar={showProperties}>
       {!preview && <main className="work-project-content" data-tab={tab}>
+        {/* Overview shows the name as its heading; the other views still get one for screen readers. */}
+        {tab !== "Overview" && <h1 className="work-sr-only">{`${item.title}: ${tab === "Issues" ? "Tasks" : tab}`}</h1>}
         {tab === "Overview" && <>
           <div className="work-project-heading"><ProjectEmblemPicker icon={item.data.icon} color={item.data.color} disabled={readOnly} onChange={onPatch} /><button className="work-text-button" onClick={onEdit}>Edit project</button></div>
           <InlineEdit label="Project name" value={item.title} disabled={readOnly} onSave={title => milestoneActions.onSave(item, { title })}><h1>{item.title}</h1></InlineEdit>
@@ -175,7 +177,7 @@ export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, 
           {addingMilestone && milestoneActions.onAdd && <MilestoneAdd onAdd={(title, due) => milestoneActions.onAdd!(item.id, title, due)} onClose={() => setAddingMilestone(false)} />}
 
         </section>
-        <section className="work-project-property-card"><div className="work-section-title"><h2>Progress</h2><b>{pct}%</b></div><div className="work-progress"><span style={{width:`${pct}%`}}/></div><p className="work-muted">{issues.filter(done).length} of {issues.length} issues completed</p></section>
+        <section className="work-project-property-card"><div className="work-section-title"><h2>Progress</h2><b>{pct}%</b></div><div className="work-progress"><span style={{width:`${pct}%`}}/></div><p className="work-muted">{issues.filter(done).length} of {issues.length} {issues.length === 1 ? "task" : "tasks"} completed</p></section>
         <details className="work-project-manage"><summary>Manage project</summary><button className="work-text-button" disabled={readOnly} onClick={onArchive}>{item.archived ? "Restore from archive" : "Archive project"}</button><button className="work-text-button" disabled={readOnly} onClick={onDelete}>Move to trash</button></details>
       </aside>
     </div>

@@ -150,7 +150,9 @@ export function Board({ items, settings }: { items: BatteryWithHealth[]; setting
             </div>
             <p className="text-[15px]" style={{ color: "var(--muted)" }}>
               {grabRest > 0 ? `Still resting — ready in ${grabRest} min. ` : "Healthiest ready battery that's done resting. "}
-              {grab.battery.cycle_count} cycles · {grabTested ? `tested ${timeAgo(grabTested, now)}` : "not tested yet"}
+              {grab.battery.cycle_count != null
+                ? `${grab.battery.cycle_count} cycles · ${grabTested ? `tested ${timeAgo(grabTested, now)}` : "not tested yet"}`
+                : grabTested ? `Tested ${timeAgo(grabTested, now)}` : "Not tested yet"}
               {grab.battery.status === "practice_only" ? " · practice only" : ""}
             </p>
           </div>

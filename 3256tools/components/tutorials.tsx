@@ -9,8 +9,10 @@ export function TutorialList() {
   const start = useStartTour();
   const done = TOURS.filter((t) => progress[t.id]?.done).length;
   return (
-    <div className="flex flex-col gap-6">
-      <p className="text-[15px] max-w-2xl" style={{ color: "var(--muted)" }}>
+    // Areas with a single short tutorial sit side by side; a long tutorial (with sections) or a
+    // multi-tutorial area takes a full row.
+    <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3 items-start">
+      <p className="text-[15px] max-w-2xl col-span-full" style={{ color: "var(--muted)" }}>
         Short walkthroughs that point at the real buttons on each page. They&apos;re optional, nothing changes while you take one, and you can stop any
         time. Progress is saved on this device.
         {done > 0 && (
@@ -26,12 +28,13 @@ export function TutorialList() {
         const tours = TOURS.filter((t) => t.area === area);
         if (!tours.length) return null;
         const headingId = `area-${area.toLowerCase().replace(/[^a-z]+/g, "-")}`;
+        const wide = tours.length > 1 || tours.some((t) => tourSections(t).length > 0);
         return (
-          <section key={area} aria-labelledby={headingId}>
+          <section key={area} aria-labelledby={headingId} className={wide ? "col-span-full" : undefined}>
             <h2 id={headingId} className="eyebrow mb-2" style={{ color: "var(--muted)" }}>
               {area}
             </h2>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className={`grid gap-3 ${wide ? "sm:grid-cols-2 xl:grid-cols-3" : ""}`}>
               {tours.map((t) => {
                 const p = progress[t.id];
                 const steps = t.steps.length;
@@ -110,7 +113,7 @@ export function TutorialList() {
         );
       })}
       {Object.keys(progress).length > 0 && (
-        <button type="button" className="tour-link self-start" onClick={resetTourProgress}>
+        <button type="button" className="tour-link justify-self-start col-span-full" onClick={resetTourProgress}>
           Clear my tutorial progress
         </button>
       )}

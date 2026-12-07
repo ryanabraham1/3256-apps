@@ -106,7 +106,7 @@ export function PitProblems({
           </button>
         )}
         {canWrite && (
-          <button type="button" className="btn btn-primary text-sm min-h-10 py-1.5 sm:ml-auto" onClick={() => setAdding(true)}>
+          <button type="button" className="btn btn-primary text-sm min-h-11 sm:min-h-10 py-1.5 sm:ml-auto" onClick={() => setAdding(true)}>
             + Log problem
           </button>
         )}
@@ -153,7 +153,7 @@ export function PitProblems({
                   </p>
                 </div>
                 {canWrite && p.status === "open" && (
-                  <button type="button" className="btn btn-ghost text-sm min-h-10 py-1.5 shrink-0" disabled={setStatus.pending} onClick={() => setStatus.call({ id: p.id, status: "fixed" })}>
+                  <button type="button" className="btn btn-ghost text-sm min-h-11 sm:min-h-10 py-1.5 shrink-0" disabled={setStatus.pending} onClick={() => setStatus.call({ id: p.id, status: "fixed" })}>
                     Fixed
                   </button>
                 )}

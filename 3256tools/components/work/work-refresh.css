@@ -1004,3 +1004,34 @@
   }
   .work-project-back-icon { display: inline; font-size: 18px; }
 }
+
+/* Task rows on a phone: every control in the row is a full 44px tap target, laid out in two lines
+   (status + title + more, then priority + code/date + assignee) so the row stays compact. */
+@media (max-width: 767px) {
+  .work-shell .work-issue-toolbar > .work-control { min-height: 44px; }
+  .work-shell .work-group-toggle { min-height: 44px; }
+  .work-shell .work-list .work-group-heading { min-height: 52px; padding-block: 4px; }
+  .work-shell .work-issue-row {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 0 6px;
+    min-height: 0;
+    padding: 4px 6px;
+  }
+  .work-shell .work-issue-rows > .work-issue-row,
+  .work-shell .work-issue-browser[data-embedded="true"] .work-issue-row { padding-inline: 0; }
+  .work-shell .work-issue-row > .work-row-status-picker { grid-column: 1; grid-row: 1; width: 44px; }
+  .work-shell .work-issue-row > .work-row-priority { grid-column: 1; grid-row: 2; }
+  .work-shell .work-issue-row > .work-row-title { grid-column: 2; grid-row: 1; min-height: 44px; }
+  .work-shell .work-issue-row > .work-code { grid-column: 2; grid-row: 2; min-width: 0; }
+  .work-shell .work-issue-row > .work-row-date { grid-column: 2; grid-row: 2; justify-self: end; }
+  .work-shell .work-issue-row > :is(.work-row-project, .work-labels, .work-blocked-badge) { grid-column: 2; }
+  .work-shell .work-issue-row > .work-row-more { grid-column: 3; grid-row: 1; width: 44px; min-height: 44px; }
+  .work-shell .work-issue-row > .work-row-assignee { grid-column: 3; grid-row: 2; justify-self: stretch; }
+  .work-shell .work-issue-row :is(.work-row-status-picker, .work-row-prop) .work-property-button {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .work-shell .work-issue-row .work-row-prop .work-picker-chevron { display: none; }
+}
