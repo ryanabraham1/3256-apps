@@ -190,6 +190,21 @@ body {
 }
 .theme-toggle:hover { background: var(--paper); }
 
+.account-popover { position: fixed; margin: 0; }
+.account-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 14px;
+  text-align: left;
+}
+.account-action:hover, .account-action[aria-current="page"] { background: var(--neutral-soft); }
+
 .tile {
   border: 1px solid var(--line);
   background: var(--surface);

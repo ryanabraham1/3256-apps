@@ -870,3 +870,43 @@
     border-top: 1px solid var(--line);
   }
 }
+
+.work-view-options,
+.work-task-pages-compact { display: none; }
+
+@media (max-width: 767px) {
+  .work-shell .work-page-tabs {
+    gap: clamp(10px, 4vw, 20px);
+    padding-inline: 16px;
+  }
+  .work-shell .work-page-tabs > .work-picker { flex: none; }
+  .work-shell .work-page-tabs > button,
+  .work-shell .work-page-tabs > .work-picker .work-property-button { font-size: 14px; }
+  .work-page-tabs .work-task-pages-label { display: none; }
+  .work-page-tabs .work-task-pages-compact { display: inline; }
+
+  .work-shell .work-page-heading[data-task-heading="true"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 12px;
+    padding-block: 14px 12px;
+  }
+  .work-page-heading[data-task-heading="true"] > div:first-child { display: contents; }
+  .work-page-heading[data-task-heading="true"] > div > p { grid-column: 1 / -1; grid-row: 2; }
+  .work-page-heading[data-task-heading="true"] > .work-heading-actions { grid-column: 2; grid-row: 1; }
+  .work-heading-actions .work-heading-create-task { display: inline-flex; font-size: 14px; padding-inline: 12px; }
+
+  .work-shell .work-issue-toolbar { column-gap: 6px; }
+  .work-issue-toolbar > .work-toolbar-count { display: none; }
+  .work-issue-toolbar > .work-text-button { order: 1; }
+  .work-issue-toolbar .work-view-options { display: inline-flex; }
+  .work-shell .work-issue-toolbar .work-issue-view-controls { order: 2; }
+  .work-shell .work-issue-toolbar .work-issue-view-controls[data-open="false"] { display: none; }
+}
+
+@media (max-width: 359px) {
+  .work-issue-toolbar > .work-control > svg,
+  .work-issue-toolbar > .work-search-field > svg { display: none; }
+  .work-issue-toolbar > .work-search-field { padding-inline: 8px; }
+}

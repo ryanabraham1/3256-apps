@@ -23,9 +23,16 @@ after(async () => {
 });
 
 /** A fresh browser tab, signed in as the test user unless asked not to. */
-async function open(path, { signedIn = true } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+async function open(path, { signedIn = true, width = 1280, height = 900 } = {}) {
+  const mobile = width < 768;
+  const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile, colorScheme: "light" });
   if (signedIn) await context.addCookies(await testUserCookies());
+  if (path === "/binder") {
+    // A standalone Next server does not serve this Vercel-hosted script.
+    await context.route("**/_vercel/insights/script.js", (route) =>
+      route.fulfill({ contentType: "application/javascript", body: "" }),
+    );
+  }
   const page = await context.newPage();
   page.setDefaultTimeout(TIMEOUT);
   const errors = [];
@@ -84,9 +91,148 @@ for (const path of PAGES) {
   });
 }
 
+test("Phone: account controls, battery search and competition mode fit on Batteries pages", async () => {
+  const { page, errors, close } = await open("/battery/log", { width: 320, height: 720 });
+  try {
+    await expectH1(page, "What's happened");
+    const app = page.getByRole("navigation", { name: "App", exact: true });
+    await app.getByRole("link", { name: "Batteries" }).waitFor();
+    const account = page.getByRole("button", { name: "Account menu" });
+    const comp = page.getByRole("button", { name: "Competition mode", exact: true });
+    const headerBox = await page.getByRole("banner").boundingBox();
+    assert.ok(headerBox.height < 135, "Batteries fits in a two-row header at 320px");
+    await account.click();
+    await page.getByRole("link", { name: "Tutorials", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Sign out", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await page.getByRole("button", { name: "Switch to light mode" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: "Tutorials", exact: true }).waitFor({ state: "hidden" });
+    await comp.click();
+    assert.equal(await comp.getAttribute("aria-pressed"), "true");
+
+    await page.getByRole("button", { name: "Search batteries", exact: true }).click();
+    const search = page.getByRole("textbox", { name: "Search batteries" });
+    await search.fill("spare");
+    await search.press("Enter");
+    await page.waitForURL("**/battery?q=spare");
+    await expectH1(page, "Which battery next?");
+    assert.equal(await comp.getAttribute("aria-pressed"), "true");
+    await page.screenshot({ path: shotPath("phone-battery-search") });
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test("Phone: Machining prioritizes parts, with filters, tools and bulk actions available", async () => {
+  const { page, errors, close } = await open("/tracker", { width: 390, height: 844 });
+  try {
+    await expectH1(page, "Machining");
+    await page.getByRole("button", { name: "Add part", exact: true }).click();
+    const add = page.getByRole("dialog", { name: "Add part", exact: true });
+    await add.waitFor();
+    await page.keyboard.press("Escape");
+    await add.waitFor({ state: "hidden" });
+    await page.getByRole("textbox", { name: "Search the tracker" }).waitFor();
+    const pick = page.getByRole("checkbox", { name: /Pick .*spacer tube/i });
+    await pick.waitFor();
+    assert.ok((await pick.boundingBox()).y < 844, "the part is in the first viewport");
+    const filters = page.getByRole("button", { name: "Filters", exact: true });
+    await filters.click();
+    await page.getByRole("combobox", { name: "Machine", exact: true }).waitFor();
+    await filters.click();
+    const tools = page.getByRole("button", { name: "Tools", exact: true });
+    await tools.click();
+    await page.getByRole("button", { name: "Import from sheet" }).waitFor();
+    await page.getByPlaceholder("+ Part name, then Enter (or paste a list)").waitFor();
+    await tools.click();
+
+    await pick.check();
+    const bulk = page.getByRole("region", { name: "Change the picked parts" });
+    const actions = bulk.getByRole("button", { name: "Actions", exact: true });
+    await actions.waitFor();
+    assert.ok((await bulk.boundingBox()).height < 80, "the closed bulk bar fits on one row");
+    await actions.click();
+    for (const label of ["Status", "Priority", "Subsystem", "Bot", "Machine", "Fab DRI"]) {
+      await bulk.getByRole("combobox", { name: `Set ${label} on the picked parts` }).waitFor();
+    }
+    await bulk.getByRole("button", { name: "Delete…" }).waitFor();
+    await bulk.getByRole("button", { name: "Clear", exact: true }).click();
+    await bulk.waitFor({ state: "hidden" });
+    await page.screenshot({ path: shotPath("phone-machining") });
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test("Phone: Work keeps task creation, search and view settings accessible at 320px", async () => {
+  const { page, errors, close } = await open("/work/issues", { width: 320, height: 720 });
+  try {
+    await expectH1(page, "Tasks");
+    await page.getByRole("button", { name: /More task pages/ }).click();
+    await page.getByRole("button", { name: "Archive & trash", exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+
+    const create = page.getByRole("button", { name: "New task", exact: true });
+    await create.click();
+    const composer = page.getByRole("dialog", { name: "New task", exact: true });
+    await composer.getByRole("textbox", { name: "Title", exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await composer.waitFor({ state: "hidden" });
+    assert.ok(await create.evaluate((button) => button === document.activeElement));
+
+    const search = page.getByRole("textbox", { name: "Search tasks", exact: true });
+    await search.click();
+    assert.ok(await search.evaluate((input) => input === document.activeElement));
+    const view = page.getByRole("button", { name: "View options", exact: true });
+    await view.click();
+    await page.getByRole("button", { name: /Sort by:/ }).waitFor();
+    await page.getByRole("button", { name: /Group by:/ }).waitFor();
+    await page.getByRole("button", { name: "Board layout" }).click();
+    assert.equal(await page.getByRole("button", { name: "Board layout" }).getAttribute("aria-pressed"), "true");
+    await page.getByRole("button", { name: "List layout" }).click();
+    await view.click();
+    await page.screenshot({ path: shotPath("phone-work-tasks") });
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test("Phone: the public binder theme button and anchor targets clear the sticky nav", async () => {
+  const { page, errors, close } = await open("/binder", { signedIn: false, width: 320, height: 720 });
+  try {
+    const nav = page.getByRole("navigation", { name: "Binder sections" });
+    const theme = nav.getByRole("button", { name: "Switch to dark mode" });
+    await theme.waitFor();
+    const themeBox = await theme.boundingBox();
+    assert.ok(themeBox.x + themeBox.width <= 320, "the theme button fits within the viewport");
+    await nav.getByRole("link", { name: "Mechanical", exact: true }).waitFor();
+    await theme.click();
+    await nav.getByRole("button", { name: "Switch to light mode" }).waitFor();
+    await nav.getByRole("link", { name: "Software", exact: true }).click();
+    await page.waitForURL("**/binder#software");
+    const heading = page.getByRole("heading", { name: "Software", exact: true });
+    const [navBox, headingBox] = await Promise.all([nav.boundingBox(), heading.boundingBox()]);
+    assert.ok(headingBox.y >= navBox.y + navBox.height, "the sticky header does not cover Software");
+    await page.screenshot({ path: shotPath("phone-binder-software") });
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
 test("Work: keyboard shortcuts jump between pages and drive search", async () => {
   const { page, errors, close } = await open("/work/home");
   await page.locator('nav[aria-label="Work navigation"]').waitFor();
+  // Wait for Work to handle an interaction before sending keys to its window listener.
+  await page.getByRole("button", { name: "Open command menu" }).click();
+  const command = page.getByRole("dialog", { name: "Search & commands" });
+  await command.waitFor();
+  await page.keyboard.press("Escape");
+  await command.waitFor({ state: "hidden" });
   // G then P goes to Projects, G then T to Tasks.
   await page.keyboard.press("g");
   await page.keyboard.press("p");

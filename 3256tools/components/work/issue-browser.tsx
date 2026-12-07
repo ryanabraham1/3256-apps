@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { assignableMember, filterIssues, isBlocked, type WorkData, type WorkFilter, type WorkItem } from "@/lib/work";
 import { Empty, IssueBoard, IssueList } from "./collections";
 import { IssueFilterFields, type FilterKey } from "./filter-fields";
@@ -59,6 +59,8 @@ export function IssueBrowser({
   empty?: { title: string; description: string };
 }) {
   const [filterOpen, setFilterOpen] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false);
+  const viewId = useId();
   const [selected, setSelected] = useState<string[]>([]);
   const readOnly = !!actions.disabled;
   const filter: WorkFilter = { ...scope, ...view.filter };
@@ -120,7 +122,7 @@ export function IssueBrowser({
           </button>
         ))}
       </div>
-      <div className="work-toolbar">
+      <div className="work-toolbar work-issue-toolbar">
         <button
           className="work-control"
           data-active={filterOpen || activeCount > 0}
@@ -149,7 +151,10 @@ export function IssueBrowser({
         <span className="work-toolbar-count">
           {issues.length} {issues.length === 1 ? "task" : "tasks"}
         </span>
-        <div className="work-toolbar-right">
+        <button type="button" className="work-control work-view-options" aria-label="View options" data-active={viewOpen} aria-expanded={viewOpen} aria-controls={viewId} onClick={() => setViewOpen((open) => !open)}>
+          <Icon name="settings" size={15} /> View
+        </button>
+        <div id={viewId} className="work-toolbar-right work-issue-view-controls" data-open={viewOpen}>
           <PropertyPicker label="Sort by" value={view.sort} onChange={(sort) => onView({ sort })} icon={<Icon name="filter" size={14} />} display={<>Sort: {SORTS[view.sort]}</>} options={Object.entries(SORTS).map(([value, label]) => ({ value, label }))} />
           {view.layout === "list" && (
             <PropertyPicker label="Group by" value={view.group} onChange={(group) => onView({ group })} display={<>Group: {GROUPS[view.group] ?? "Status"}</>} options={Object.entries(GROUPS).filter(([value]) => value !== "project" || !hide.includes("project")).map(([value, label]) => ({ value, label: value === "none" ? "No grouping" : label }))} />

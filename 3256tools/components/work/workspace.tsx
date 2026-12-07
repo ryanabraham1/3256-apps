@@ -742,7 +742,12 @@ export function WorkWorkspace() {
                   <PropertyPicker
                     label="More task pages"
                     value={pageGroup.more.some(([path]) => path === section) ? section : ""}
-                    display={pageGroup.more.find(([path]) => path === section)?.[1] ?? "More"}
+                    display={(
+                      <>
+                        <span className="work-task-pages-label">{pageGroup.more.find(([path]) => path === section)?.[1] ?? "More"}</span>
+                        <span className="work-task-pages-compact">More</span>
+                      </>
+                    )}
                     onChange={navigate}
                     options={pageGroup.more.map(([value, label]) => ({ value, label }))}
                   />
@@ -750,14 +755,17 @@ export function WorkWorkspace() {
               </nav>
             )}
             {!current && section !== "home" && (
-              <div className="work-page-heading">
+              <div className="work-page-heading" data-task-heading={info.kind === "issue"}>
                 <div>
                   <h1>{info.title}</h1>
                   {info.blurb && <p>{info.blurb}</p>}
                 </div>
                 <div className="work-heading-actions">
                   {info.kind === "issue" && (
-                    <button className="btn btn-primary" disabled={readOnly} onClick={() => create("issue")}>
+                    <button className="btn btn-primary work-heading-create-task" disabled={readOnly} onClick={(e) => {
+                      e.currentTarget.focus({ preventScroll: true });
+                      create("issue");
+                    }}>
                       <Icon name="plus" size={16} /> New task
                     </button>
                   )}
@@ -1433,7 +1441,7 @@ export function WorkWorkspace() {
           </form>
         </Modal>
       )}
-      {!readOnly && !editor && !command && !dialog && !current && info?.kind && ["issue", "project", "initiative", "document"].includes(info.kind) && (
+      {!readOnly && !editor && !command && !dialog && !current && info?.kind && ["project", "initiative", "document"].includes(info.kind) && (
         <button className="work-fab" onClick={() => create()}>
           <Icon name="plus" size={20} />
           <span>New {KIND_NAMES[info.kind].toLowerCase()}</span>

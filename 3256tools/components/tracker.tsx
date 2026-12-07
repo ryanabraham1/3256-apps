@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { addPart, autoMatchParts, cacheStl, deletePart, importSheet, saveSubsystems, setPartStatus, setPartsStatus, updatePart, updateParts } from "@/app/parts-actions";
 import { count, pickAll, pickRows } from "@/lib/pick";
@@ -178,6 +178,10 @@ export function TrackerTable({
   const [editingSubsystems, setEditingSubsystems] = useState(false);
   const [machine, setMachine] = useState("");
   const [q, setQ] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const filtersId = useId();
+  const toolsId = useId();
   const [edit, setEdit] = useState<FabJob | "new" | null>(null);
   const [deleting, setDeleting] = useState<FabJob | null>(null);
   const [moving, setMoving] = useState<FabJob | null>(null);
@@ -708,55 +712,24 @@ export function TrackerTable({
       ))}
 
       {/* progress + actions */}
-      <div className="card p-5 mb-4 flex flex-wrap items-center gap-4">
+      <div className="card px-3 py-2.5 sm:p-5 mb-3 sm:mb-4 flex items-center gap-3 sm:gap-4">
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2 flex-wrap">
-            <span className="display text-3xl">
+          <div className="flex items-baseline gap-x-2 flex-wrap">
+            <span className="display text-xl sm:text-3xl">
               {done} of {total}
             </span>
-            <span className="text-[15px]" style={{ color: "var(--muted)" }}>
+            <span className="text-xs sm:text-[15px]" style={{ color: "var(--muted)" }}>
               parts finished{total ? ` · ${Math.round((done / total) * 100)}%` : ""}
             </span>
           </div>
-          <div className="h-2.5 rounded-full mt-3 overflow-hidden" style={{ background: "var(--neutral-soft)" }}>
+          <div className="h-1.5 sm:h-2.5 rounded-full mt-1.5 sm:mt-3 overflow-hidden" style={{ background: "var(--neutral-soft)" }}>
             <div className="h-full rounded-full" style={{ width: `${total ? (done / total) * 100 : 0}%`, background: "var(--good)" }} />
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 w-full sm:w-auto" data-tour="tracker-actions">
-          {!print && <AutoMatchButton />}
-          {print && (
-            <StlTools
-              parts={jobs.filter((j) => j.status !== "not_needed")}
-              picked={pickedParts}
-              stlOf={stlOf}
-              need={need}
-              onSaved={(id, f) => setGotStl((g) => ({ ...g, [id]: f }))}
-              onClear={() => {
-                setPicked(new Set());
-                anchor.current = null;
-              }}
-            />
-          )}
-          <button type="button" className="btn btn-ghost text-sm flex-1 sm:flex-none" aria-expanded={editingSubsystems} onClick={() => setEditingSubsystems((v) => !v)}>
-            Subsystems
-          </button>
-          <button type="button" className="btn btn-ghost text-sm flex-1 sm:flex-none" onClick={() => setImporting(true)}>
-            Import from sheet
-          </button>
-          <button type="button" className="btn btn-primary text-sm flex-1 sm:flex-none" onClick={() => setEdit("new")}>
-            Add part <span aria-hidden>→</span>
-          </button>
-        </div>
+        <button type="button" className="btn btn-primary text-sm shrink-0 whitespace-nowrap px-3 sm:px-5" onClick={() => setEdit("new")}>
+          Add part <span aria-hidden>→</span>
+        </button>
       </div>
-
-      {editingSubsystems && (
-        <SubsystemEditor
-          list={teamSubsystems}
-          parts={jobs}
-          onClose={() => setEditingSubsystems(false)}
-          onRenamed={(from, to) => setSubsystem((s) => (s.toLowerCase() === from.toLowerCase() ? to : s))}
-        />
-      )}
 
       {moved && (
         <p className="mb-3 text-sm" role="status">
@@ -803,17 +776,46 @@ export function TrackerTable({
         ) : null;
       })()}
 
-      {/* filters */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4" data-tour="tracker-filters">
-        <FilterSelect label="Bot" value={bot} onChange={setBot} options={bots} />
-        <FilterSelect label="Subsystem" value={subsystem} onChange={setSubsystem} options={subsystems} />
-        <FilterSelect label={print ? "Material" : "Machine"} value={machine} onChange={setMachine} options={machines} />
-        <input className="input col-span-2 sm:col-span-1" placeholder="Search parts, notes, people…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the tracker" />
+      <div className="flex flex-wrap items-center gap-2 mb-3" data-tour="tracker-filters">
+        <input className="input flex-1 min-w-0 sm:basis-52" placeholder="Search parts…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the tracker" />
+        <button type="button" className="btn btn-ghost px-2 text-sm sm:hidden" aria-controls={filtersId} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
+          Filters{bot || subsystem || machine ? ` (${[bot, subsystem, machine].filter(Boolean).length})` : ""}
+        </button>
+        <button type="button" className="btn btn-ghost px-2 text-sm sm:hidden" data-tour="tracker-tools" aria-controls={toolsId} aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}>
+          Tools
+        </button>
+        <div id={filtersId} className={`${filtersOpen ? "grid" : "hidden"} w-full grid-cols-2 gap-2 sm:grid sm:w-auto sm:flex-1 sm:grid-cols-3`}>
+          <FilterSelect label="Bot" value={bot} onChange={setBot} options={bots} />
+          <FilterSelect label="Subsystem" value={subsystem} onChange={setSubsystem} options={subsystems} />
+          <FilterSelect label={print ? "Material" : "Machine"} value={machine} onChange={setMachine} options={machines} />
+        </div>
       </div>
 
-      {/* add parts like typing a row into the sheet: the name, plus the few things picked from a list */}
-      <div className="card p-2 mb-4" data-tour="tracker-add">
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+      {/* Add parts like typing a row into the sheet. Phones open these controls from Tools. */}
+      <div id={toolsId} className={`${toolsOpen ? "block" : "hidden"} sm:block card p-2 mb-4`}>
+        <div className="flex flex-wrap gap-2 mb-2" data-tour="tracker-actions">
+          {!print && <AutoMatchButton />}
+          {print && (
+            <StlTools
+              parts={jobs.filter((j) => j.status !== "not_needed")}
+              picked={pickedParts}
+              stlOf={stlOf}
+              need={need}
+              onSaved={(id, f) => setGotStl((g) => ({ ...g, [id]: f }))}
+              onClear={() => {
+                setPicked(new Set());
+                anchor.current = null;
+              }}
+            />
+          )}
+          <button type="button" className="btn btn-ghost text-sm flex-1 sm:flex-none" aria-expanded={editingSubsystems} onClick={() => setEditingSubsystems((v) => !v)}>
+            Subsystems
+          </button>
+          <button type="button" className="btn btn-ghost text-sm flex-1 sm:flex-none" onClick={() => setImporting(true)}>
+            Import from sheet
+          </button>
+        </div>
+        <div data-tour="tracker-add" className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
           <QuickAdd className="input col-span-2 sm:flex-1 sm:min-w-[240px]" placeholder="+ Part name, then Enter (or paste a list)" onAdd={addFromBar} onSheet={setImportText} />
           <input
             className="input mono sm:w-20"
@@ -843,6 +845,15 @@ export function TrackerTable({
         </div>
         {addErrors[JUST_ADDED] && !justRows.length && <ErrorText error={addErrors[JUST_ADDED]} />}
       </div>
+      {editingSubsystems && (
+        <SubsystemEditor
+          list={teamSubsystems}
+          parts={jobs}
+          onClose={() => setEditingSubsystems(false)}
+          onRenamed={(from, to) => setSubsystem((s) => (s.toLowerCase() === from.toLowerCase() ? to : s))}
+        />
+      )}
+
       {(justRows.length > 0 || pending.some((x) => x.group === JUST_ADDED)) && (
         <section className="mb-6">
           <h2 className="eyebrow mb-2 flex items-center gap-2" style={{ color: "var(--purple)" }}>
@@ -1867,6 +1878,8 @@ function BulkBar({
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ error?: string; note?: string }>({});
   const [confirm, setConfirm] = useState<JobStatus | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const actionsId = useId();
   const stockParts = confirm ? parts.filter((j) => takesStockOnMove(j, confirm)) : [];
 
   async function set(field: string, value: string) {
@@ -1895,9 +1908,9 @@ function BulkBar({
   ];
 
   return (
-    <div className="bulk-bar card p-3 mt-3 flex flex-col gap-2 text-sm" role="region" aria-label="Change the picked parts" style={{ background: "var(--purple-soft)" }}>
+    <div className="bulk-bar card p-2 sm:p-3 mt-3 flex flex-col gap-2 text-sm" role="region" aria-label="Change the picked parts" style={{ background: "var(--purple-soft)" }}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium whitespace-nowrap">
+        <span className="font-medium">
           {count(parts.length, "part")} picked
           {hidden > 0 && (
             <span className="font-normal" style={{ color: "var(--muted)" }}>
@@ -1906,28 +1919,33 @@ function BulkBar({
             </span>
           )}
         </span>
-        {pickers.map((p) => (
-          <select
-            key={p.field}
-            className="input py-1 text-sm w-auto max-w-[11rem]"
-            value=""
-            disabled={busy}
-            onChange={(e) => e.target.value && (p.onPick ?? ((v: string) => set(p.field, v)))(e.target.value)}
-            aria-label={`Set ${p.label} on the picked parts`}
-          >
-            <option value="">{p.label}…</option>
-            {p.options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        ))}
-        <button type="button" className="btn btn-danger text-sm" disabled={busy} onClick={onDelete}>
-          Delete…
+        <button type="button" className="btn btn-ghost px-2 text-sm sm:hidden" aria-controls={actionsId} aria-expanded={actionsOpen} onClick={() => setActionsOpen((open) => !open)}>
+          Actions
         </button>
-        <button type="button" className="text-sm underline ml-auto" onClick={onClear}>
-          clear
+        <div id={actionsId} className={`${actionsOpen ? "flex" : "hidden"} order-last w-full max-h-[32dvh] flex-wrap items-center gap-2 overflow-y-auto sm:contents`}>
+          {pickers.map((p) => (
+            <select
+              key={p.field}
+              className="input py-1 text-sm w-auto max-w-[11rem]"
+              value=""
+              disabled={busy}
+              onChange={(e) => e.target.value && (p.onPick ?? ((v: string) => set(p.field, v)))(e.target.value)}
+              aria-label={`Set ${p.label} on the picked parts`}
+            >
+              <option value="">{p.label}…</option>
+              {p.options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          ))}
+          <button type="button" className="btn btn-danger text-sm" disabled={busy} onClick={onDelete}>
+            Delete…
+          </button>
+        </div>
+        <button type="button" className="min-h-11 px-2 text-sm underline ml-auto" onClick={onClear}>
+          Clear
         </button>
       </div>
       {confirm && (

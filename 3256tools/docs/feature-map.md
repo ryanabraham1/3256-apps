@@ -29,9 +29,10 @@ an h1.
 Home link aria-label "3256 Tools home". App switcher `nav[aria-label="App"]`: Batteries →
 `/battery`, Fab stock → `/stock`, Tracker → `/tracker`, Pit → `/pit`, Work → `/work`, Robot
 logs → `/logs`. Per-app tabs on desktop and in the phone bottom `nav[aria-label="Primary"]`.
-Search box (aria "Search batteries" / "Search stock" / "Search parts") sets `?q=`. Admins
-also see "Admin". A "?" link (aria-label "Tutorials") → `/learn`, the theme toggle and
-"Sign out".
+The Account menu holds "Tutorials" (→ `/learn`), the theme toggle, "Sign out" and
+"Admin" for admins. Every Batteries page offers "Search batteries" and the "Competition
+mode" toggle. The search sets `?q=` on the board or battery roster. The Stock rack and
+Tracker board have their own search fields.
 
 ## Pages (all need sign-in except `/login` and `/binder`)
 
@@ -53,8 +54,8 @@ also see "Admin". A "?" link (aria-label "Tutorials") → `/learn`, the theme to
 | `/stock/log` | h1 "What's been cut" |
 | `/stock/kit` | h1 "Pit kit" |
 | `/stock/setup` | h1 "Setup" |
-| `/tracker` | h1 "Machining"; "Search the tracker", "Add a part…"; tick a row's box ("Pick …", shift-click for a run) and the bar "Change the picked parts" sets status, priority, subsystem, bot, machine or Fab DRI, or deletes (asks first) |
-| `/tracker/print` | h1 "3D printing"; same pick boxes and bar (material instead of machine), plus "Download selected" |
+| `/tracker` | h1 "Machining"; "Add part", "Search the tracker", status chips; phones open "Filters" for bot/subsystem/machine and "Tools" for quick add, stock matching, subsystem setup and sheet import. Tick a row's box ("Pick …", shift-click for a run) and the "Change the picked parts" bar appears. On a phone, open "Actions" to set status, priority, subsystem, bot, machine or Fab DRI, or delete after confirming. "Clear" empties the selection. |
+| `/tracker/print` | h1 "3D printing"; same filters and bulk actions (material instead of machine); "Get STLs from Onshape" and "Download selected" are under "Tools" on a phone |
 | `/tracker/board` | h1 "Board" |
 | `/tracker/plan` | h1 "Cut plan" |
 | `/tracker/designs` | h1 "Designs"; Onshape account and "Add a design" |
@@ -65,9 +66,9 @@ also see "Admin". A "?" link (aria-label "Tutorials") → `/learn`, the theme to
 | `/pit/run/[id]`, `/pit/problems`, `/pit/review`, `/pit/setup` | run, "Problems", "Review", "Setup" |
 | `/logs` | h1 "Robot logs"; "Connect Mayhem", "Open a .wpilog", "Team library" |
 | `/logs/advantagescope?log=<hash>` | embedded AdvantageScope viewer |
-| `/work/{section}/{id?}` | sections home, issues ("Tasks"), my-issues ("My work"), projects, robot, initiatives, views, documents, inbox, updates, archive, settings; sidebar `nav[aria-label="Work navigation"]`. On a computer Work is compact and fills the window under the header; phones keep the larger layout. Keys: `C` new task, `⌘/Ctrl K` search (arrows move, Enter opens), `G` then `T`/`H`/`M`/`N`/`P`/`R`/`I`/`U`/`S` jumps to a page, `J`/`K` walk a task list (Enter opens, `X` picks), `/` search box, `?` guide |
+| `/work/{section}/{id?}` | sections home, issues ("Tasks"), my-issues ("My work"), projects, robot, initiatives, views, documents, inbox, updates, archive, settings; sidebar `nav[aria-label="Work navigation"]`. On a computer Work is compact and fills the window under the header; phones show "New task" in the Tasks heading, "More" for Archive & trash, and "View" for sort, grouping and layout. Escape closes the task composer and returns focus to its opener. Keys: `C` new task, `⌘/Ctrl K` search (arrows move, Enter opens), `G` then `T`/`H`/`M`/`N`/`P`/`R`/`I`/`U`/`S` jumps to a page, `J`/`K` walk a task list (Enter opens, `X` picks), `/` search box, `?` guide |
 | `/work/projects` | Click a project card, timeline name, or timeline bar to open its Tasks tab. Overview, Activity, and Updates stay available. The project context menu offers "Preview project". |
-| `/binder` | public technical binder; anchors "Contents", "Mechanical", "Software" |
+| `/binder` | public technical binder; team/season link to the robot, anchors "Contents", "Mechanical" and "Software" clear the sticky navigation, and the theme toggle is visible on phones |
 
 ## Tutorials (`lib/tours.ts`, `components/tour.tsx`)
 
