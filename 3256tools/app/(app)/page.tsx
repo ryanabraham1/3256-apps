@@ -505,11 +505,12 @@ function ToolCard({
 
 function Stat({ label, value, tone }: { label: string; value: number | string; tone?: string }) {
   return (
-    <div className="rounded-lg p-2.5 min-w-0" style={{ border: "1px solid var(--line)" }}>
+    <div className="rounded-lg p-2.5 max-[359px]:px-2 min-w-0" style={{ border: "1px solid var(--line)" }}>
       <p className="mono text-2xl font-semibold leading-none" style={{ color: tone ? `var(--${tone})` : "var(--ink)" }}>
         {value}
       </p>
-      <p className="eyebrow mt-1.5 text-xs leading-tight break-words" style={{ color: "var(--muted)" }}>
+      {/* Wraps only between words: "Open problems" never splits as "problem / s". */}
+      <p className="eyebrow mt-1.5 text-xs leading-tight" style={{ color: "var(--muted)" }}>
         {label}
       </p>
     </div>

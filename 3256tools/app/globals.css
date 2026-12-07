@@ -536,7 +536,10 @@ select.cell:hover, select.cell:focus {
   left: 12px;
   top: 8px;
   z-index: 100;
-  padding: 10px 14px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
   border-radius: 10px;
   background: var(--purple-fill);
   color: #fff;

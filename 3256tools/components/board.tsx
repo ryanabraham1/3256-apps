@@ -36,6 +36,8 @@ export function Board({ items, settings }: { items: BatteryWithHealth[]; setting
   // Phones show one column at a time; the tab strip picks which. Desktop shows all five.
   const [tab, setTab] = useState<BatteryState>("ready");
 
+  // Warnings live on each card; the empty "Needs attention" column says so, so the two don't disagree.
+  const warned = items.filter((i) => i.battery.status !== "retired" && i.health.warnings.length > 0).length;
   const columns = useMemo(() => {
     // Queued (offline) changes show their resulting state immediately.
     const overlaid = outbox.length
@@ -228,7 +230,11 @@ export function Board({ items, settings }: { items: BatteryWithHealth[]; setting
                       color: "var(--muted)",
                     }}
                   >
-                    {state === "ready" ? "Nothing ready" : `Nothing ${STATE_LABEL[state].toLowerCase()}`}
+                    {state === "ready"
+                      ? "Nothing ready"
+                      : state === "needs_attention" && warned > 0
+                        ? `None moved here. ${warned} ${warned === 1 ? "battery has" : "batteries have"} warnings, shown on ${warned === 1 ? "its card" : "their cards"}.`
+                        : `Nothing ${STATE_LABEL[state].toLowerCase()}`}
                   </div>
                 )}
                 {list.map((item) => (

@@ -696,7 +696,7 @@
   .work-shell .work-code { font-size: 12.5px; min-width: 56px; }
   .work-shell .work-row-project, .work-shell .work-row-date { font-size: 12.5px; }
   .work-shell .work-chip { font-size: 12px; padding: 2px 9px; background: transparent; }
-  .work-shell .work-avatar-small { width: 22px; height: 22px; font-size: 9.5px; font-weight: 600; }
+  .work-shell .work-avatar-small { width: 22px; height: 22px; font-size: 10px; font-weight: 600; }
   .work-shell .work-row-status-picker, .work-shell .work-row-status-picker .work-property-button { width: 24px; }
   .work-shell .work-row-status-picker .work-property-button,
   .work-shell .work-row-prop .work-property-button { min-height: 26px; border-radius: 6px; }
@@ -1065,3 +1065,18 @@
 }
 /* "Skip to content" focuses the content pane; it doesn't need a ring around the whole page. */
 .work-shell .work-content:focus { outline: none; }
+
+/* Phones: less chrome above the list, so the first task shows without scrolling.
+   The page blurb is help text for a computer; on a phone the title and tabs say enough. */
+@media (max-width: 767px) {
+  .work-shell .work-page-heading,
+  .work-shell .work-page-tabs + .work-page-heading { padding: 14px 16px 10px; align-items: center; }
+  .work-shell .work-page-heading div > p:last-child:not(:first-child) { display: none; }
+  .work-shell .work-status-tabs { margin-bottom: 8px; }
+}
+
+/* A computer has one "New task": the sidebar's (with its C shortcut). The heading copy is for phones. */
+@media (min-width: 768px) {
+  .work-shell .work-heading-actions .work-heading-create-task,
+  .work-shell .work-home .work-heading-actions .btn-primary { display: none; }
+}

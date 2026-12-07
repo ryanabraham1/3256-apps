@@ -757,17 +757,18 @@ export function TrackerTable({
       ))}
 
       {/* progress + actions */}
-      <div className="card px-3 py-2.5 sm:p-5 mb-3 sm:mb-4 flex items-center gap-3 sm:gap-4">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-x-2 flex-wrap">
-            <span className="display text-xl sm:text-3xl">
+      {/* One compact row on a computer so the parts table starts high on the page. */}
+      <div className="card px-3 py-2.5 sm:px-4 mb-3 flex items-center gap-3 sm:gap-4">
+        <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
+          <div className="flex items-baseline gap-x-2 flex-wrap sm:flex-nowrap sm:shrink-0">
+            <span className="display text-xl sm:text-2xl whitespace-nowrap">
               {done} of {total}
             </span>
-            <span className="text-xs sm:text-[15px]" style={{ color: "var(--muted)" }}>
+            <span className="text-xs sm:text-sm whitespace-nowrap" style={{ color: "var(--muted)" }}>
               parts finished{total ? ` · ${Math.round((done / total) * 100)}%` : ""}
             </span>
           </div>
-          <div className="h-1.5 sm:h-2.5 rounded-full mt-1.5 sm:mt-3 overflow-hidden" style={{ background: "var(--neutral-soft)" }}>
+          <div className="h-1.5 sm:h-2 sm:flex-1 rounded-full mt-1.5 sm:mt-0 overflow-hidden" style={{ background: "var(--neutral-soft)" }}>
             <div className="h-full rounded-full" style={{ width: `${total ? (done / total) * 100 : 0}%`, background: "var(--good)" }} />
           </div>
         </div>
@@ -831,7 +832,8 @@ export function TrackerTable({
         <button type="button" className="btn btn-ghost px-2 text-sm sm:hidden" aria-controls={filtersId} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
           Filters{bot || subsystem || machine ? ` (${[bot, subsystem, machine].filter(Boolean).length})` : ""}
         </button>
-        <button type="button" className="btn btn-ghost px-2 text-sm sm:hidden" data-tour="tracker-tools" aria-controls={toolsId} aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}>
+        {/* Phones: Tools opens the add row and the sheet actions. Computers keep the add row out and open only the actions. */}
+        <button type="button" className="btn btn-ghost px-2 text-sm sm:px-4 sm:order-last" data-tour="tracker-tools" aria-controls={toolsId} aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}>
           Tools
         </button>
         <div id={filtersId} className={`${filtersOpen ? "grid" : "hidden"} w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-none`}>
@@ -841,9 +843,9 @@ export function TrackerTable({
         </div>
       </div>
 
-      {/* Add parts like typing a row into the sheet. Phones open these controls from Tools. */}
+      {/* Add parts like typing a row into the sheet. Phones open all of this from Tools; computers only the sheet actions. */}
       <div id={toolsId} className={`${toolsOpen ? "block" : "hidden"} sm:block card p-2 mb-4`}>
-        <div className="flex flex-wrap gap-2 mb-2" data-tour="tracker-actions">
+        <div className={`${toolsOpen ? "flex" : "hidden"} flex-wrap gap-2 mb-2`} data-tour="tracker-actions">
           {!print && <AutoMatchButton />}
           {print && (
             <StlTools

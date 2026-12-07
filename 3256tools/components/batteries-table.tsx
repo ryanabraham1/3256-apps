@@ -157,12 +157,12 @@ export function BatteriesTable({ items }: { items: BatteryWithHealth[] }) {
                   {h.latestBeak ? (
                     <span className="chip">Beak {fmtNum(h.latestBeak.voltage, 2)} V · {fmtNum(h.latestBeak.internal_resistance_mohm)} mΩ · {timeAgo(h.latestBeak.at, now)}</span>
                   ) : (
-                    <span className="chip">no Beak</span>
+                    <span className="chip">No Beak</span>
                   )}
                   {h.latestCba ? (
                     <span className="chip">CBA <CbaValue c={h.latestCba} /> · {timeAgo(h.latestCba.at, now)}</span>
                   ) : (
-                    <span className="chip">no CBA</span>
+                    <span className="chip">No CBA</span>
                   )}
                 </div>
               </Link>

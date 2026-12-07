@@ -3,6 +3,12 @@
 import { TOUR_AREAS, TOURS, tourSections } from "@/lib/tours";
 import { resetTourProgress, useStartTour, useTourProgress } from "./tour";
 
+/** A long tutorial (with sections) or an area with several tutorials takes a full row. */
+function isWide(area: string) {
+  const tours = TOURS.filter((t) => t.area === area);
+  return tours.length > 1 || tours.some((t) => tourSections(t).length > 0);
+}
+
 /** /learn: every tutorial by area, with how far you got on this device. */
 export function TutorialList() {
   const progress = useTourProgress();
@@ -11,7 +17,7 @@ export function TutorialList() {
   return (
     // Areas with a single short tutorial sit side by side; a long tutorial (with sections) or a
     // multi-tutorial area takes a full row.
-    <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3 items-start">
+    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
       <p className="text-[15px] max-w-2xl col-span-full" style={{ color: "var(--muted)" }}>
         Short walkthroughs that point at the real buttons on each page. They&apos;re optional, nothing changes while you take one, and you can stop any
         time. Progress is saved on this device.
@@ -24,21 +30,28 @@ export function TutorialList() {
           </>
         )}
       </p>
-      {TOUR_AREAS.map((area) => {
+      {TOUR_AREAS.map((area, i) => {
         const tours = TOURS.filter((t) => t.area === area);
         if (!tours.length) return null;
         const headingId = `area-${area.toLowerCase().replace(/[^a-z]+/g, "-")}`;
-        const wide = tours.length > 1 || tours.some((t) => tourSections(t).length > 0);
+        const wide = isWide(area);
+        // Lone cards sit side by side, three to a row from 1024px. With two columns, the last card of an odd run
+        // takes the whole row so no cell is left empty.
+        let runStart = i;
+        while (runStart > 0 && !isWide(TOUR_AREAS[runStart - 1])) runStart--;
+        let runEnd = i;
+        while (runEnd < TOUR_AREAS.length - 1 && !isWide(TOUR_AREAS[runEnd + 1])) runEnd++;
+        const fillsRow = !wide && i === runEnd && (runEnd - runStart + 1) % 2 === 1;
         // The area name isn't printed twice when its only tutorial has the same name. A lone card
         // in the side-by-side grid shows a different area name inside the card, so the cards line up.
         const repeat = tours.length === 1 && tours[0].title === area;
         const inCard = !wide && !repeat;
         return (
-          <section key={area} aria-labelledby={headingId} className={wide ? "col-span-full" : undefined}>
+          <section key={area} aria-labelledby={headingId} className={`flex flex-col ${wide ? "col-span-full" : fillsRow ? "sm:col-span-2 lg:col-span-1" : ""}`}>
             <h2 id={headingId} className={repeat || inCard ? "sr-only" : "eyebrow mb-2"} style={{ color: "var(--muted)" }}>
               {area}
             </h2>
-            <div className={`grid gap-3 ${wide ? "sm:grid-cols-2 xl:grid-cols-3" : ""}`}>
+            <div className={`grid gap-3 flex-1 ${wide ? "sm:grid-cols-2 lg:grid-cols-3" : ""}`}>
               {tours.map((t) => {
                 const p = progress[t.id];
                 const steps = t.steps.length;

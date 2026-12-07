@@ -677,13 +677,16 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
               Refresh
             </button>
           </div>
-          <input
-            className="input rl-filter"
-            placeholder="Filter"
-            aria-label="Filter team recordings"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          {/* Nothing to filter until something is uploaded. */}
+          {logs.length > 0 && (
+            <input
+              className="input rl-filter"
+              placeholder="Filter"
+              aria-label="Filter team recordings"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          )}
           <div className="rl-library-list">
             {loadingLibrary && <p className="rl-note">Loading recordings…</p>}
             {groups.map(([label, items]) => (

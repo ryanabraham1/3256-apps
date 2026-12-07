@@ -7,7 +7,8 @@ import { useCompMode } from "./comp-mode";
 import { Sheet } from "./sheet";
 import { ThemeToggle } from "./theme-toggle";
 
-type NavItem = { href: string; label: string; accessibleLabel?: string; icon: React.ReactNode };
+/** `short` is the label in the phone tab bar when `label` is too long for it. */
+type NavItem = { href: string; label: string; short?: string; accessibleLabel?: string; icon: React.ReactNode };
 
 const SETTINGS_ICON = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -38,7 +39,8 @@ const BATTERY_NAV: NavItem[] = [
   },
   {
     href: "/battery/batteries",
-    label: "Batteries",
+    label: "All batteries",
+    short: "All",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <rect x="2" y="7" width="17" height="10" rx="2" />
@@ -508,9 +510,9 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
           {NAV.filter((n) => trackerApp ? !["/tracker/bom", "/tracker/designs", "/tracker/machines"].includes(n.href) : !("desktopOnly" in n && n.desktopOnly)).map((n) => {
             const active = isActive(n.href, pathname);
             return (
-              <Link key={n.href} href={n.href} className="tabbar-item" data-active={active} aria-label={n.accessibleLabel} aria-current={active ? "page" : undefined}>
+              <Link key={n.href} href={n.href} className="tabbar-item" data-active={active} aria-label={n.accessibleLabel ?? (n.short ? n.label : undefined)} aria-current={active ? "page" : undefined}>
                 {n.icon}
-                <span>{n.label}</span>
+                <span>{n.short ?? n.label}</span>
               </Link>
             );
           })}
