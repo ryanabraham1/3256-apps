@@ -15,8 +15,33 @@ export const COMMAND_NAMES = {
   update: "update",
   link: "link",
   post: "Post to 3256tools",
+  task: "task",
+  makeTask: "Make a task",
+  blocked: "blocked",
+  myTasks: "mytasks",
+  robotIssue: "robot-issue",
+  battery: "battery",
 } as const;
 export const POST_MODAL = "post";
+export const TASK_MODAL = "task";
+
+const PRIORITY_CHOICES = [
+  { name: "Urgent", value: 1 },
+  { name: "High", value: 2 },
+  { name: "Medium", value: 3 },
+  { name: "Low", value: 4 },
+];
+const SEVERITY_CHOICES = [
+  { name: "Minor", value: "minor" },
+  { name: "Major", value: "major" },
+  { name: "Critical", value: "critical" },
+];
+const BATTERY_STATE_CHOICES = [
+  { name: "Ready", value: "ready" },
+  { name: "In robot", value: "in_robot" },
+  { name: "Charging", value: "charging" },
+  { name: "Needs attention", value: "needs_attention" },
+];
 
 /** What scripts/discord-commands.mjs registers with Discord: installed to servers, used only inside them. */
 export const DISCORD_COMMANDS = [
@@ -39,6 +64,64 @@ export const DISCORD_COMMANDS = [
     contexts: [0],
   },
   { type: CommandType.MESSAGE, name: COMMAND_NAMES.post, integration_types: [0], contexts: [0] },
+  {
+    type: CommandType.SLASH,
+    name: COMMAND_NAMES.task,
+    description: "Create a task on 3256tools",
+    integration_types: [0],
+    contexts: [0],
+    options: [
+      { type: 3, name: "title", description: "What needs doing", required: true, max_length: 300 },
+      { type: 3, name: "project", description: "Which project", autocomplete: true },
+      { type: 6, name: "assignee", description: "Who does it (needs a linked account)" },
+      { type: 4, name: "priority", description: "How urgent", choices: PRIORITY_CHOICES },
+      { type: 3, name: "details", description: "More detail", max_length: 4000 },
+    ],
+  },
+  { type: CommandType.MESSAGE, name: COMMAND_NAMES.makeTask, integration_types: [0], contexts: [0] },
+  {
+    type: CommandType.SLASH,
+    name: COMMAND_NAMES.blocked,
+    description: "Mark one of your tasks blocked (leave the reason out to unblock it)",
+    integration_types: [0],
+    contexts: [0],
+    options: [
+      { type: 3, name: "task", description: "Which task", required: true, autocomplete: true },
+      { type: 3, name: "reason", description: "What it's waiting on, e.g. \"3/8 bolts\"", max_length: 2000 },
+    ],
+  },
+  {
+    type: CommandType.SLASH,
+    name: COMMAND_NAMES.myTasks,
+    description: "Your open tasks on 3256tools (only you see the list)",
+    integration_types: [0],
+    contexts: [0],
+  },
+  {
+    type: CommandType.SLASH,
+    name: COMMAND_NAMES.robotIssue,
+    description: "Log a robot issue on the pit issues list",
+    integration_types: [0],
+    contexts: [0],
+    options: [
+      { type: 3, name: "title", description: "What went wrong", required: true, max_length: 200 },
+      { type: 3, name: "severity", description: "How bad", required: true, choices: SEVERITY_CHOICES },
+      { type: 3, name: "area", description: "Subsystem, e.g. Intake", max_length: 60 },
+      { type: 3, name: "match", description: "Match, e.g. Q12", max_length: 40 },
+      { type: 3, name: "details", description: "More detail", max_length: 2000 },
+    ],
+  },
+  {
+    type: CommandType.SLASH,
+    name: COMMAND_NAMES.battery,
+    description: "See which batteries are ready, or change one's state",
+    integration_types: [0],
+    contexts: [0],
+    options: [
+      { type: 3, name: "battery", description: "Which battery (leave out to list them all)", autocomplete: true },
+      { type: 3, name: "state", description: "Change it to", choices: BATTERY_STATE_CHOICES },
+    ],
+  },
 ];
 
 /**
@@ -153,6 +236,79 @@ export function postModal(customId: string, projects: ProjectChoice[], text: str
       ],
     },
   };
+}
+
+export function taskModalId(messageId: string) {
+  return `${TASK_MODAL}:${messageId}`;
+}
+export function readTaskModalId(customId: string) {
+  const [kind, messageId] = customId.split(":");
+  return kind === TASK_MODAL && /^\d{15,21}$/.test(messageId ?? "") ? { messageId } : null;
+}
+
+/** A task title from a message: its first non-empty line, without markdown markers. */
+export function titleFromMessage(text: string) {
+  const line = text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  return line.replace(/^(#{1,3}|>>>|>|-#|[-*]|\d+\.)\s+/, "").replace(/[*_~`|]/g, "").slice(0, 300).trim();
+}
+
+/** "Make a task" form: title, project, assignee and details, filled from the message. */
+export function taskModal(customId: string, projects: ProjectChoice[], text: string) {
+  const title = titleFromMessage(text);
+  return {
+    type: 9,
+    data: {
+      custom_id: customId,
+      title: "Make a task",
+      components: [
+        {
+          type: 18,
+          label: "Title",
+          component: { type: 4, custom_id: "title", style: 1, max_length: 300, required: true, ...(title ? { value: title } : {}) },
+        },
+        // A select needs at least one option, so with no projects there's no picker.
+        ...(projects.length
+          ? [
+              {
+                type: 18,
+                label: "Project",
+                component: {
+                  type: 3,
+                  custom_id: "project",
+                  placeholder: "No project",
+                  required: false,
+                  options: projects.slice(0, 25).map((p) => ({ label: p.title.slice(0, 100) || "Untitled", value: p.id })),
+                },
+              },
+            ]
+          : []),
+        {
+          type: 18,
+          label: "Assignee",
+          description: "They need a linked account (/link).",
+          component: { type: 5, custom_id: "assignee", required: false, max_values: 1 },
+        },
+        {
+          type: 18,
+          label: "Details",
+          description: "A link back to the message is added.",
+          component: {
+            type: 4,
+            custom_id: "details",
+            style: 2,
+            max_length: 4000,
+            required: false,
+            ...(text.trim() ? { value: text.slice(0, 4000) } : {}),
+          },
+        },
+      ],
+    },
+  };
+}
+
+/** A reply the whole channel sees. Mentions never ping anyone. */
+export function publicReply(content: string) {
+  return { type: 4, data: { content: content.slice(0, 2000), allowed_mentions: { parse: [] } } };
 }
 
 /** A reply only the person who used the command sees. Mentions never ping anyone. */

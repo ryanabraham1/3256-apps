@@ -52,7 +52,10 @@ computer.
   Unsigned requests are refused; an unlinked user can't post; `/link`'s link connects the test
   user on `/discord/link` (a tampered token is refused); `/update` autocompletes and saves an
   update as the linked member; "Post to 3256tools" opens the form with the message text and
-  saves it with a link back; unlinking stops the bot posting.
+  saves it with a link back; `/task` and "Make a task" create tasks (assignee, project, details
+  with a link back) and refuse unlinked assignees; `/blocked` sets and clears a block and
+  `/mytasks` lists it; `/robot-issue` logs a pit issue; `/battery` lists batteries and moves
+  one (then back); unlinking stops the bot posting. Rows it creates are deleted again.
 
 ## Demo videos
 

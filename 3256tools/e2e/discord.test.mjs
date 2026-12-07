@@ -151,6 +151,101 @@ test("Post to 3256tools cross-posts a message through the modal", async () => {
   assert.equal(last.actor, "E2E Tester", "the author isn't linked, so it's credited to whoever posted it");
 });
 
+const command = (name, options = [], extra = {}) => ({
+  type: 2,
+  data: { type: 1, name, options: options.map(([n, value]) => ({ name: n, value })), ...extra },
+});
+
+test("/task and Make a task create tasks; /blocked and /mytasks work on them", async () => {
+  const db = localDb();
+  const { member_id } = await memberId();
+  const { json } = await discord(
+    command("task", [["title", "E2E mount the camera"], ["project", PROJECT.id], ["assignee", DISCORD_USER.id], ["priority", 2]], {
+      resolved: { users: { [DISCORD_USER.id]: DISCORD_USER } },
+    }),
+  );
+  assert.match(json.data.content, /^Created \*\*[A-Z]+-\d+\*\* E2E mount the camera/);
+  assert.equal(json.data.flags, 64);
+  const { data: task } = await db.from("work_items").select("id,data").eq("title", "E2E mount the camera").single();
+  assert.deepEqual(
+    { project: task.data.project, assignee: task.data.assignee, priority: task.data.priority, status: task.data.status },
+    { project: PROJECT.id, assignee: member_id, priority: 2, status: "Todo" },
+  );
+
+  // Someone who hasn't linked can't be assigned.
+  const { json: refused } = await discord(command("task", [["title", "E2E nope"], ["assignee", OTHER_USER.id]]));
+  assert.match(refused.data.content, /hasn't linked/);
+
+  const { json: picks } = await discord({
+    type: 4,
+    data: { type: 1, name: "blocked", options: [{ name: "task", value: "camera", focused: true }] },
+  });
+  assert.equal(picks.data.choices[0].value, task.id);
+  await discord(command("blocked", [["task", task.id], ["reason", "Waiting on M3 screws"]]));
+  const blocked = async () => (await db.from("work_items").select("data").eq("id", task.id).single()).data.data.blocked;
+  assert.equal(await blocked(), "Waiting on M3 screws");
+
+  const { json: mine } = await discord(command("mytasks"));
+  assert.match(mine.data.content, /E2E mount the camera · ⛔ Waiting on M3 screws/);
+  await discord(command("blocked", [["task", task.id]]));
+  assert.equal(await blocked(), "");
+
+  const message = { id: "400000000000000002", content: "**Intake** jams on the left\n<@100000000000000001> can you look?", author: OTHER_USER, mentions: [DISCORD_USER] };
+  const { json: form } = await discord({
+    type: 2,
+    data: { type: 3, name: "Make a task", target_id: message.id, resolved: { messages: { [message.id]: message } } },
+  });
+  assert.equal(form.type, 9);
+  const fields = Object.fromEntries(form.data.components.map((c) => [c.component.custom_id, c.component]));
+  assert.equal(fields.title.value, "Intake jams on the left");
+  assert.equal(fields.details.value, "**Intake** jams on the left\n@E2E Discord can you look?");
+  const { json: made } = await discord({
+    type: 5,
+    data: {
+      custom_id: form.data.custom_id,
+      components: [
+        { type: 18, component: { type: 4, custom_id: "title", value: "E2E fix the intake" } },
+        { type: 18, component: { type: 3, custom_id: "project", values: [] } },
+        { type: 18, component: { type: 5, custom_id: "assignee", values: [DISCORD_USER.id] } },
+        { type: 18, component: { type: 4, custom_id: "details", value: fields.details.value } },
+      ],
+    },
+  });
+  assert.match(made.data.content, /^Created/);
+  const { data: fromMessage } = await db.from("work_items").select("id,data").eq("title", "E2E fix the intake").single();
+  assert.equal(fromMessage.data.assignee, member_id);
+  assert.equal(fromMessage.data.project, undefined);
+  assert.equal(
+    fromMessage.data.description,
+    `**Intake** jams on the left  \n@E2E Discord can you look?\n\n[View on Discord](https://discord.com/channels/${GUILD}/${CHANNEL}/${message.id})`,
+  );
+
+  await db.from("work_items").delete().in("id", [task.id, fromMessage.id]);
+});
+
+test("/robot-issue logs a pit issue and /battery lists and moves batteries", async () => {
+  const db = localDb();
+  const { json } = await discord(command("robot-issue", [["title", "E2E chain skipped"], ["severity", "major"], ["area", "Drivetrain"]]));
+  assert.match(json.data.content, /Logged robot issue \*\*E2E chain skipped\*\* \(major\)/);
+  const { data: issue } = await db.from("pit_problems").select("id,severity,area,status,reported_by").eq("title", "E2E chain skipped").single();
+  assert.deepEqual(
+    { severity: issue.severity, area: issue.area, status: issue.status, by: issue.reported_by },
+    { severity: "major", area: "Drivetrain", status: "open", by: "E2E Tester" },
+  );
+  await db.from("pit_problems").delete().eq("id", issue.id);
+
+  const { json: list } = await discord(command("battery"));
+  assert.match(list.data.content, /\*\*Ready\*\* \(1\): E2E-01/);
+  assert.match(list.data.content, /\*\*Charging\*\* \(1\): E2E-02/);
+  const { json: moved } = await discord(command("battery", [["battery", "E2E-01"], ["state", "in_robot"]]));
+  assert.match(moved.data.content, /E2E-01\*\*: Ready → \*\*In Robot\*\*/);
+  const state = async () => (await db.from("batteries").select("state").eq("name", "E2E-01").single()).data.state;
+  assert.equal(await state(), "in_robot");
+  // Put it back for the tutorials, which point at a ready battery.
+  await discord(command("battery", [["battery", "E2E-01"], ["state", "ready"]]));
+  assert.equal(await state(), "ready");
+});
+
 test("unlinking stops the bot posting for that Discord account", async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.addCookies(await testUserCookies());
