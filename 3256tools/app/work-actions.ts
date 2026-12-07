@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireWorkUser, type WorkRole } from "@/lib/work-auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { compactWorkItem } from "@/lib/work-snapshot";
+import { postDiscordUpdate } from "@/lib/work-updates";
 import {
   validateWorkInput,
   type WorkData,
@@ -299,29 +300,6 @@ export async function deleteWorkUpdate(eventId: string) {
   } catch (e) {
     return { ok: false, error: message(e) };
   }
-}
-// Best-effort: mirrors project updates to Discord; never fails the save.
-async function postDiscordUpdate(title: string, actor: string, body: string) {
-  const url = process.env.DISCORD_WEBHOOK_URL;
-  if (!url) return;
-  try {
-    await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username: "3256Tools",
-        allowed_mentions: { parse: [] },
-        embeds: [
-          {
-            title: `Project update: ${title}`.slice(0, 256),
-            description: body.slice(0, 4000),
-            footer: { text: actor },
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(5000),
-    });
-  } catch {}
 }
 export async function markWorkRead(
   eventIds: string[],

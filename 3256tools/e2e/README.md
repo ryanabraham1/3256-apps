@@ -48,6 +48,12 @@ computer.
   watchable; `TUTORIAL_PACE=0` skips the pauses. This file runs before `app.test.mjs`, whose
   last test changes data.
 
+- Discord bot (`discord.test.mjs`): requests signed with a throwaway key `run.mjs` makes per run.
+  Unsigned requests are refused; an unlinked user can't post; `/link`'s link connects the test
+  user on `/discord/link` (a tampered token is refused); `/update` autocompletes and saves an
+  update as the linked member; "Post to 3256tools" opens the form with the message text and
+  saves it with a link back; unlinking stops the bot posting.
+
 ## Demo videos
 
 `npm run test:e2e -- --demos` runs the walkthroughs in `demos/` instead of the tests: the same
