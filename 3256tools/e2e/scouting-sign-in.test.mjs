@@ -27,7 +27,7 @@ after(() => setLead(false));
 test("signed out, scouting sign-in goes through the 3256 Tools login first", async () => {
   const res = await signIn({ cookies: false });
   assert.equal(res.status, 307);
-  const to = new URL(res.headers.get("location"));
+  const to = new URL(res.headers.get("location"), e2eEnv().baseUrl);
   assert.equal(to.pathname, "/login");
   assert.match(to.searchParams.get("next"), /^\/scouting\/sign-in\?/);
 });
