@@ -65,7 +65,15 @@ test("Work on a small phone: one project action and reachable task and property 
     assert.equal(await create.count(), 1);
     await page.getByRole("button", { name: "Timeline", exact: true }).click();
     assert.equal(await create.count(), 1);
+    await page.getByText("Scroll sideways to see project dates", { exact: false }).waitFor();
+    const timeline = page.getByRole("region", { name: "Project timeline" });
+    const startingPosition = await timeline.evaluate((el) => el.scrollLeft);
+    await timeline.press("ArrowRight");
+    await page.waitForFunction((start) => document.querySelector('[aria-label="Project timeline"]').scrollLeft > start, startingPosition);
+    assert.ok((await project.boundingBox()).height >= 44, "the timeline project name is a full-size touch target");
     await project.click();
+    const projectName = page.getByText("E2E intake project", { exact: true });
+    assert.ok(await projectName.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), "the project name is readable");
     const task = page.getByText("E2E check roller clearance", { exact: true });
     await task.waitFor();
     await page.evaluate(() => document.fonts.ready);

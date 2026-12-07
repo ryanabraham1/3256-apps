@@ -672,7 +672,7 @@ export function WorkWorkspace() {
         />
       )}
       <div className="work-content" ref={content}>
-        <header className="work-topbar">
+        <header className="work-topbar" data-item-kind={current?.kind}>
           <button
             className="work-icon-button work-mobile-only"
             aria-label="Open navigation"
@@ -680,8 +680,9 @@ export function WorkWorkspace() {
           >
             <Icon name="menu" />
           </button>
-          <button className="work-breadcrumb" onClick={() => navigate(section)}>
-            {info?.title ?? "Work"}
+          <button className="work-breadcrumb" aria-label={info?.title ?? "Work"} onClick={() => navigate(section)}>
+            {current?.kind === "project" && <span className="work-project-back-icon" aria-hidden>←</span>}
+            <span className="work-breadcrumb-label">{info?.title ?? "Work"}</span>
           </button>
           {current && (
             <>

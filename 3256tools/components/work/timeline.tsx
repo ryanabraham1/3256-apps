@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { dateLabel, done, milestoneProgress, progress, today as todayKey, type WorkItem } from "@/lib/work";
 import { laneSlots } from "@/lib/work-timeline";
 import { Avatar, Empty } from "./collections";
@@ -46,14 +46,22 @@ export function Timeline({
   const menuFor = useItemMenuShow();
   const [zoom, setZoom] = useState<Zoom>("month");
   const scroller = useRef<HTMLDivElement>(null);
-  const [paneWidth, setPaneWidth] = useState(1100);
+  const scrollHintId = useId();
+  const [geometry, setGeometry] = useState({ paneWidth: 1100, projectWidth: SIDE });
+  const { paneWidth, projectWidth } = geometry;
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setPaneWidth(el.clientWidth));
+    const ro = new ResizeObserver(() => {
+      const paneWidth = el.clientWidth;
+      const projectWidth = sideWidth(el);
+      setGeometry((previous) => previous.paneWidth === paneWidth && previous.projectWidth === projectWidth
+        ? previous
+        : { paneWidth, projectWidth });
+    });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [projects.length]);
 
   const now = todayKey();
   const today = utc(now);
@@ -67,20 +75,22 @@ export function Timeline({
   const rawMin = Math.min(today - 21 * DAY, ...dates) - 7 * DAY;
   const min = rawMin - ((new Date(rawMin).getUTCDay() + 6) % 7) * DAY;
   const seasonEnd = Math.max(today + 45 * DAY, ...dates) + 14 * DAY;
-  const fitPx = Math.max(2, (paneWidth - SIDE) / ((seasonEnd - min) / DAY));
+  const trackWidth = Math.max(1, paneWidth - projectWidth);
+  const fitPx = trackWidth / ((seasonEnd - min) / DAY);
   const pxPerDay = zoom === "fit" ? fitPx : ZOOMS.find((z) => z.value === zoom)!.px;
   // A short season still fills the pane: the calendar runs on to the right edge.
-  const max = Math.max(seasonEnd, min + Math.ceil((paneWidth - SIDE) / pxPerDay) * DAY);
+  const max = zoom === "fit" ? seasonEnd : Math.max(seasonEnd, min + Math.ceil(trackWidth / pxPerDay) * DAY);
   const days = (max - min) / DAY;
   const width = Math.round(days * pxPerDay);
   const x = (t: number) => ((t - min) / DAY) * pxPerDay;
+  const overflow = projectWidth + width > paneWidth + 1;
 
   // Keep today in view when the page opens or the zoom changes.
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollLeft = Math.max(0, x(today) - (el.clientWidth - sideWidth(el)) / 3);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zoom, projects.length]);
+  }, [zoom, projects.length, projectWidth]);
 
   if (!projects.length) return <Empty title="No projects yet" description="Create a project to start planning your roadmap." icon="timeline" />;
 
@@ -121,8 +131,9 @@ export function Timeline({
         </div>
       </div>
 
-      <div className="wtl-scroll" ref={scroller}>
-        <div className="wtl-grid" style={{ width: SIDE + width }}>
+      {overflow && <p className="wtl-scroll-hint" id={scrollHintId}><span aria-hidden>↔</span> Scroll sideways to see project dates</p>}
+      <div className="wtl-scroll" ref={scroller} role="region" aria-label="Project timeline" aria-describedby={overflow ? scrollHintId : undefined} tabIndex={overflow ? 0 : undefined}>
+        <div className="wtl-grid" style={{ width: projectWidth + width }}>
           <div className="wtl-head">
             <div className="wtl-corner">Project</div>
             <div className="wtl-head-track" style={{ width }}>
@@ -161,6 +172,7 @@ export function Timeline({
             const barLeft = start !== null ? x(start) : 0;
             const barWidth = start !== null && end !== null ? Math.max(20, x(end + DAY) - barLeft) : 0;
             const lead = items.find((i) => i.id === p.data.assignee)?.title;
+            const dateRange = (p.data.start || p.data.due) && `${dateLabel(p.data.start) || "No start"} – ${dateLabel(p.data.due) || "No end"}`;
             const dated = stages.some((m) => m.data.due);
             const rowHeight = 56 + (dated ? 14 + lanesUsed * LANE : 0) + (undated.length ? 28 : 0);
             return (
@@ -177,6 +189,7 @@ export function Timeline({
                     <StatusPill status={p.data.status || "Planned"} />
                     <span>{tasks.length ? `${pct}% · ${tasks.filter(done).length}/${tasks.length} done` : "No tasks yet"}</span>
                   </div>
+                  {dateRange && <span className="wtl-project-dates">{dateRange}</span>}
                 </div>
                 <div className="wtl-track" style={{ width }}>
                   <span className="wtl-past" style={{ width: x(today) }} />
@@ -193,16 +206,13 @@ export function Timeline({
                       style={{ left: barLeft, top: BAR_TOP, width: barWidth, ["--bar" as string]: color }}
                       onClick={() => onOpen(p)}
                       onContextMenu={menuFor(p)}
-                      title={`${p.title}: ${dateLabel(p.data.start) || "?"} – ${dateLabel(p.data.due) || "?"} · ${pct}% done`}
+                      aria-label={`Open ${p.title}${dateRange ? `, ${dateRange}` : ""}`}
+                      title={`${p.title}${dateRange ? `: ${dateRange}` : ""} · ${pct}% done`}
                     >
                       <span className="wtl-bar-fill" style={{ width: `${pct}%` }} />
                       <span className="wtl-bar-label">
                         <b>{p.title}</b>
-                        {(p.data.start || p.data.due) && (
-                          <span>
-                            {p.data.start ? dateLabel(p.data.start) : "No start"} – {p.data.due ? dateLabel(p.data.due) : "No end"}
-                          </span>
-                        )}
+                        {dateRange && <span>{dateRange}</span>}
                       </span>
                     </button>
                   )}

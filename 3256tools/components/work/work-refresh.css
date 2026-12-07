@@ -970,3 +970,37 @@
   .work-issue-toolbar > .work-search-field > svg { display: none; }
   .work-issue-toolbar > .work-search-field { padding-inline: 8px; }
 }
+
+
+.work-project-back-icon { display: none; }
+
+@container work-project (min-width: 761px) and (max-width: 875px) {
+  .work-shell .work-project-content .work-status-tabs > button { padding-inline: 6px; gap: 3px; }
+  .work-shell .work-project-content .work-issue-view-controls {
+    flex-basis: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 767px) {
+  .work-shell .work-topbar[data-item-kind="project"] { gap: 4px; }
+  .work-topbar[data-item-kind="project"] :is(.work-breadcrumb-label, .work-breadcrumb-divider) { display: none; }
+  .work-topbar[data-item-kind="project"] .work-breadcrumb {
+    display: grid;
+    min-width: 44px;
+    min-height: 44px;
+    place-items: center;
+  }
+  .work-topbar[data-item-kind="project"] .work-breadcrumb-current {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .work-project-back-icon { display: inline; font-size: 18px; }
+}
