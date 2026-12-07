@@ -94,3 +94,27 @@ test("Discord formatting becomes the markdown the site renders", async () => {
   );
   assert.equal(discordToMarkdown("hi <@111111111111111111>", { users }), "hi @Ry");
 });
+
+test("Make a task fills its form from the message", async () => {
+  const { taskModal, taskModalId, readTaskModalId, titleFromMessage, DISCORD_COMMANDS } = await import("../lib/discord.ts");
+  assert.equal(titleFromMessage("\n## **Intake** jams on the _left_ side\nmore"), "Intake jams on the left side");
+  assert.equal(titleFromMessage("- [ ] buy bolts"), "[ ] buy bolts");
+  assert.equal(titleFromMessage(""), "");
+  assert.deepEqual(readTaskModalId(taskModalId("111111111111111111")), { messageId: "111111111111111111" });
+  assert.equal(readTaskModalId("post:111111111111111111:222222222222222222"), null);
+
+  const modal = taskModal(taskModalId("111111111111111111"), [{ id: "p1", title: "Drivetrain" }], "Fix the intake\nIt jams");
+  const fields = modal.data.components.map((c) => [c.label, c.component.type, c.component.required]);
+  assert.deepEqual(fields, [["Title", 4, true], ["Project", 3, false], ["Assignee", 5, false], ["Details", 4, false]]);
+  assert.equal(modal.data.components[0].component.value, "Fix the intake");
+  // A select with no options is refused by Discord, so no projects means no picker.
+  assert.deepEqual(taskModal("task:1", [], "x").data.components.map((c) => c.label), ["Title", "Assignee", "Details"]);
+
+  // Discord limits: names, descriptions, option counts.
+  for (const c of DISCORD_COMMANDS) {
+    assert.ok(c.name.length <= 32, c.name);
+    if (c.type === 1) assert.match(c.name, /^[a-z0-9-]+$/);
+    if ("description" in c) assert.ok(c.description.length <= 100, c.name);
+    for (const o of c.options ?? []) assert.ok(o.description.length <= 100, `${c.name}.${o.name}`);
+  }
+});

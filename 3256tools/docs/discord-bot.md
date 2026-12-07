@@ -17,12 +17,26 @@ Teammates post a project update to 3256tools without leaving Discord:
   breaks. Mentions become `@name`, channels a link, custom emoji `:name:`, timestamps a UTC
   date. Underline, spoilers and `-#` subtext have no equivalent on the site and keep just their
   text.
+- **`/task title [project] [assignee] [priority] [details]`**: creates a task (status Todo, in
+  the project's team, else the first team). The assignee is a Discord user with a linked account.
+- **Right-click a message → Apps → Make a task**: a form with the title (the message's first
+  line), an optional project, an optional assignee and the details (the whole message, with a
+  link back to it).
+- **`/blocked task [reason]`**: marks a task blocked with a reason; without a reason it clears
+  it. The task list suggests your own open tasks first.
+- **`/mytasks`**: your open tasks, most urgent first (first 15, with a link to the rest).
+- **`/robot-issue title severity [area] [match] [details]`**: logs an open issue on the pit
+  issues list, in the active event.
+- **`/battery`**: lists batteries by state. **`/battery battery:<name>`** shows one;
+  adding **`state:`** moves it (same side effects as the battery page: charge events, cycle
+  count). Viewers can look but not change.
 - **`/link`**: replies (only to you) with a 15-minute link. Open it, sign in to 3256tools,
   click **Link account**. Your Discord account then posts as you. `/discord/link` also has
   **Unlink Discord**.
 
-Only linked accounts with edit access can post; viewers and unlinked Discord users get a
-private "link your account first" reply, and unlinked users see no project names. Disabling
+Every reply is private to whoever used the command. Only linked accounts with edit access can
+change anything; viewers can use `/mytasks` and look at `/battery`. Unlinked Discord users get
+a "link your account first" reply and see no project, task or battery names. Disabling
 someone's workspace access also stops the bot posting for them.
 
 ## How it works
@@ -35,7 +49,10 @@ browser session (`lib/work-session.ts`).
 
 - `lib/discord.ts`: signatures, link tokens, command definitions, modal/reply shapes (unit tests in
   `tests/discord.test.mjs`).
-- `lib/discord-server.ts`: database lookups (linked member, projects) and saving the update.
+- `lib/discord-server.ts`: database lookups and saves (linked member, projects, updates, tasks,
+  robot issues, batteries). Tasks go through `mutate_work_authenticated`, the same database
+  function the site's saves use; batteries through `lib/battery-state.ts`, shared with the
+  battery pages.
 - `app/discord/link/page.tsx` + `app/discord-actions.ts`: the link page.
 - `work_access.discord_id` (migration `20261207170000_work_discord_link.sql`) stores the link.
 - Link tokens are HMAC-signed with a key derived from `SUPABASE_SERVICE_ROLE_KEY`.
