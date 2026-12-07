@@ -31,37 +31,34 @@ function renderDashboard(): ReturnType<typeof render> {
   );
 }
 
-function unlock(): void {
-  fireEvent.change(screen.getByLabelText('Lead dashboard code'), { target: { value: '12345' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Unlock dashboard' }));
+// This device signed in with 3256 Tools as a scouting lead (src/auth/toolsSignIn.ts).
+function signInAs(lead: boolean): void {
+  localStorage.setItem('tools_sign_in', JSON.stringify({ name: 'Casey', lead }));
 }
 
 beforeEach(() => {
-  window.sessionStorage.clear();
+  localStorage.clear();
+  signInAs(true);
   window.history.replaceState({}, '', '/dashboard');
 });
 
 describe('DashboardScreen', () => {
-  it('starts locked and rejects an incorrect code', () => {
+  it('stays locked for a signed-in scout who is not a lead', () => {
+    signInAs(false);
     renderDashboard();
-    expect(screen.getByTestId('lead-dashboard-lock')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Lead dashboard code'), { target: { value: '11111' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Unlock dashboard' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('not correct');
+    expect(screen.getByTestId('lead-dashboard-lock')).toHaveTextContent("Casey isn't a scouting lead yet");
+    expect(screen.getByTestId('tools-sign-in')).toHaveTextContent('Sign in again');
     expect(screen.queryByTestId('dashboard')).not.toBeInTheDocument();
   });
 
-  it('unlocks with the exact code 12345 for the current session', () => {
+  it('opens for a scouting lead', () => {
     renderDashboard();
-    unlock();
     expect(screen.getByTestId('dashboard')).toBeInTheDocument();
     expect(screen.getByTestId('view-strategy')).toBeInTheDocument();
-    expect(window.sessionStorage.getItem('frc-lead-dashboard-unlocked')).toBe('true');
   });
 
   it('shows only the requested lead sections', () => {
     renderDashboard();
-    unlock();
     expect(Array.from(screen.getByTestId('dashboard-bottom-nav').querySelectorAll('button')).map((tab) => tab.textContent?.trim())).toEqual([
       'Strategy',
       "Ryan's Board",
@@ -76,17 +73,15 @@ describe('DashboardScreen', () => {
   it('keeps old Setup links working as Settings', async () => {
     window.history.replaceState({}, '', '/dashboard?tab=setup');
     renderDashboard();
-    unlock();
     expect(await screen.findByTestId('settings-tab')).toBeInTheDocument();
   });
 
-  it('locks again from the station menu', async () => {
+  it('signs the device out from the station menu', async () => {
     renderDashboard();
-    unlock();
     fireEvent.click(screen.getByLabelText('Open menu'));
-    fireEvent.click(await screen.findByRole('button', { name: 'Lock dashboard' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(screen.getByTestId('lead-dashboard-lock')).toBeInTheDocument();
-    expect(window.sessionStorage.getItem('frc-lead-dashboard-unlocked')).toBeNull();
+    expect(localStorage.getItem('tools_sign_in')).toBeNull();
   });
 
   it('opens Picklist team details on the Analysis page', async () => {
@@ -103,7 +98,6 @@ describe('DashboardScreen', () => {
         </Routes>
       </MemoryRouter>,
     );
-    unlock();
     fireEvent.click(screen.getByTestId('dashboard-tab-picklist'));
     fireEvent.click(await screen.findByRole('link', { name: '254' }));
     expect(screen.getByTestId('location')).toHaveTextContent('/analysis?tab=team&team=254');

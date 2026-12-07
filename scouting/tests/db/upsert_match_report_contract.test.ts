@@ -32,6 +32,7 @@ import { computeAggregates } from '../../src/scoring/compute';
 import { SCHEMA_VERSION } from '../../src/scoring/constants';
 import type { LocalMatchReport } from '../../src/db/types';
 import type { FuelBurst } from '../../src/scoring/types';
+import { allowScoutName } from './seedHelpers';
 
 config({ path: '.env.local' });
 
@@ -137,6 +138,7 @@ beforeAll(async () => {
   // (3) Provision a scout row via the real RPC the app uses (definer; works even
   //     though anon has no direct `scout` table grant). This also makes the caller
   //     a member of the event so match/report reads pass RLS.
+  await allowScoutName(anon, SCOUT_NAME);
   const { data: scout, error: scoutErr } = await anon.rpc('select_scouter', {
     p_event_key: EVENT_KEY,
     p_name: SCOUT_NAME,

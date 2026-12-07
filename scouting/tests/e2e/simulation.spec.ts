@@ -18,7 +18,7 @@ import { test, expect, type Page, type BrowserContext } from '@playwright/test';
 import { config as loadEnv } from 'dotenv';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { E2E_AUTH_STATE_PATH } from './global-setup';
-import { openLeadDashboard } from './helpers';
+import { openLeadDashboard, pickScouter } from './helpers';
 
 loadEnv({ path: '.env.local' });
 
@@ -84,19 +84,7 @@ async function setActive(): Promise<void> {
 
 /** Onboard a device under `name` and land on the match-capture home. */
 async function pick(page: Page, name: string): Promise<void> {
-  await page.goto('/scout');
-  await expect(
-    page.locator('[data-testid="scout-name-picker"], [data-testid="scout-manual-pick"]').first(),
-  ).toBeVisible({ timeout: 20_000 });
-  if (await page.getByTestId('scout-manual-pick').isVisible().catch(() => false)) {
-    if (await page.getByRole('heading', { name, exact: true }).isVisible().catch(() => false)) return;
-    await page.getByRole('button', { name: /^Log out / }).click();
-    await page.getByTestId('scout-logout-confirm').click();
-  }
-  await expect(page.getByTestId('scout-name-picker')).toBeVisible({ timeout: 20_000 });
-  await page.getByTestId('scout-name-filter').fill(name);
-  await page.getByRole('button', { name: new RegExp(`^${name}$`, 'i') }).click();
-  await expect(page.getByTestId('scout-manual-pick')).toBeVisible({ timeout: 20_000 });
+  await pickScouter(page, name);
 }
 
 /** Drive the whole live-capture + review flow for an already-onboarded device. */

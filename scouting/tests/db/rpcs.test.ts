@@ -11,6 +11,7 @@ import { it, expect, beforeAll, afterAll } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   adminClient,
+  allowScoutName,
   joinAsScout,
   seedEvent,
   dropEvent,
@@ -54,6 +55,7 @@ afterAll(async () => {
 
 it('select_scouter provisions an event-member scout row bound to the caller uid', async () => {
   expect(myScoutId, 'select_scouter must return a scout id').toBeTruthy();
+  await allowScoutName(device, NAME);
   const { data, error } = await device.rpc('select_scouter', {
     p_event_key: EVENT,
     p_name: NAME,
@@ -64,6 +66,7 @@ it('select_scouter provisions an event-member scout row bound to the caller uid'
 });
 
 it('select_scouter is idempotent for the same uid + name', async () => {
+  await allowScoutName(device, NAME);
   const { data, error } = await device.rpc('select_scouter', {
     p_event_key: EVENT,
     p_name: NAME,

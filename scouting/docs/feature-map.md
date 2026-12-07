@@ -8,8 +8,16 @@ the same PR.
 
 ## Everywhere
 
-- Routes live in `src/routes/router.tsx`. Nothing needs a sign-in: a silent anonymous Supabase
-  session satisfies RLS.
+- Routes live in `src/routes/router.tsx`. Every page except `/auth/tools` sits behind the
+  3256 Tools sign-in wall (`src/auth/SignInWall.tsx`): signed out, it shows `sign-in-page`,
+  h1 "Scouting", button `tools-sign-in` "Sign in with 3256 Tools" (which leaves for 3256 Tools,
+  so the browser check stops there). The device's sign-in lives in
+  `localStorage['tools_sign_in'] = {"name": "<roster name>", "lead": true|false}`; a browser
+  script can set it before loading a page to get past the wall (the server also needs a
+  `scout_sign_in` row for `select_scouter` to accept that name; see `tests/e2e/helpers.ts`
+  `signInDeviceAs`). A silent anonymous Supabase session still satisfies RLS.
+- `/auth/tools` is where 3256 Tools sends people back: `tools-sign-in-callback`, "Signing in…",
+  or on failure h1 "Couldn't sign in" with the reason and "Try again".
 - A crashed screen shows `data-testid="route-error"`, heading "Something went wrong", with
   "Reload" and "Go home". Seeing this is always a failure.
 - A lazy route that is still loading shows `role="status"` "Loading scouting tools…".
@@ -27,7 +35,7 @@ the same PR.
 | Path | What it is | How to get there | Working looks like |
 | --- | --- | --- | --- |
 | `/` | Home | start | `home-screen`, h1 "Pick your station"; links `home-go-scout`, `home-go-analysis`, `home-go-dashboard` |
-| `/scout` | Scout home | Home → Scout | `scout-home`, h1 "Scout". No event: `scout-no-event`. Event but no scouter: `scout-name-picker` "Who are you?" with `scout-name-filter` and `scout-name-option-<name>` |
+| `/scout` | Scout home | Home → Scout | `scout-home`, h1 "Scout". No event: `scout-no-event`. Event but no scout row yet: `scout-sign-in` "Signing in as <name>…" (binds the 3256 Tools name to the event) |
 | `/scout?tab=matches` | Pick a match to scout | Scout → Matches | h1 "Matches"; `#mp-match`, `#mp-team`, `scout-start-capture` (disabled until both filled); `nav-qr-send`, `nav-qr-receive` |
 | `/scout?mode=pit` | Pit scouting | Scout → Pit scouting | h1 "Pit scouting". `?pitTeam=<n>` preselects a team |
 | `/scout?edit=<reportId>` | Reopen a report | My data → edit | capture flow on that report |
@@ -38,7 +46,7 @@ the same PR.
 | `/qr/receive` | Receive reports by QR (needs a camera) | same | h1 "Transfer by QR"; no scouter: `qr-receive-needs-scouter` |
 | `/sync` | Sync status | scout header pill, or desktop tab "Sync & transfer" | `sync-status`, h1 "Sync status", `sync-status-now` |
 | `/analysis` | Analysis (no lock) | Home → Analysis | `analysis`; no event: `analysis-no-event` |
-| `/dashboard` | Lead Dashboard | Home → Lead Dashboard | locked: `lead-dashboard-lock`, h1 "Unlock Lead Dashboard"; unlocked: `dashboard` |
+| `/dashboard` | Lead Dashboard | Home → Lead Dashboard | not a lead: `lead-dashboard-lock`, h1 "Leads only", "Sign in again"; lead: `dashboard` |
 
 Capture flow (after "Start scouting"): `capture-field`, `capture-start`, `capture-go`,
 `capture-hold`, `capture-feed`, `capture-defense`, `capture-to-review`, `review-save`. The full
@@ -58,11 +66,10 @@ Phone test ids are `analysis-tab-<id>`.
 
 ## Lead Dashboard (`/dashboard?tab=`)
 
-The dashboard is behind a 5-digit lead code: the `LEAD_CODE` constant in
-`src/dash/DashboardScreen.tsx` (a convenience lock, not security). Type it into
-`#lead-code` (aria "Lead dashboard code") and press "Unlock dashboard". It stays unlocked for
-the tab via `sessionStorage['frc-lead-dashboard-unlocked'] = 'true'`, which a browser script
-can set before loading the page. Phone tab test ids are `dashboard-tab-<id>`.
+The dashboard opens only for scouting leads: people an admin ticked **Scouting lead** for in
+3256 Tools (Settings → People). The flag arrives with the device's sign-in
+(`localStorage['tools_sign_in'].lead`). The station menu's "Sign out" signs the device out.
+Phone tab test ids are `dashboard-tab-<id>`.
 
 | `?tab=` | Label | Needs an event | Root test id |
 | --- | --- | --- | --- |

@@ -7,8 +7,8 @@ including how to verify your work before calling it done, are in `../AGENTS.md`.
 ## What this is
 
 An offline-first PWA for FRC team 3256 scouting the 2026 game **REBUILT**. One app, two
-roles (no login wall): **Scout** captures match/pit data from the stands; **Lead Dashboard**
-turns it into live, broadcast-style strategy. The whole point is surviving a bad venue
+roles, both signed in with a 3256 Tools account: **Scout** captures match/pit data from the
+stands; **Lead Dashboard** (scouting leads only) turns it into live, broadcast-style strategy. The whole point is surviving a bad venue
 network — local-first storage, persisted caches, and QR device-to-device transfer.
 
 ## Porting to a new season
@@ -85,7 +85,9 @@ is the current convention for new migrations. Webhook/live-data setup is documen
 `VITE_SUPABASE_PUBLISHABLE_KEY` (anon/publishable key the client ships with). Anything without
 the `VITE_` prefix is server-only and must never reach the browser: `SUPABASE_SECRET_KEY` / the
 deployed functions' `SUPABASE_SERVICE_ROLE_KEY` bypass RLS (Edge Functions and migrations only);
-`TBA_API_KEY` feeds the `tba-proxy` and TBA import/sync functions; `MATCH13_API_KEY` feeds
+`TOOLS_SIGN_IN_SECRET` (shared with 3256 Tools' `SCOUTING_SIGN_IN_SECRET`) lets
+`tools-sign-in` check sign-in tokens; `VITE_TOOLS_URL` (optional, browser-safe) is the 3256 Tools
+address; `TBA_API_KEY` feeds the `tba-proxy` and TBA import/sync functions; `MATCH13_API_KEY` feeds
 `match13-proxy`; `TBA_WEBHOOK_SECRET` and
 `NEXUS_WEBHOOK_TOKEN` authenticate the inbound webhooks; `SUPABASE_ACCESS_TOKEN` /
 `SUPABASE_DB_PASSWORD` authenticate the Supabase CLI. See `.env.example`; copy to `.env.local`
@@ -94,13 +96,18 @@ deployed functions' `SUPABASE_SERVICE_ROLE_KEY` bypass RLS (Edge Functions and m
 The Auto-Scout computer's token lives only on that computer; the database keeps its SHA-256 in
 `autoscout_worker_secret` for `autoscout-worker` to check. See `docs/autoscout.md`.
 
-## Authorization model (intentional)
+## Sign-in and authorization model
 
-This is deliberately a login-less, shared-trust team app. Anonymous users are intended to be
-able to create, edit, overwrite, and delete shared app data; those broad capabilities are not
-authorization bugs. Do not propose login walls, ownership checks, role gates, or narrower
-anonymous RLS policies unless the user explicitly asks to redesign this model. Continue to
-protect server-only secrets and flag any accidental exposure of service-role credentials.
+People sign in with their 3256 Tools (Google) account; see `docs/tools-sign-in.md`. The app
+shows a sign-in wall until the device has signed in (`src/auth/SignInWall.tsx`), the scout name
+comes from 3256 Tools, and the Lead Dashboard opens only for people marked **Scouting lead** in
+3256 Tools. The sign-in is remembered on the device, so a signed-in phone keeps working offline;
+never make scouting, saving or syncing need the network. On the server, `select_scouter` only
+accepts the name the device signed in as (`scout_sign_in`). Beyond that the data is still
+shared-trust: any device with the anon key can read and write shared app data through RLS, and
+the wall and lead gate are in the app. Don't treat that as a bug unless the user asks to lock
+the data down too. Continue to protect server-only secrets (including `TOOLS_SIGN_IN_SECRET`)
+and flag any accidental exposure of service-role credentials.
 
 ## Architecture
 
@@ -109,8 +116,9 @@ stores like `activeEventStore`, `baseTeamStore`) + TanStack Query. `App.tsx` wra
 in `PersistQueryClientProvider` so the query cache persists to IndexedDB (`idb-keyval`) and an
 offline reload rehydrates the last good data instead of hanging.
 
-**No auth, no role gates** (`src/routes/router.tsx`). Every route is open; a silent anonymous
-Supabase session (`src/auth/ensureAnonSession.ts`, called from `main.tsx`) satisfies RLS.
+**Sign-in wall** (`src/routes/router.tsx`, `src/auth/`). Every route but `/auth/tools` needs a
+3256 Tools sign-in on the device; a silent anonymous Supabase session
+(`src/auth/ensureAnonSession.ts`, called from `main.tsx`) still satisfies RLS.
 Every route carries the same `errorElement` (`RouteError`) so a single screen throwing can
 never blank the whole app — critical because offline fetch failures otherwise read as a dead
 page. `/pit` and `/admin` are redirects that fold into `/scout?mode=pit` and the dashboard

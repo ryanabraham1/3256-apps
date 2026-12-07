@@ -14,6 +14,7 @@ import { it, expect, beforeAll, afterAll } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   adminClient,
+  allowScoutName,
   anonClient,
   signInAnon,
   seedEvent,
@@ -46,6 +47,7 @@ it('a second device picking the same name converges on one row without violating
   // Device A picks the name and scouts the match under it.
   const deviceA = anonClient();
   await signInAnon(deviceA);
+  await allowScoutName(deviceA, NAME);
   const { data: aScout, error: aErr } = await deviceA.rpc('select_scouter', {
     p_event_key: EVENT,
     p_name: NAME,
@@ -75,6 +77,7 @@ it('a second device picking the same name converges on one row without violating
   // crashed the re-point before 0016; it must succeed and re-bind the one row.
   const deviceB = anonClient();
   const uidB = await signInAnon(deviceB);
+  await allowScoutName(deviceB, NAME);
   const { data: bScout, error: bErr } = await deviceB.rpc('select_scouter', {
     p_event_key: EVENT,
     p_name: NAME,

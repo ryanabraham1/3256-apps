@@ -15,6 +15,7 @@ const MIGRATION_PATHS = [
   'supabase/migrations/20261019121000_board_record_grants.sql',
   'supabase/migrations/20261104120000_autoscout_jobs.sql',
   'supabase/migrations/20261107120000_autoscout_commands.sql',
+  'supabase/migrations/20261208170000_tools_sign_in.sql',
 ].map((p) => join(ROOT, p));
 
 type TablePrivilege = 'select' | 'insert' | 'update' | 'delete';
@@ -79,6 +80,8 @@ const PRIVATE_TABLES = [
   'matchup_note_history',
   'pit_report_history',
   'profile',
+  'scout_sign_in',
+  'tools_sign_in_token',
 ];
 
 const EXPECTED_BROWSER_RPCS = [
@@ -105,6 +108,7 @@ const EXPECTED_CALLER_EDGE_RPCS = ['get_my_event_keys()'];
 
 const EXPECTED_SERVICE_ROLE_EDGE_RPCS = [
   'autoscout_store_result',
+  'complete_tools_sign_in',
   'ensure_event_teams',
   'nexus_upsert_status',
   'promote_event_import',

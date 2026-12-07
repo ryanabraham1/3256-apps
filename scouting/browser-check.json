@@ -1,17 +1,15 @@
 {
-  "$comment": "Pages the browser check visits (../tools/browser-check/check.mjs). Read-only pages only. How to reach deeper screens: docs/feature-map.md.",
+  "$comment": "Pages the browser check visits (../tools/browser-check/check.mjs). Read-only pages only. The check browser isn't signed in, so every page shows the 3256 Tools sign-in wall (src/auth/SignInWall.tsx). How to reach deeper screens: docs/feature-map.md.",
   "devCommand": ["npm", "run", "dev", "--", "--port", "{port}", "--strictPort"],
   "port": 5173,
   "routes": [
-    { "path": "/", "name": "Home", "expect": "Pick your station" },
-    { "path": "/scout", "name": "Scout home", "expect": "Scout" },
-    { "path": "/scout/tutorial", "name": "Tutorial", "expect": "Choose what to practice" },
-    { "path": "/scout/picklist", "name": "Scout picklist", "expect": "Picklist" },
-    { "path": "/my-data", "name": "My data", "expect": "My data" },
-    { "path": "/qr/send", "name": "QR send", "expect": "Transfer by QR" },
-    { "path": "/sync", "name": "Sync status", "expect": "Sync status" },
-    { "path": "/analysis", "name": "Analysis" },
-    { "path": "/dashboard", "name": "Lead Dashboard (locked)", "expect": "Unlock Lead Dashboard" }
+    { "path": "/", "name": "Home (sign-in wall)", "expect": "Sign in with 3256 Tools" },
+    { "path": "/scout", "name": "Scout home (sign-in wall)", "expect": "Sign in with 3256 Tools" },
+    { "path": "/scout/tutorial", "name": "Tutorial (sign-in wall)", "expect": "Sign in with 3256 Tools" },
+    { "path": "/my-data", "name": "My data (sign-in wall)", "expect": "Sign in with 3256 Tools" },
+    { "path": "/analysis", "name": "Analysis (sign-in wall)", "expect": "Sign in with 3256 Tools" },
+    { "path": "/dashboard", "name": "Lead Dashboard (sign-in wall)", "expect": "Sign in with 3256 Tools" },
+    { "path": "/auth/tools", "name": "Sign-in return without a sign-in", "expect": "out of date" }
   ],
   "ignoreConsole": []
 }
