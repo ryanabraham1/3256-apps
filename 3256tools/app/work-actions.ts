@@ -1,9 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { requireWorkUser, type WorkRole } from "@/lib/work-auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { compactWorkItem } from "@/lib/work-snapshot";
 import { postDiscordUpdate } from "@/lib/work-updates";
+import { notifyAssignments, notifyMentions } from "@/lib/discord-notify";
 import {
   validateWorkInput,
   type WorkData,
@@ -211,9 +213,13 @@ export async function mutateWork(
       },
     );
     if (error) throw error;
+    const saved = data as WorkItem[];
+    // Ping whoever was just given a task, after the response (lib/discord-notify.ts).
+    const assigned = saved.filter((i) => i.data.assignee && i.data.assignee !== stored.get(i.id)?.data.assignee);
+    if (assigned.length) after(() => notifyAssignments(assigned, { memberId: user.memberId, name: user.name }));
     // No revalidatePath: the saved rows go straight back to the browser, and the database's
     // "changed" broadcast has everyone re-read history (see components/work/work-provider.tsx).
-    return { ok: true, items: (data as WorkItem[]).map(compactWorkItem) };
+    return { ok: true, items: saved.map(compactWorkItem) };
   } catch (e) {
     return { ok: false, error: message(e) };
   }
@@ -249,6 +255,8 @@ export async function addWorkComment(
     if (error) throw error;
     if (type === "update")
       await postDiscordUpdate(String(item.title ?? ""), user.name, body.trim());
+    if (type !== "reaction")
+      after(() => notifyMentions(id, body.trim(), { memberId: user.memberId, name: user.name }));
     return { ok: true };
   } catch (e) {
     return { ok: false, error: message(e) };

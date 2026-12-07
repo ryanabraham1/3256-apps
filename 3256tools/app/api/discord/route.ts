@@ -39,6 +39,7 @@ import {
 import { changeBatteryState } from "@/lib/battery-state";
 import { STATES, type BatteryState } from "@/lib/types";
 import { postDiscordUpdate } from "@/lib/work-updates";
+import { notifyAssignments, notifyRobotIssue } from "@/lib/discord-notify";
 
 // Discord's interactions endpoint (Developer Portal → General Information → Interactions
 // Endpoint URL). Every request is signed by Discord; nothing here uses a browser session,
@@ -245,6 +246,7 @@ async function task({ interaction, data, member, origin, option }: Context) {
     : undefined;
   const priority = Number(option("priority")) || 0;
   const created = await createTask(member, { title, projectId, assigneeId: assignee.id, priority, description: details });
+  after(() => notifyAssignments([created.item], member));
   return reply(`Created **${created.code}** ${created.title}: <${taskUrl(origin, created.id)}>`);
 }
 
@@ -277,6 +279,7 @@ async function taskSubmit({ interaction, data, member, origin }: Context) {
     assigneeId: assignee.id,
     description: details ? crossPostBody(details, url) : `[View on Discord](${url})`,
   });
+  after(() => notifyAssignments([created.item], member));
   return reply(`Created **${created.code}** ${created.title}: <${taskUrl(origin, created.id)}>`);
 }
 
@@ -318,6 +321,7 @@ async function robotIssue({ member, origin, option }: Context) {
     details: option("details"),
   });
   revalidatePath("/", "layout"); // like the pit pages' own saves
+  after(() => notifyRobotIssue(issue));
   return reply(`Logged robot issue **${issue.title}** (${issue.severity}): <${origin}/pit/problems>`);
 }
 

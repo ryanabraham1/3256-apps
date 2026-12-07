@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase";
 import { requireWorkUser } from "@/lib/work-auth";
+import { notifyRobotIssue } from "@/lib/discord-notify";
 import { isPhase, PROBLEM_STATUSES, runItems, SEVERITIES, type CheckStatus, type PitItem, type PitRun, type ProblemStatus, type Severity } from "@/lib/pit";
 
 export type PitResult<T = void> = { ok: true; data?: T } | { ok: false; error: string };
@@ -286,6 +287,8 @@ export async function savePitProblem(fd: FormData) {
         resolved_at: row.status === "open" ? null : new Date().toISOString(),
       }),
     );
+    // New open issues go to the pit channel (lib/discord-notify.ts).
+    if (row.status === "open") await notifyRobotIssue({ ...row, reported_by: who });
     // Logged from a check: that check found a problem.
     if (runId && row.item_id)
       await ok(

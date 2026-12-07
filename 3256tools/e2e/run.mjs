@@ -87,7 +87,12 @@ const env = {
   NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
   SUPABASE_SERVICE_ROLE_KEY: serviceKey,
-  DISCORD_WEBHOOK_URL: "",
+  // Discord posts go to a catcher e2e/discord.test.mjs runs on this port, never to Discord.
+  E2E_WEBHOOK_PORT: String(PORT + 1),
+  DISCORD_WEBHOOK_URL: `http://127.0.0.1:${PORT + 1}/updates`,
+  DISCORD_TASKS_WEBHOOK_URL: `http://127.0.0.1:${PORT + 1}/tasks`,
+  DISCORD_PIT_WEBHOOK_URL: `http://127.0.0.1:${PORT + 1}/pit`,
+  VERCEL_PROJECT_PRODUCTION_URL: "",
   DISCORD_PUBLIC_KEY: Buffer.from(discordKey.publicKey.export({ format: "jwk" }).x, "base64url").toString("hex"),
   E2E_DISCORD_PRIVATE_KEY: discordKey.privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
   ROBOT_LOG_UPLOAD_TOKEN: "",

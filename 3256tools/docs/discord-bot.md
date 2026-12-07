@@ -39,6 +39,19 @@ change anything; viewers can use `/mytasks` and look at `/battery`. Unlinked Dis
 a "link your account first" reply and see no project, task or battery names. Disabling
 someone's workspace access also stops the bot posting for them.
 
+## Automatic posts
+
+`lib/discord-notify.ts`. Each goes to its own webhook if set, else to `DISCORD_WEBHOOK_URL`;
+none set means no post. Links point at the production domain.
+
+- **Task assigned** (`DISCORD_TASKS_WEBHOOK_URL`): when someone is given a task, on the site
+  or with `/task`/Make a task, the bot pings them, e.g. "@Sam you were assigned WB-12 Mount
+  the camera". No ping when you assign yourself, or when the assignee hasn't linked Discord.
+- **@mentioned** (`DISCORD_TASKS_WEBHOOK_URL`): a site comment or update that mentions someone
+  as `@Their Name` (as the site's inbox matches it) pings them with a quote of it.
+- **Robot issue** (`DISCORD_PIT_WEBHOOK_URL`): every new open pit issue, from the site or
+  `/robot-issue`, as an embed coloured by severity.
+
 ## How it works
 
 Discord sends each command as a signed HTTP request to `/api/discord`
