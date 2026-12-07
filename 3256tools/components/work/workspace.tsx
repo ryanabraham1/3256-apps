@@ -1,6 +1,6 @@
 "use client";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { addWorkComment, markWorkRead } from "@/app/work-actions";
 import {
   activeWorkItems,
@@ -74,6 +74,8 @@ const PAGE_GROUPS = [
     ],
   },
 ];
+/** "G then <key>" jumps to a page, as in Linear. */
+const GO_KEYS: Record<string, string> = { h: "home", m: "my-issues", n: "inbox", t: "issues", r: "robot", p: "projects", i: "initiatives", u: "updates", s: "settings" };
 const SECTIONS: Record<string, { title: string; kind?: WorkKind; blurb?: string }> = {
   home: { title: "Home" },
   issues: {
@@ -167,6 +169,32 @@ export function WorkWorkspace() {
   const [naming, setNaming] = useState<{ kind: WorkKind; preset?: WorkData; anchor: { left: number; top: number } | null } | null>(null);
   const [command, setCommand] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
+  // The search results are driven from the keyboard: arrows move the highlight, Enter runs it.
+  const [commandIndex, setCommandIndex] = useState(0);
+  const commandResults = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!command) return;
+    const buttons = commandResults.current?.querySelectorAll("button") ?? [];
+    buttons.forEach((button, i) => button.toggleAttribute("data-active", i === commandIndex));
+    buttons[commandIndex]?.scrollIntoView({ block: "nearest" });
+  }, [command, commandIndex, commandQuery]);
+  /** Search opens empty every time (and ⌘K closes it if it's already open). */
+  function openCommand() {
+    setCommandQuery("");
+    setCommandIndex(0);
+    setCommand((open) => !open);
+  }
+  function commandKeys(e: ReactKeyboardEvent) {
+    const buttons = commandResults.current?.querySelectorAll("button") ?? [];
+    if (!buttons.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      setCommandIndex((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length);
+    } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+      e.preventDefault();
+      buttons[Math.min(commandIndex, buttons.length - 1)].click();
+    }
+  }
   const [error, setError] = useState("");
   const [toast, setToast] = useState<Toast | null>(null);
   const [dialog, setDialog] = useState<"view" | "import" | "help" | "report" | "update" | null>(null);
@@ -179,6 +207,8 @@ export function WorkWorkspace() {
   // Notifications marked read here disappear at once; the server catches up in the background.
   const [readNow, setReadNow] = useState<string[]>([]);
   const content = useRef<HTMLDivElement>(null);
+  /** When G was last pressed, for the two-key "G then …" page shortcuts. */
+  const goKey = useRef(0);
   const scrolls = useRef(new Map<string, [number, number]>());
   const cameFrom = useRef(new Map<string, string>());
   const live = useMemo(() => activeWorkItems(items), [items]);
@@ -217,7 +247,7 @@ export function WorkWorkspace() {
       );
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setCommand((c) => !c);
+        openCommand();
       } else if (
         !typing &&
         !e.metaKey &&
@@ -233,6 +263,10 @@ export function WorkWorkspace() {
         if (readOnly) setError("Your account has view-only access.");
         else setEditor({ kind: "issue", preset: soleTeamPreset });
       } else if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && !editor && !command && !document.querySelector("dialog[open]")) {
+        const key = e.key.toLowerCase();
+        const menuOpen = !!document.querySelector(":popover-open, .work-context-menu");
+        const jump = Date.now() - goKey.current < 1500 ? GO_KEYS[key] : undefined;
+        goKey.current = 0;
         if (e.key === "/") {
           const box = document.querySelector<HTMLInputElement>(".work-inline-search");
           if (box) {
@@ -242,6 +276,28 @@ export function WorkWorkspace() {
         } else if (e.key === "?") {
           e.preventDefault();
           setDialog("help");
+        } else if (e.shiftKey || menuOpen) {
+          return;
+        } else if (jump) {
+          // G then a letter jumps to a page. The sidebar link does the navigating.
+          e.preventDefault();
+          document.querySelector<HTMLElement>(`.work-sidebar a[href="/work/${jump}"]`)?.click();
+        } else if (key === "g") {
+          goKey.current = Date.now();
+        } else if (key === "j" || key === "k" || key === "x") {
+          // J and K walk the task list; Enter opens the task in focus, X picks it.
+          const rows = [...document.querySelectorAll<HTMLElement>(".work-content .work-row-title")].filter((row) => row.offsetParent);
+          const at = rows.indexOf(document.activeElement as HTMLElement);
+          if (key === "x") {
+            if (at >= 0) rows[at].closest(".work-issue-row")?.querySelector<HTMLElement>("input[type=checkbox]")?.click();
+            return;
+          }
+          const next = rows[at < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, at + (key === "j" ? 1 : -1)))];
+          if (next) {
+            e.preventDefault();
+            next.focus();
+            next.scrollIntoView({ block: "nearest" });
+          }
         }
       }
     }
@@ -440,7 +496,7 @@ export function WorkWorkspace() {
   const pageMenu = usePageMenu({
     disabled: readOnly,
     onCreate: (kind) => create(kind),
-    onSearch: () => setCommand(true),
+    onSearch: openCommand,
     onHelp: () => setDialog("help"),
     onNavigate: navigate,
     onExport: exportData,
@@ -516,7 +572,7 @@ export function WorkWorkspace() {
             <Icon name="close" />
           </button>
         </div>
-        <button className="work-search-button" onClick={() => setCommand(true)}>
+        <button className="work-search-button" onClick={openCommand}>
           <Icon name="search" size={16} />
           <span>Search anything</span>
           <kbd>⌘ K</kbd>
@@ -638,7 +694,7 @@ export function WorkWorkspace() {
             <button
               className="work-icon-button"
               aria-label="Open command menu"
-              onClick={() => setCommand(true)}
+              onClick={openCommand}
             >
               <Icon name="search" />
             </button>
@@ -1239,16 +1295,16 @@ export function WorkWorkspace() {
       )}
       {command && (
         <Modal title="Search & commands" onClose={() => setCommand(false)}>
-          <div className="work-command">
+          <div className="work-command" onKeyDown={commandKeys}>
             <input
               className="input"
               data-autofocus
               aria-label="Search workspace"
               placeholder="Search tasks, projects, documents…"
               value={commandQuery}
-              onChange={(e) => setCommandQuery(e.target.value)}
+              onChange={(e) => { setCommandQuery(e.target.value); setCommandIndex(0); }}
             />
-            <div className="work-command-results">
+            <div className="work-command-results" ref={commandResults}>
               {!commandQuery && (
                 <button
                   onClick={() => {
@@ -1309,7 +1365,7 @@ export function WorkWorkspace() {
                 ))}
             </div>
             <p className="work-muted">
-              ⌘ / Ctrl K to search · C to create a task · Esc to close
+              ↑ ↓ to move · Enter to open · Esc to close
             </p>
           </div>
         </Modal>

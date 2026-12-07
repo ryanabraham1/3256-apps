@@ -34,6 +34,8 @@ computer.
 - Signed out, a gated page (`/tracker/plan`) lands on `/login`.
 - The test user reaches home, and every main page loads signed in with no sign-in redirect,
   no "Couldn't load data." / "Not found." page and no uncaught browser error.
+- Work keyboard shortcuts: G then P / T jump between pages; search (Ctrl+K) highlights a
+  result and Enter opens it.
 - The board shows an In Progress tube part.
 - Cut plan: that part is laid out on the stick on the rack; **Mark cut** → confirm marks both
   copies cut, moves the part to Finished, takes 2 × 200 mm plus kerf off the stick, and the

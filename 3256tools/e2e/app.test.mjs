@@ -84,6 +84,28 @@ for (const path of PAGES) {
   });
 }
 
+test("Work: keyboard shortcuts jump between pages and drive search", async () => {
+  const { page, errors, close } = await open("/work/home");
+  await page.locator('nav[aria-label="Work navigation"]').waitFor();
+  // G then P goes to Projects, G then T to Tasks.
+  await page.keyboard.press("g");
+  await page.keyboard.press("p");
+  await page.waitForURL("**/work/projects");
+  await expectH1(page, "Projects");
+  await page.keyboard.press("g");
+  await page.keyboard.press("t");
+  await page.waitForURL("**/work/issues");
+  // Search opens empty, arrows move the highlight, and Enter opens what's highlighted.
+  await page.keyboard.press("Control+k");
+  await page.getByLabel("Search workspace").fill("Projects");
+  await page.locator(".work-command-results > button[data-active]", { hasText: "Go to Projects" }).waitFor();
+  await page.keyboard.press("Enter");
+  await page.waitForURL("**/work/projects");
+  await page.screenshot({ path: shotPath("work-keyboard") });
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test("the board shows the In Progress part", async () => {
   const { page, errors, close } = await open("/tracker/board");
   try {

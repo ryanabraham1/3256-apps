@@ -65,7 +65,7 @@ also see "Admin". A "?" link (aria-label "Tutorials") → `/learn`, the theme to
 | `/pit/run/[id]`, `/pit/problems`, `/pit/review`, `/pit/setup` | run, "Problems", "Review", "Setup" |
 | `/logs` | h1 "Robot logs"; "Connect Mayhem", "Open a .wpilog", "Team library" |
 | `/logs/advantagescope?log=<hash>` | embedded AdvantageScope viewer |
-| `/work/{section}/{id?}` | sections home, issues ("Tasks"), my-issues ("My work"), projects, robot, initiatives, views, documents, inbox, updates, archive, settings; sidebar `nav[aria-label="Work navigation"]` |
+| `/work/{section}/{id?}` | sections home, issues ("Tasks"), my-issues ("My work"), projects, robot, initiatives, views, documents, inbox, updates, archive, settings; sidebar `nav[aria-label="Work navigation"]`. On a computer Work is compact and fills the window under the header; phones keep the larger layout. Keys: `C` new task, `⌘/Ctrl K` search (arrows move, Enter opens), `G` then `T`/`H`/`M`/`N`/`P`/`R`/`I`/`U`/`S` jumps to a page, `J`/`K` walk a task list (Enter opens, `X` picks), `/` search box, `?` guide |
 | `/binder` | public technical binder; anchors "Contents", "Mechanical", "Software" |
 
 ## Tutorials (`lib/tours.ts`, `components/tour.tsx`)
