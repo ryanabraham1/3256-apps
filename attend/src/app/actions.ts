@@ -15,7 +15,7 @@ import {
   setMemberActive,
   setMemberGroup,
 } from "@/lib/db";
-import { ATTENDANCE_STATUSES, LEAD_GROUPS, ROSTER_GROUPS } from "@/lib/types";
+import { ATTENDANCE_STATUSES, LEAD_GROUPS, ROSTER_GROUPS, type Member } from "@/lib/types";
 import { pacificDateKey } from "@/lib/format";
 
 export type LoginState = { error: string };
@@ -135,45 +135,49 @@ const attendancePayload = z.array(z.object({
   note: z.string().trim().max(240),
 })).min(1);
 
+// Attendance saves don't call revalidatePath: it would re-render the open page inside every
+// save's response, and the board already shows the change. The board refreshes the page itself
+// once its saves have settled (see attendance-board.tsx).
 export async function saveAttendance(practiceId: string, payload: string) {
   const session = await requireLead();
   const id = z.string().uuid().parse(practiceId);
-  const entries = attendancePayload.parse(JSON.parse(payload));
-  if (new Set(entries.map((entry) => entry.member_id)).size !== entries.length) {
-    throw new Error("Duplicate roster entries are not allowed.");
-  }
-  const allowedMemberIds = new Set(
-    (await listMembers(false, scopedGroup(session))).map((member) => member.id),
-  );
-  if (entries.some((entry) => !allowedMemberIds.has(entry.member_id))) {
-    throw new Error("You can only save attendance for active members in your subteam.");
-  }
+  const entries = parseEntries(payload);
+  const members = await listMembers(false, scopedGroup(session));
+  assertAllowed(entries, members);
   await savePracticeAttendance(id, entries);
-  revalidatePath("/dashboard");
-  revalidatePath("/reports");
-  revalidatePath(`/check-in/${id}`);
   return { ok: true, savedAt: new Date().toISOString() };
 }
 
 export async function saveTodayAttendance(payload: string) {
   const session = await requireLead();
+  const entries = parseEntries(payload);
+  const [members, practice] = await Promise.all([
+    listMembers(false, scopedGroup(session)),
+    getOrCreateTodayPractice(),
+  ]);
+  assertAllowed(entries, members);
+
+  // Everyone not in this save starts as absent (rows that already exist are left alone). The two
+  // writes touch different members, so they can run at the same time.
+  const saving = new Set(entries.map((entry) => entry.member_id));
+  await Promise.all([
+    seedPracticeAttendance(practice.id, members.filter((member) => !saving.has(member.id))),
+    savePracticeAttendance(practice.id, entries),
+  ]);
+  return { ok: true, practiceId: practice.id, savedAt: new Date().toISOString() };
+}
+
+function parseEntries(payload: string) {
   const entries = attendancePayload.parse(JSON.parse(payload));
   if (new Set(entries.map((entry) => entry.member_id)).size !== entries.length) {
     throw new Error("Duplicate roster entries are not allowed.");
   }
-  const members = await listMembers(false, scopedGroup(session));
+  return entries;
+}
+
+function assertAllowed(entries: Array<{ member_id: string }>, members: Member[]) {
   const allowedMemberIds = new Set(members.map((member) => member.id));
   if (entries.some((entry) => !allowedMemberIds.has(entry.member_id))) {
     throw new Error("You can only save attendance for active members in your subteam.");
   }
-
-  const practice = await getOrCreateTodayPractice();
-  await seedPracticeAttendance(practice.id, members);
-  await savePracticeAttendance(practice.id, entries);
-  revalidatePath("/members");
-  revalidatePath("/dashboard");
-  revalidatePath("/practices");
-  revalidatePath("/reports");
-  revalidatePath(`/check-in/${practice.id}`);
-  return { ok: true, practiceId: practice.id, savedAt: new Date().toISOString() };
 }
