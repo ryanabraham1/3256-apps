@@ -143,33 +143,58 @@ export default async function Home() {
         </p>
       </div>
 
-      {user && <AccountCard user={user} />}
+      <section aria-label="Up next" className="grid gap-3 sm:grid-cols-2 mb-4">
+        <article className="rounded-xl p-4" style={{ background: "var(--purple-soft)" }}>
+          <h2 className="eyebrow" style={{ color: "var(--purple-dark)" }}>
+            Work · {work.state === "ready" ? "Pick up next" : "Your workspace"}
+          </h2>
+          {nextIssue ? (
+            <Link prefetch={false} href={`/work/issues/${nextIssue.id}`} className="block mt-1 hover:underline">
+              <span className="mono text-xs" style={{ color: "var(--purple-dark)" }}>{issueCode(nextIssue, work.items)}</span>
+              <span className="block text-xl font-semibold leading-snug mt-1 break-words">{nextIssue.title}</span>
+            </Link>
+          ) : (
+            <p className="text-sm mt-1" style={{ color: "var(--muted)" }}>
+              {work.state === "signed-out" ? "Sign in to see your assigned tasks and what needs attention." :
+                work.state === "error" ? "The work summary is unavailable. Open the workspace to try again." :
+                "No open tasks. Open the workspace to plan what’s next."}
+            </p>
+          )}
+        </article>
+        <article className="rounded-xl p-4" style={{ background: grab ? "var(--good-soft)" : "var(--paper)" }}>
+          <h2 className="eyebrow" style={{ color: grab ? "var(--good)" : "var(--muted)" }}>
+            Batteries · Grab next
+          </h2>
+          {grab ? (
+            <div className="flex items-end justify-between gap-3 flex-wrap mt-1">
+              <Link prefetch={false} href={`/battery/batteries/${encodeURIComponent(grab.battery.name)}`} className="display text-3xl hover:underline break-all">
+                {grab.battery.name}
+              </Link>
+              <div className="flex gap-1.5 flex-wrap">
+                {grab.health.score !== null && (
+                  <span className={`pill ${grab.health.badge === "good" ? "pill-good" : grab.health.badge === "watch" ? "pill-warn" : "pill-bad"}`}>
+                    Health {grab.health.score}
+                  </span>
+                )}
+                {grab.health.lastVoltage && <span className="pill pill-muted">{fmtNum(grab.health.lastVoltage.v, 2)} V</span>}
+                {grab.health.restRemainingMin > 0 && <span className="pill pill-warn">Resting {grab.health.restRemainingMin}m</span>}
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm mt-1" style={{ color: "var(--muted)" }}>
+              Nothing is ready right now.
+            </p>
+          )}
+        </article>
+      </section>
 
       {/* The dashboard links to many dynamic pages. Fetch them on navigation. */}
-      <Link prefetch={false} href="/logs" className="block rounded-xl border p-4 mb-4" style={{ borderColor: "var(--line)", background: "var(--surface)" }}><strong>Robot logs</strong><span className="ml-3 text-sm" style={{ color: "var(--muted)" }}>Open recordings, replay signals, and inspect power analysis →</span></Link>
       <div className="grid gap-4 lg:grid-cols-2 items-stretch">
-        <ToolCard href="/work" name="Work" tagline="Issues and project planning" icon={<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M4 5h16M4 12h16M4 19h16" /></svg>} links={[["/work/issues", "Issues"], ["/work/projects", "Projects"], ["/work/initiatives", "Initiatives"]]} open="Open workspace">
-          <div className="rounded-lg p-4" style={{ background: "var(--purple-soft)" }}>
-            <p className="eyebrow" style={{ color: "var(--purple-dark)" }}>
-              {work.state === "ready" ? "Pick up next" : "Your workspace"}
-            </p>
-            {nextIssue ? (
-              <Link prefetch={false} href={`/work/issues/${nextIssue.id}`} className="block mt-1 hover:underline">
-                <span className="mono text-xs" style={{ color: "var(--purple-dark)" }}>{issueCode(nextIssue, work.items)}</span>
-                <span className="block text-xl font-semibold leading-snug mt-1 break-words">{nextIssue.title}</span>
-              </Link>
-            ) : (
-              <p className="text-sm mt-1" style={{ color: "var(--muted)" }}>
-                {work.state === "signed-out" ? "Sign in to see your assigned issues and what needs attention." :
-                  work.state === "error" ? "The work summary is unavailable. Open the workspace to try again." :
-                  "No open issues. Open the workspace to plan what’s next."}
-              </p>
-            )}
-          </div>
+        <ToolCard href="/work" name="Work" tagline="Tasks and project planning" icon={<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M4 5h16M4 12h16M4 19h16" /></svg>} links={[["/work/issues", "Tasks"], ["/work/projects", "Projects"], ["/work/initiatives", "Initiatives"]]} open="Open workspace">
           {work.state === "ready" && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <Link prefetch={false} href="/work/my-issues" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="My open issues" value={myIssues.length} tone={myIssues.length ? "info" : undefined} /></Link>
-              <Link prefetch={false} href="/work/issues" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="Open issues" value={workIssues.length} /></Link>
+              <Link prefetch={false} href="/work/my-issues" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="My open tasks" value={myIssues.length} tone={myIssues.length ? "info" : undefined} /></Link>
+              <Link prefetch={false} href="/work/issues" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="Open tasks" value={workIssues.length} /></Link>
               <Link prefetch={false} href="/work/issues" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="In progress" value={inProgress.length} tone={inProgress.length ? "info" : undefined} /></Link>
               <Link prefetch={false} href="/work/projects" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="Projects" value={workProjects.length} /></Link>
             </div>
@@ -188,7 +213,7 @@ export default async function Home() {
           </div>
           {nextIssues.length > 1 && (
             <AlertList
-              empty="No open issues."
+              empty="No open tasks."
               rows={nextIssues.slice(1, 3).map((i) => ({ key: i.id, strong: issueCode(i, work.items), text: i.title, bad: i.data.priority === 1, href: `/work/issues/${i.id}` }))}
               more={nextIssues.length - 3}
               moreHref={myIssues.length ? "/work/my-issues" : "/work/issues"}
@@ -213,32 +238,6 @@ export default async function Home() {
           ]}
           open="Open board"
         >
-          <div className="rounded-lg p-4" style={{ background: grab ? "var(--good-soft)" : "var(--paper)" }}>
-            <p className="eyebrow" style={{ color: grab ? "var(--good)" : "var(--muted)" }}>
-              Grab next
-            </p>
-            {grab ? (
-              <div className="flex items-end justify-between gap-3 flex-wrap mt-1">
-                <Link prefetch={false} href={`/battery/batteries/${encodeURIComponent(grab.battery.name)}`} className="display text-3xl hover:underline break-all">
-                  {grab.battery.name}
-                </Link>
-                <div className="flex gap-1.5 flex-wrap">
-                  {grab.health.score !== null && (
-                    <span className={`pill ${grab.health.badge === "good" ? "pill-good" : grab.health.badge === "watch" ? "pill-warn" : "pill-bad"}`}>
-                      Health {grab.health.score}
-                    </span>
-                  )}
-                  {grab.health.lastVoltage && <span className="pill pill-muted">{fmtNum(grab.health.lastVoltage.v, 2)} V</span>}
-                  {grab.health.restRemainingMin > 0 && <span className="pill pill-warn">Resting {grab.health.restRemainingMin}m</span>}
-                </div>
-              </div>
-            ) : (
-              <p className="text-sm mt-1" style={{ color: "var(--muted)" }}>
-                Nothing is ready right now.
-              </p>
-            )}
-          </div>
-
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {STATES.map((s) => (
               <Stat key={s} label={s === "needs_attention" ? "Attention" : STATE_LABEL[s]} value={byState[s].length} tone={byState[s].length ? STATE_TONE[s] : undefined} />
@@ -411,6 +410,11 @@ export default async function Home() {
             moreHref="/pit/problems"
           />
         </ToolCard>
+      </div>
+
+      <div className="mt-4">
+        <Link prefetch={false} href="/logs" className="block rounded-xl border p-4 mb-4" style={{ borderColor: "var(--line)", background: "var(--surface)" }}><strong>Robot logs</strong><span className="ml-3 text-sm" style={{ color: "var(--muted)" }}>Open recordings, replay signals, and inspect power analysis →</span></Link>
+        {user && <AccountCard user={user} />}
       </div>
 
       <div className="card mt-4">

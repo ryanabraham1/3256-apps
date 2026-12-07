@@ -63,9 +63,17 @@ test("signed out, a gated page sends you to sign in", async () => {
 });
 
 test("the test user can sign in and reach home", async () => {
-  const { page, errors, close } = await open("/");
+  const { page, errors, close } = await open("/", { width: 320, height: 700 });
   try {
     await expectH1(page, "Team tools");
+    const upNext = page.getByRole("region", { name: "Up next" });
+    for (const name of [/E2E check roller clearance/, "E2E-01"]) {
+      const link = upNext.getByRole("link", { name });
+      await link.waitFor();
+      const box = await link.boundingBox();
+      assert.ok(box.y + box.height <= 700, `${name} is visible before scrolling`);
+    }
+    assert.equal(await page.getByRole("link", { name: "Tasks", exact: true }).getAttribute("href"), "/work/issues");
     assert.notEqual(new URL(page.url()).pathname, "/login", "the test user was sent to sign in");
     await page.screenshot({ path: shotPath("home"), fullPage: true });
     assert.deepEqual(errors, []);
@@ -90,6 +98,26 @@ for (const path of PAGES) {
     }
   });
 }
+
+test("Laptop: Batteries and Tracker use the header navigation", async () => {
+  for (const [route, active] of [["/battery", "Board"], ["/tracker", "Machining"]]) {
+    const { page, close } = await open(route, { width: 1210, height: 916 });
+    try {
+      const nav = page.getByRole("banner").getByRole("navigation", { name: "Primary" });
+      const current = nav.getByRole("link", { name: active, exact: true });
+      await current.waitFor();
+      assert.equal(await current.getAttribute("aria-current"), "page");
+      if (route === "/tracker") {
+        const table = page.getByRole("region", { name: "Parts table" });
+        await page.getByText("Scroll sideways for more columns").waitFor();
+        await table.press("ArrowRight");
+        await page.waitForFunction(() => document.querySelector('[aria-label="Parts table"]')?.scrollLeft > 0);
+      }
+    } finally {
+      await close();
+    }
+  }
+});
 
 test("Phone: account controls, battery search and competition mode fit on Batteries pages", async () => {
   const { page, errors, close } = await open("/battery/log", { width: 320, height: 720 });

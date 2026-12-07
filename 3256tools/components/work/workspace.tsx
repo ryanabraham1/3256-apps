@@ -691,7 +691,6 @@ export function WorkWorkspace() {
           )}
           <div className="work-topbar-right">
             {saving && <span className="work-saving" role="status">Saving…</span>}
-            {!current && section === "projects" && projectLayout === "timeline" && <button className="work-text-button" onClick={() => create("project")} disabled={readOnly}><Icon name="plus" size={15}/> New project</button>}
             <button
               className="work-icon-button"
               aria-label="Open command menu"
@@ -778,7 +777,7 @@ export function WorkWorkspace() {
                       Import
                     </button>
                   )}
-                  {info.kind && info.kind !== "issue" && section !== "views" && (
+                  {info.kind && info.kind !== "issue" && info.kind !== "project" && section !== "views" && (
                     <button
                       className="btn btn-primary"
                       onClick={() => create()}
@@ -895,6 +894,7 @@ export function WorkWorkspace() {
                       Timeline
                     </button>
                   </div>
+                  <button type="button" className="btn btn-primary work-project-create" disabled={readOnly} onClick={() => create("project")}><Icon name="plus" size={15}/> New project</button>
                 </div>
                 {projectLayout === "timeline" ? (
                   <Timeline
@@ -1441,7 +1441,7 @@ export function WorkWorkspace() {
           </form>
         </Modal>
       )}
-      {!readOnly && !editor && !command && !dialog && !current && info?.kind && ["project", "initiative", "document"].includes(info.kind) && (
+      {!readOnly && !editor && !command && !dialog && !current && info?.kind && ["initiative", "document"].includes(info.kind) && (
         <button className="work-fab" onClick={() => create()}>
           <Icon name="plus" size={20} />
           <span>New {KIND_NAMES[info.kind].toLowerCase()}</span>

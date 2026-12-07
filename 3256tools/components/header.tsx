@@ -364,8 +364,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
             </nav>
           </div>
 
-          {/* Desktop nav */}
-          <nav className="hidden xl:flex items-center gap-1" data-tour={NAV.length ? "tabs" : undefined}>
+          {NAV.length > 0 && <nav className="hidden context:flex order-last basis-full items-center gap-1" aria-label="Primary" data-tour="tabs">
             {NAV.map((n) => {
               const active = isActive(n.href, pathname);
               return (
@@ -384,11 +383,11 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
                 </Link>
               );
             })}
-          </nav>
+          </nav>}
 
           <div className="col-start-2 row-start-1 ml-auto flex min-w-0 max-w-full justify-end sm:shrink-0 items-center gap-1 sm:gap-2">
             {canSearch && (
-              <form onSubmit={search} className="hidden xl:block">
+              <form onSubmit={search} className="hidden context:block">
                 <input
                   className="input py-1.5 w-52"
                   style={{ minHeight: 40, fontSize: 15 }}
@@ -403,7 +402,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
             {canSearch && (
               <button
                 type="button"
-                className="xl:hidden flex items-center justify-center w-11 h-11 shrink-0 rounded-full"
+                className="context:hidden flex items-center justify-center w-11 h-11 shrink-0 rounded-full"
                 style={{ color: searchOpen || urlQ ? "var(--purple-dark)" : "var(--muted)", background: searchOpen || urlQ ? "var(--purple-soft)" : "transparent" }}
                 onClick={() => (searchOpen ? clearSearch() : setSearchOpen(true))}
                 aria-label={searchOpen ? "Close search" : `Search ${searchWhat}`}
@@ -456,7 +455,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
           </div>
         </div>
         {canSearch && searchOpen && (
-          <form onSubmit={search} className="xl:hidden px-4 pb-2.5 fade-in">
+          <form onSubmit={search} className="context:hidden px-4 pb-2.5 fade-in">
             <div className="relative">
               <input
                 ref={mobileInput}
@@ -486,7 +485,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
       {/* Mobile bottom tab bar (the home dashboard has none) */}
       {NAV.length > 0 && (
       <nav
-        className="xl:hidden fixed bottom-0 inset-x-0 z-30 border-t pb-safe"
+        className="context:hidden fixed bottom-0 inset-x-0 z-30 border-t pb-safe"
         style={{ background: "var(--surface)", borderColor: "var(--line)" }}
         aria-label="Primary"
         data-tour="tabs"

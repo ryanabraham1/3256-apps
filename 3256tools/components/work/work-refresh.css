@@ -337,9 +337,9 @@
 .work-status-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; margin: 0 32px 14px; background: var(--neutral-soft); border-radius: 12px; align-self: flex-start; width: fit-content; max-width: calc(100% - 64px); }
 .work-status-tabs > button { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--muted); }
 .work-status-tabs > button:hover { color: var(--ink); }
-.work-status-tabs > button[aria-selected="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-sm); }
+.work-status-tabs > button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-sm); }
 .work-status-tabs > button > span { font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--ink); }
-.work-status-tabs > button[aria-selected="true"] > span { background: var(--purple-soft); color: var(--purple-dark); }
+.work-status-tabs > button[aria-pressed="true"] > span { background: var(--purple-soft); color: var(--purple-dark); }
 .work-status-pill { flex: none; min-width: 92px; justify-content: center; }
 
 /* ---- Home ---- */
@@ -481,7 +481,7 @@
   .work-shell .work-content { overflow: visible; }
   .work-shell .work-detail[data-kind="issue"],
   .work-shell .work-project-columns { height: auto; }
-  .work-shell .work-project-tabs { top: 56px; padding-inline: 12px; }
+
   .work-shell .work-toolbar-right { flex-wrap: wrap; gap: 8px; }
   .work-shell .work-toolbar-right > .work-picker { flex: 1 1 120px; }
   .work-shell .work-toolbar-right .work-property-button { width: 100%; min-width: 0; }
@@ -664,9 +664,9 @@
   /* Toolbar */
   .work-shell .work-status-tabs { margin: 0 var(--work-pad) 10px; padding: 2px; gap: 2px; border-radius: 8px; max-width: calc(100% - 2 * var(--work-pad)); }
   .work-shell .work-status-tabs > button { min-height: 26px; padding: 0 9px; border-radius: 6px; font-size: 13px; gap: 6px; }
-  .work-shell .work-status-tabs > button[aria-selected="true"] { font-weight: 500; }
+  .work-shell .work-status-tabs > button[aria-pressed="true"] { font-weight: 500; }
   .work-shell .work-status-tabs > button > span { font-size: 11px; font-weight: 500; padding: 0 5px; background: transparent; color: var(--muted); }
-  .work-shell .work-status-tabs > button[aria-selected="true"] > span { background: transparent; color: var(--muted); }
+  .work-shell .work-status-tabs > button[aria-pressed="true"] > span { background: transparent; color: var(--muted); }
   .work-shell .work-toolbar { padding: 0 var(--work-pad) 10px; gap: 6px; background: var(--surface); }
   .work-shell .work-control,
   .work-shell .work-toolbar-right .work-property-button { min-height: 28px; border-radius: 7px; font-size: 13px; padding: 0 9px; background: transparent; }
@@ -872,7 +872,12 @@
 }
 
 .work-view-options,
-.work-task-pages-compact { display: none; }
+.work-task-pages-compact,
+.work-shell .work-project-properties-phone { display: none; }
+
+@media (min-width: 768px) {
+  .work-shell .work-project-sidebar[data-shown="false"] { display: none; }
+}
 
 @media (max-width: 767px) {
   .work-shell .work-page-tabs {
@@ -897,11 +902,66 @@
   .work-page-heading[data-task-heading="true"] > .work-heading-actions { grid-column: 2; grid-row: 1; }
   .work-heading-actions .work-heading-create-task { display: inline-flex; font-size: 14px; padding-inline: 12px; }
 
+  .work-shell .work-project-create { min-height: 44px; }
+  .work-shell .work-project-tabs {
+    position: static;
+    padding: 4px 12px;
+    gap: 0 2px;
+  }
+  .work-shell .work-project-tabs > button {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 44px;
+    padding-inline: 4px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .work-shell .work-project-tab-actions { gap: 8px; }
+  .work-shell .work-project-tab-actions > button { min-height: 44px; }
+  .work-shell .work-project-properties-desktop,
+  .work-shell .work-project-sidebar[data-phone-shown="false"] { display: none; }
+  .work-shell .work-project-properties-phone { display: inline-flex; }
+  .work-project-properties-heading h2 {
+    scroll-margin-top: calc(var(--app-header-height, 123px) + 16px);
+  }
+  .work-shell .work-project-property-card .work-field {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .work-shell .work-project-property-card .work-property-button { padding-inline: 4px; }
+  .work-shell .work-project-content[data-tab="Issues"] { padding-top: 12px; }
+  .work-project-content[data-tab="Issues"] > .work-section-title { margin-bottom: 8px; }
+  .work-project-content[data-tab="Issues"] > .work-section-title > button { min-height: 44px; }
+
+  .work-shell .work-status-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+    width: auto;
+    margin-bottom: 10px;
+  }
+  .work-shell .work-status-tabs > button {
+    justify-content: center;
+    gap: 3px;
+    padding: 0 2px;
+    font-size: 13px;
+    text-align: center;
+  }
+  .work-shell .work-status-tabs > button > span { padding: 0 4px; font-size: 11px; }
+
   .work-shell .work-issue-toolbar { column-gap: 6px; }
   .work-issue-toolbar > .work-toolbar-count { display: none; }
   .work-issue-toolbar > .work-text-button { order: 1; }
   .work-issue-toolbar .work-view-options { display: inline-flex; }
-  .work-shell .work-issue-toolbar .work-issue-view-controls { order: 2; }
+  .work-shell .work-issue-toolbar .work-issue-view-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    order: 2;
+  }
+  .work-shell .work-issue-view-controls .work-property-button { gap: 4px; padding-inline: 8px; }
+  .work-shell .work-issue-view-controls .work-property-button > svg { display: none; }
+  .work-shell .work-issue-view-controls .work-picker-chevron { opacity: 1; }
+  .work-shell .work-issue-view-controls .work-property-button > span:first-of-type { white-space: normal; text-align: left; }
+  .work-shell .work-issue-view-controls .work-layout-toggle { grid-column: 1 / -1; }
   .work-shell .work-issue-toolbar .work-issue-view-controls[data-open="false"] { display: none; }
 }
 

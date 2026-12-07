@@ -148,6 +148,49 @@ function pageScrollsFirst(box: HTMLDivElement) {
   return () => box.removeEventListener("wheel", onWheel);
 }
 
+function TrackerScroll({ children, className, sheetScroll = false, label, overflowLabel }: {
+  children: React.ReactNode;
+  className: string;
+  sheetScroll?: boolean;
+  label: string;
+  overflowLabel: string;
+}) {
+  const scroll = useRef<HTMLDivElement>(null);
+  const hint = useId();
+  const [hasOverflow, setHasOverflow] = useState(false);
+
+  useEffect(() => {
+    const box = scroll.current;
+    if (!box) return;
+    const measure = () => setHasOverflow(box.clientWidth > 0 && box.scrollWidth > box.clientWidth + 1);
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    if (box.firstElementChild) observer.observe(box.firstElementChild);
+    measure();
+    const detachWheel = sheetScroll ? pageScrollsFirst(box) : undefined;
+    return () => {
+      observer.disconnect();
+      detachWheel?.();
+    };
+  }, [sheetScroll]);
+
+  return (
+    <>
+      {hasOverflow && <p id={hint} className="mb-1 text-xs text-[var(--muted)]"><span aria-hidden>↔ </span>{overflowLabel}</p>}
+      <div
+        ref={scroll}
+        className={className}
+        role="region"
+        aria-label={label}
+        aria-describedby={hasOverflow ? hint : undefined}
+        tabIndex={hasOverflow ? 0 : undefined}
+      >
+        {children}
+      </div>
+    </>
+  );
+}
+
 export function TrackerTable({
   tracker,
   parts: serverJobs,
@@ -667,24 +710,26 @@ export function TrackerTable({
   /** The sheet on desktop: one table that scrolls inside itself, with the header row and the pick, Status and Part columns frozen. */
   function deskTable(body: React.ReactNode, scroll: boolean) {
     return (
-      <div ref={scroll ? pageScrollsFirst : undefined} className={`hidden md:block card overflow-auto ${scroll ? "sheet-scroll" : ""}`} data-tour="tracker-table">
-        <table className="sheet-table text-sm" style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}>
-          <colgroup>
-            {cols.map((c) => (
-              <col key={c.key} style={{ width: c.w }} />
-            ))}
-          </colgroup>
-          <thead>
-            <tr className="text-left eyebrow" style={{ color: "var(--muted)" }}>
+      <div className="hidden md:block" data-tour="tracker-table">
+        <TrackerScroll sheetScroll={scroll} className={`card overflow-auto ${scroll ? "sheet-scroll" : ""}`} label="Parts table" overflowLabel="Scroll sideways for more columns">
+          <table className="sheet-table text-sm" style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}>
+            <colgroup>
               {cols.map((c) => (
-                <th key={c.key} className={`px-2 py-2 font-medium whitespace-nowrap ${c.pin !== undefined ? "pin" : ""}`} style={c.pin !== undefined ? { left: c.pin } : undefined}>
-                  {c.label}
-                </th>
+                <col key={c.key} style={{ width: c.w }} />
               ))}
-            </tr>
-          </thead>
-          <tbody>{body}</tbody>
-        </table>
+            </colgroup>
+            <thead>
+              <tr className="text-left eyebrow" style={{ color: "var(--muted)" }}>
+                {cols.map((c) => (
+                  <th key={c.key} className={`px-2 py-2 font-medium whitespace-nowrap ${c.pin !== undefined ? "pin" : ""}`} style={c.pin !== undefined ? { left: c.pin } : undefined}>
+                    {c.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>{body}</tbody>
+          </table>
+        </TrackerScroll>
       </div>
     );
   }
@@ -744,17 +789,21 @@ export function TrackerTable({
       )}
 
       {/* status chips */}
-      <div className="hscroll no-scrollbar flex gap-2 mb-3 -mx-4 px-4" data-tour="tracker-status">
-        {(["open", "all", "missing", ...(print ? [] : ["nostock"]), ...STATUSES[tracker]] as StatusFilter[]).map((s) => {
-          const n = counts.get(s) ?? 0;
-          if (s !== "open" && s !== "all" && !n && status !== s) return null;
-          return (
-            <button key={s} type="button" className="tile tile-chip text-sm" data-selected={status === s} onClick={() => setStatus(s)}>
-              {s === "open" ? "Still to make" : s === "all" ? "All" : s === "missing" ? "Needs info" : s === "nostock" ? "Out of stock" : STATUS_LABEL[s]}{" "}
-              <span className="font-semibold" style={{ color: s === "missing" ? "var(--warn)" : s === "nostock" ? "var(--bad)" : "var(--muted)" }}>{n}</span>
-            </button>
-          );
-        })}
+      <div className="mb-3" data-tour="tracker-status">
+        <TrackerScroll className="overflow-x-auto no-scrollbar" label="Tracker status filters" overflowLabel="Scroll sideways for more statuses">
+          <div className="flex w-max gap-2">
+            {(["open", "all", "missing", ...(print ? [] : ["nostock"]), ...STATUSES[tracker]] as StatusFilter[]).map((s) => {
+              const n = counts.get(s) ?? 0;
+              if (s !== "open" && s !== "all" && !n && status !== s) return null;
+              return (
+                <button key={s} type="button" className="tile tile-chip text-sm" data-selected={status === s} aria-pressed={status === s} onClick={() => setStatus(s)}>
+                  {s === "open" ? "Still to make" : s === "all" ? "All" : s === "missing" ? "Needs info" : s === "nostock" ? "Out of stock" : STATUS_LABEL[s]}{" "}
+                  <span className="font-semibold" style={{ color: s === "missing" ? "var(--warn)" : s === "nostock" ? "var(--bad)" : "var(--muted)" }}>{n}</span>
+                </button>
+              );
+            })}
+          </div>
+        </TrackerScroll>
       </div>
 
       {status === "in_progress" && (() => {

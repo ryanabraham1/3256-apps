@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@theme { --breakpoint-context: 72rem; }
+
 :root {
   color-scheme: light;
   --ink: #15171c;
@@ -385,12 +387,12 @@ select.cell:hover, select.cell:focus {
 /* sized to fit between the sticky top bar and the page's bottom padding (the phone/tablet tab bar below xl),
    so scrolling the page all the way down never tucks the header row under the top bar */
 .sheet-scroll { max-height: calc(100dvh - var(--app-header-height, 56px) - 8px - 88px - env(safe-area-inset-bottom)); }
-@media (min-width: 1280px) { .sheet-scroll { max-height: calc(100dvh - var(--app-header-height, 56px) - 8px - 64px); } }
+@media (min-width: 72rem) { .sheet-scroll { max-height: calc(100dvh - var(--app-header-height, 56px) - 8px - 64px); } }
 .sheet-table thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); box-shadow: inset 0 -1px 0 var(--line); }
 .sheet-table thead th.pin { z-index: 3; }
 /* The tracker's bar for picked rows stays on screen above the phone tab bar while the sheet scrolls. */
 .bulk-bar { position: sticky; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 20; box-shadow: 0 6px 24px rgb(0 0 0 / 0.12); }
-@media (min-width: 1280px) { .bulk-bar { bottom: 12px; } }
+@media (min-width: 72rem) { .bulk-bar { bottom: 12px; } }
 /* Shift-clicking pick boxes shouldn't highlight the text between them. */
 .pick-box { cursor: pointer; user-select: none; }
 .sheet-table .group-row td { padding: 14px 0 6px; background: var(--paper); border-top: 1px solid var(--line); }
@@ -486,7 +488,7 @@ select.cell:hover, select.cell:focus {
   width: auto;
   bottom: calc(88px + env(safe-area-inset-bottom));
 }
-@media (min-width: 1280px) {
+@media (min-width: 72rem) {
   .tour-card[data-placement="bottom"] { bottom: 24px; left: auto; right: 24px; width: 360px; }
 }
 .tour-dots { display: flex; gap: 4px; }
@@ -513,7 +515,7 @@ select.cell:hover, select.cell:focus {
   font-size: 14px;
 }
 .tour-toast a { color: var(--purple); text-decoration: underline; white-space: nowrap; }
-@media (min-width: 1280px) {
+@media (min-width: 72rem) {
   .tour-paused, .tour-toast { bottom: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
