@@ -493,7 +493,7 @@ export function Collection({
                 <div className="work-card-progress-head">
                   <b>{pct}% complete</b>
                   <span>
-                    {doneCount} of {children.length} tasks done
+                    {doneCount} of {children.length} {children.length === 1 ? "task" : "tasks"} done
                   </span>
                 </div>
                 <div className="work-progress work-progress-split" aria-hidden>

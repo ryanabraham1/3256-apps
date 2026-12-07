@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { addPart, autoMatchParts, cacheStl, deletePart, importSheet, saveSubsystems, setPartStatus, setPartsStatus, updatePart, updateParts } from "@/app/parts-actions";
 import { count, pickAll, pickRows } from "@/lib/pick";
@@ -64,6 +64,15 @@ function noStock(j: FabPart, stock: Stock): string | null {
 }
 const NO_SUBSYSTEM = "No subsystem";
 const JUST_ADDED = "__just_added__";
+
+/** A screen wide enough for every sheet column without hiding the low-use ones. */
+const WIDE_SHEET = "(min-width: 1440px)";
+function subscribeWideSheet(onChange: () => void) {
+  const media = window.matchMedia(WIDE_SHEET);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+const isWideSheet = () => window.matchMedia(WIDE_SHEET).matches;
 
 /** What a part still needs before someone can make it (form field → label). Finished parts need nothing. */
 function missing(j: FabPart): { field: string; label: string }[] {
@@ -225,6 +234,15 @@ export function TrackerTable({
   const [toolsOpen, setToolsOpen] = useState(false);
   const filtersId = useId();
   const toolsId = useId();
+  const wideSheet = useSyncExternalStore(subscribeWideSheet, isWideSheet, () => false);
+  const toolsButton = useRef<HTMLButtonElement>(null);
+  /** Escape closes "Import & more" and puts focus back on its button. */
+  const closeToolsOnEscape = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || !toolsOpen) return;
+    e.stopPropagation();
+    setToolsOpen(false);
+    toolsButton.current?.focus();
+  };
   const [edit, setEdit] = useState<FabJob | "new" | null>(null);
   const [deleting, setDeleting] = useState<FabJob | null>(null);
   const [moving, setMoving] = useState<FabJob | null>(null);
@@ -470,7 +488,7 @@ export function TrackerTable({
   const shownIds = groups.flatMap(([, rows]) => rows.map((j) => j.id));
 
   /** The sheet's columns, in its order. The pick boxes, Status and Part stay put while the rest scrolls. */
-  const cols: { key: string; label: React.ReactNode; w: number; pin?: number; render: (j: FabPart) => React.ReactNode }[] = [
+  const allCols: { key: string; label: React.ReactNode; w: number; pin?: number; render: (j: FabPart) => React.ReactNode }[] = [
     {
       key: "pick",
       label: (
@@ -526,7 +544,7 @@ export function TrackerTable({
       ),
     },
     { key: "pri", label: "Priority", w: 72, render: (j) => <DropCell part={j} field="priority" value={j.priority === null ? "" : `#${j.priority}`} choices={PRIORITIES.map((p) => `#${p}`)} save={(v) => v.replace("#", "")} strict /> },
-    { key: "bot", label: "Bot", w: 110, render: (j) => <DropCell part={j} field="bot" value={j.bot} choices={lists.bot} /> },
+    { key: "bot", label: "Bot", w: 140, render: (j) => <DropCell part={j} field="bot" value={j.bot} choices={lists.bot} /> },
     { key: "sub", label: "Subsystem", w: 140, render: (j) => <DropCell part={j} field="subsystem" value={j.subsystem} choices={lists.subsystem} /> },
     { key: "qty", label: "Qty", w: 56, render: (j) => <Cell part={j} field="quantity" value={String(j.quantity)} numeric missing={lacks(j, "quantity")} /> },
     { key: "spare", label: "Spare", w: 60, render: (j) => <Cell part={j} field="spare_qty" value={j.spare_qty ? String(j.spare_qty) : ""} numeric /> },
@@ -597,6 +615,9 @@ export function TrackerTable({
     },
     { key: "notes", label: "Notes", w: 260, render: (j) => <Cell part={j} field="notes" value={j.notes} /> },
   ];
+  // Below 1440px the rarely edited Spare and Kind columns step aside (they're still in the ✎ form), so Bot,
+  // Subsystem and the stock columns get the room.
+  const cols = wideSheet ? allCols : allCols.filter((c) => c.key !== "spare" && c.key !== "kind");
 
 
   /** Add parts by name into a group: they show at once, saved in the background, with the group's bot and subsystem. */
@@ -832,20 +853,35 @@ export function TrackerTable({
         <button type="button" className="btn btn-ghost px-2 text-sm sm:hidden" aria-controls={filtersId} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
           Filters{bot || subsystem || machine ? ` (${[bot, subsystem, machine].filter(Boolean).length})` : ""}
         </button>
-        {/* Phones: Tools opens the add row and the sheet actions. Computers keep the add row out and open only the actions. */}
-        <button type="button" className="btn btn-ghost px-2 text-sm sm:px-4 sm:order-last" data-tour="tracker-tools" aria-controls={toolsId} aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}>
-          Tools
-        </button>
-        <div id={filtersId} className={`${filtersOpen ? "grid" : "hidden"} w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-none`}>
+        {/* On a phone the open filters drop to their own row under the buttons. */}
+        <div id={filtersId} className={`${filtersOpen ? "grid" : "hidden"} max-sm:order-last w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-none`}>
           <FilterSelect label="Bot" value={bot} onChange={setBot} options={bots} />
           <FilterSelect label="Subsystem" value={subsystem} onChange={setSubsystem} options={subsystems} />
           <FilterSelect label={print ? "Material" : "Machine"} value={machine} onChange={setMachine} options={machines} />
         </div>
+        {/* Phones: this opens the add row and the sheet actions. Computers keep the add row out and open only the actions. */}
+        <button
+          ref={toolsButton}
+          type="button"
+          className="btn btn-ghost px-2 text-sm sm:px-3 gap-1.5"
+          style={toolsOpen ? { background: "var(--purple-soft)", borderColor: "var(--purple)", color: "var(--purple-dark)" } : undefined}
+          data-tour="tracker-tools"
+          aria-controls={toolsId}
+          aria-expanded={toolsOpen}
+          onClick={() => setToolsOpen((open) => !open)}
+          onKeyDown={closeToolsOnEscape}
+        >
+          Import &amp; more
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`transition-transform ${toolsOpen ? "rotate-180" : ""}`}>
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
       </div>
 
       {/* Add parts like typing a row into the sheet. Phones open all of this from Tools; computers only the sheet actions. */}
-      <div id={toolsId} className={`${toolsOpen ? "block" : "hidden"} sm:block card p-2 mb-4`}>
-        <div className={`${toolsOpen ? "flex" : "hidden"} flex-wrap gap-2 mb-2`} data-tour="tracker-actions">
+      <div id={toolsId} className={`${toolsOpen ? "block" : "hidden"} sm:block card p-2 mb-4`} onKeyDown={closeToolsOnEscape}>
+        {/* The STL actions on 3D print work on the picked parts, so they stay out on a computer. */}
+        <div className={`${toolsOpen || print ? "flex" : "hidden"} flex-wrap gap-2 mb-2`} data-tour="tracker-actions">
           {!print && <AutoMatchButton />}
           {print && (
             <StlTools
@@ -860,12 +896,16 @@ export function TrackerTable({
               }}
             />
           )}
-          <button type="button" className="btn btn-ghost text-sm flex-1 sm:flex-none" aria-expanded={editingSubsystems} onClick={() => setEditingSubsystems((v) => !v)}>
-            Subsystems
-          </button>
-          <button type="button" className="btn btn-ghost text-sm flex-1 sm:flex-none" onClick={() => setImporting(true)}>
-            Import from sheet
-          </button>
+          {toolsOpen && (
+            <>
+              <button type="button" className="btn btn-ghost text-sm flex-1 sm:flex-none" aria-expanded={editingSubsystems} onClick={() => setEditingSubsystems((v) => !v)}>
+                Subsystems
+              </button>
+              <button type="button" className="btn btn-ghost text-sm flex-1 sm:flex-none" onClick={() => setImporting(true)}>
+                Import from sheet
+              </button>
+            </>
+          )}
         </div>
         <div
           data-tour="tracker-add"
@@ -927,7 +967,11 @@ export function TrackerTable({
 
       {total === 0 ? (
         <Empty>
-          Nothing on the {TRACKER_LABEL[tracker].toLowerCase()} tracker yet. Copy the rows (with the header) out of the team sheet and use Import from sheet, add parts one at a time, or{" "}
+          Nothing on the {print ? "3D printing" : "machining"} tracker yet. Copy the rows (with the header) out of the team sheet and{" "}
+          <button type="button" className="underline" style={{ color: "var(--purple)" }} onClick={() => setImporting(true)}>
+            import them from the sheet
+          </button>
+          , add parts one at a time, or{" "}
           <Link href="/tracker/designs" className="underline" style={{ color: "var(--purple)" }}>
             load them from Onshape
           </Link>
@@ -2064,10 +2108,10 @@ function FileCell({ file }: { file: string }) {
   );
 }
 
-function TextField({ name, label, value, list, placeholder }: { name: string; label: string; value: string; list?: string; placeholder?: string }) {
+function TextField({ name, label, value, list, placeholder, autoFocus }: { name: string; label: string; value: string; list?: string; placeholder?: string; autoFocus?: boolean }) {
   return (
     <Field label={label}>
-      <input name={name} className="input" defaultValue={value} list={list} placeholder={placeholder} autoComplete="off" />
+      <input name={name} className="input" defaultValue={value} list={list} placeholder={placeholder} autoComplete="off" data-autofocus={autoFocus || undefined} />
     </Field>
   );
 }
@@ -2180,7 +2224,7 @@ function JobForm({
         {j && <input type="hidden" name="id" value={j.id} />}
         <input type="hidden" name="tracker" value={tracker} />
         <input type="hidden" name="by" value={person} />
-        <TextField name="name" label="Part # / name" value={v("name")} placeholder="0201_Mounting_Plate" />
+        <TextField name="name" label="Part # / name" value={v("name")} placeholder="0201_Mounting_Plate" autoFocus={!job} />
         <div className="grid grid-cols-2 gap-2">
           <Field label="Status">
             <select name="status" className="input" defaultValue={j?.status ?? "not_started"}>

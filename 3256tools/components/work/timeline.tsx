@@ -243,7 +243,7 @@ export function Timeline({
                   {slots.map(({ m, left, lane, width: labelWidth }) => {
                     const status = milestoneProgress(m, items);
                     const overdue = !status.complete && m.data.due! < now;
-                    const title = `${m.title} · ${dateLabel(m.data.due)} · ${status.completed}/${status.total} tasks done${status.complete ? " · Done" : overdue ? " · Overdue" : ""}`;
+                    const title = `${m.title} · ${dateLabel(m.data.due)} · ${status.completed}/${status.total} ${status.total === 1 ? "task" : "tasks"} done${status.complete ? " · Done" : overdue ? " · Overdue" : ""}`;
                     return (
                       <div key={m.id} className="wtl-milestone">
                         <button

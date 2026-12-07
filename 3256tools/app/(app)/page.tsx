@@ -201,15 +201,16 @@ export default async function Home() {
               <Link prefetch={false} href="/work/projects" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="Projects" value={workProjects.length} /></Link>
             </div>
           )}
-          <div className="grid grid-cols-3 gap-2">
+          {/* Below 360px three tiles across wrap their text onto three lines; stack them as one-line rows instead. */}
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2">
             {[
               ["/work/my-issues", "My work", "Assigned to you"],
               ["/work/inbox", "Inbox", "Updates & mentions"],
               ["/work/documents", "Documents", "Team notes & plans"],
             ].map(([href, label, description]) => (
-              <Link prefetch={false} key={href} href={href} className="rounded-lg p-3 min-w-0 hover:bg-[var(--paper)]" style={{ border: "1px solid var(--line)" }}>
-                <span className="flex items-center justify-between gap-1 text-sm font-semibold">{label}<span aria-hidden className="hidden sm:inline">→</span></span>
-                <span className="block text-xs mt-1" style={{ color: "var(--muted)" }}>{description}</span>
+              <Link prefetch={false} key={href} href={href} className="rounded-lg p-3 max-[359px]:py-2 max-[359px]:min-h-11 max-[359px]:flex max-[359px]:items-center max-[359px]:gap-2 min-w-0 hover:bg-[var(--paper)]" style={{ border: "1px solid var(--line)" }}>
+                <span className="flex items-center justify-between gap-1 text-sm font-semibold shrink-0">{label}<span aria-hidden className="hidden sm:inline">→</span></span>
+                <span className="block text-xs mt-1 max-[359px]:mt-0" style={{ color: "var(--muted)" }}>{description}</span>
               </Link>
             ))}
           </div>

@@ -170,7 +170,7 @@ test("Phone: Machining prioritizes parts, with filters, tools and bulk actions a
     await filters.click();
     await page.getByRole("combobox", { name: "Machine", exact: true }).waitFor();
     await filters.click();
-    const tools = page.getByRole("button", { name: "Tools", exact: true });
+    const tools = page.getByRole("button", { name: "Import & more", exact: true });
     await tools.click();
     await page.getByRole("button", { name: "Import from sheet" }).waitFor();
     await page.getByPlaceholder("+ Part name, or paste a list").waitFor();

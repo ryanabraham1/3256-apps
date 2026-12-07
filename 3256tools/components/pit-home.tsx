@@ -66,8 +66,18 @@ export function PitHome({
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
             {PHASES.map((p) => {
               const n = live.filter((i) => i.phase === p).length;
+              // An empty checklist can't be started: point at Setup instead of showing a dead tile.
+              if (!n)
+                return (
+                  <Link key={p} href="/pit/setup" prefetch={false} className="tile text-left" style={{ borderStyle: "dashed" }}>
+                    <span className="block font-semibold" style={{ color: "var(--muted)" }}>{PHASE_LABEL[p]}</span>
+                    <span className="block text-xs mt-0.5" style={{ color: "var(--purple-dark)" }}>
+                      Add checks in Setup <span aria-hidden>→</span>
+                    </span>
+                  </Link>
+                );
               return (
-                <button key={p} type="button" className="tile text-left" data-selected={phase === p} onClick={() => setPhase(phase === p ? null : p)} disabled={!n}>
+                <button key={p} type="button" className="tile text-left" data-selected={phase === p} onClick={() => setPhase(phase === p ? null : p)}>
                   <span className="block font-semibold">{PHASE_LABEL[p]}</span>
                   <span className="block text-xs mt-0.5" style={{ color: "var(--muted)" }}>
                     {n} {n === 1 ? "check" : "checks"}

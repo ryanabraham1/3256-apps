@@ -169,7 +169,7 @@ export const TOURS: Tour[] = [
         path: "/tracker",
         target: ['[data-tour="tracker-add"]', '[data-tour="tracker-tools"]'],
         title: "Add parts like the sheet",
-        body: "Type a part name in the add row and press Enter (on a phone, open Tools first). Fill in what's outlined. Paste a list of names to add them all, or paste rows copied from the team sheet to import them.",
+        body: "Type a part name in the add row and press Enter (on a phone, open Import & more first). Fill in what's outlined. Paste a list of names to add them all, or paste rows copied from the team sheet to import them.",
       },
       {
         section: "Machining & 3D print",
@@ -182,15 +182,15 @@ export const TOURS: Tour[] = [
         section: "Machining & 3D print",
         path: "/tracker",
         target: ['[data-tour="tracker-actions"]', '[data-tour="tracker-tools"]'],
-        title: "Tools for the whole sheet",
-        body: "Open Tools for these actions. Auto-match stock links parts to what's on the rack (parts you matched by hand are left alone). Subsystems edits the list, Import from sheet brings in rows, and Add part opens the full form.",
+        title: "Import & more",
+        body: "Open Import & more for these actions. Auto-match stock links parts to what's on the rack (parts you matched by hand are left alone). Subsystems edits the list, Import from sheet brings in rows, and Add part opens the full form.",
       },
       {
         section: "Machining & 3D print",
         path: "/tracker/print",
         target: ['[data-tour="tracker-actions"]', '[data-tour="tracker-tools"]'],
         title: "3D printing works the same",
-        body: "Same table, with material instead of machine. Open Tools to see the STL actions. Get STLs from Onshape saves each part's STL once, and Download selected zips the picked parts' STLs, named with how many to print.",
+        body: "Same table, with material instead of machine. The STL actions sit above the table (on a phone, under Import & more). Get STLs from Onshape saves each part's STL once, and Download selected zips the picked parts' STLs, named with how many to print.",
       },
       {
         section: "Board",
