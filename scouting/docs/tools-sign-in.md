@@ -40,9 +40,9 @@ that person signs in again ("Sign in again" on the dashboard) for it to take eff
    `SCOUTING_APP_URL=<scouting origin>` (comma-separate several, e.g. add
    `http://localhost:5173` for local work). Apply its migration
    `20261208170000_scouting_lead.sql`.
-3. Scouting: `npx supabase secrets set TOOLS_SIGN_IN_SECRET=<secret>`, deploy the
-   `tools-sign-in` function and push migration `20261208170000_tools_sign_in.sql`. Set
-   `VITE_TOOLS_URL` only if 3256 Tools isn't at `https://3256tools.vercel.app`.
-
-Order matters: the migration makes `select_scouter` refuse unsigned names, so ship the secret,
-the function and both frontends before (or together with) pushing it.
+3. Scouting: `npx supabase secrets set TOOLS_SIGN_IN_SECRET=<secret>`, push migration
+   `20261207234738_tools_sign_in.sql` and deploy the `tools-sign-in` function. Set
+   `VITE_TOOLS_URL` (Vercel env) if 3256 Tools isn't at `https://3256tools.vercel.app`.
+4. Last, after both frontends are live and a sign-in works: push
+   `20261208170100_select_scouter_requires_tools_sign_in.sql`, which makes `select_scouter`
+   refuse names a device didn't sign in as.

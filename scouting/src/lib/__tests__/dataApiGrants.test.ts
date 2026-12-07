@@ -15,7 +15,8 @@ const MIGRATION_PATHS = [
   'supabase/migrations/20261019121000_board_record_grants.sql',
   'supabase/migrations/20261104120000_autoscout_jobs.sql',
   'supabase/migrations/20261107120000_autoscout_commands.sql',
-  'supabase/migrations/20261208170000_tools_sign_in.sql',
+  'supabase/migrations/20261207234738_tools_sign_in.sql',
+  'supabase/migrations/20261208170100_select_scouter_requires_tools_sign_in.sql',
 ].map((p) => join(ROOT, p));
 
 type TablePrivilege = 'select' | 'insert' | 'update' | 'delete';
