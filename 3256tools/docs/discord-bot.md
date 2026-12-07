@@ -3,15 +3,15 @@
 Teammates post a project update to 3256tools without leaving Discord:
 
 - **`/update project:<pick> text:<update>`**: the project autocompletes from active projects
-  (open ones first).
+  (open ones first). The bot's reply is private; the update goes to the updates webhook
+  channel (`DISCORD_WEBHOOK_URL`) like one posted on the site, so the team sees it there.
 - **Right-click a message → Apps → Post to 3256tools**: a form opens with the message text
   (editable, mentions shown as names) and a project list (the 25 most recently changed active
   projects). The update gets a "View on Discord" link back to the message. It's credited to
   the message's author when their Discord account is linked, otherwise to whoever posted it.
   Attachments aren't copied (Discord's file links expire); the link back reaches them.
-- Updates that come from Discord are **not** sent to the updates webhook
-  (`DISCORD_WEBHOOK_URL`); they'd only repeat what's already in Discord. Updates posted on
-  the site still are.
+- A message cross-posted with **Post to 3256tools** is **not** sent to the updates webhook:
+  it's already in Discord, so it would only repeat. Site updates and `/update` are.
 - Discord formatting carries over (`discordToMarkdown` in `lib/discord.ts`): bold, italics,
   strikethrough, code and code blocks, headings, lists, quotes (`>` and `>>>`), links and line
   breaks. Mentions become `@name`, channels a link, custom emoji `:name:`, timestamps a UTC

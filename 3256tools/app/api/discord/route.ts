@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import {
   COMMAND_NAMES,
   InteractionType,
@@ -23,6 +24,7 @@ import {
   findProjects,
   memberForDiscord,
 } from "@/lib/discord-server";
+import { postDiscordUpdate } from "@/lib/work-updates";
 
 // Discord's interactions endpoint (Developer Portal → General Information → Interactions
 // Endpoint URL). Every request is signed by Discord; nothing here uses a browser session,
@@ -109,8 +111,11 @@ async function handle(interaction: Interaction, origin: string) {
     const project = await findProject(option("project"));
     if (!project) return reply("Couldn't find that project. Pick one from the list as you type.");
     if (!text || text.length > 4000) return reply("Enter an update of 1–4,000 characters.");
-    // Not sent to the updates webhook: it came from Discord, so it would only repeat there.
     await addProjectUpdate(project.id, member, text);
+    // Only the poster sees the reply, so it goes to the updates channel like a site update.
+    // The text is sent as typed: Discord renders its own formatting.
+    const typed = option("text").trim();
+    after(() => postDiscordUpdate(project.title, member.name, typed));
     return reply(`Posted to **${project.title}**: <${projectUrl(project.id)}>`);
   }
 
