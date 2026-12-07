@@ -3,13 +3,20 @@
 Teammates post a project update to 3256tools without leaving Discord:
 
 - **`/update project:<pick> text:<update>`**: the project autocompletes from active projects
-  (open ones first). The update is also sent to the updates webhook (`DISCORD_WEBHOOK_URL`),
-  the same as one posted on the site.
+  (open ones first).
 - **Right-click a message → Apps → Post to 3256tools**: a form opens with the message text
-  (editable) and a project list (the 25 most recently changed active projects). The update
-  gets a "View on Discord" link back to the message. It isn't sent to the webhook again,
-  since it's already in Discord. It's credited to the message's author when their Discord
-  account is linked, otherwise to whoever posted it.
+  (editable, mentions shown as names) and a project list (the 25 most recently changed active
+  projects). The update gets a "View on Discord" link back to the message. It's credited to
+  the message's author when their Discord account is linked, otherwise to whoever posted it.
+  Attachments aren't copied (Discord's file links expire); the link back reaches them.
+- Updates that come from Discord are **not** sent to the updates webhook
+  (`DISCORD_WEBHOOK_URL`); they'd only repeat what's already in Discord. Updates posted on
+  the site still are.
+- Discord formatting carries over (`discordToMarkdown` in `lib/discord.ts`): bold, italics,
+  strikethrough, code and code blocks, headings, lists, quotes (`>` and `>>>`), links and line
+  breaks. Mentions become `@name`, channels a link, custom emoji `:name:`, timestamps a UTC
+  date. Underline, spoilers and `-#` subtext have no equivalent on the site and keep just their
+  text.
 - **`/link`**: replies (only to you) with a 15-minute link. Open it, sign in to 3256tools,
   click **Link account**. Your Discord account then posts as you. `/discord/link` also has
   **Unlink Discord**.

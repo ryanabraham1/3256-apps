@@ -1,8 +1,9 @@
-import { after } from "next/server";
 import {
   COMMAND_NAMES,
   InteractionType,
   crossPostBody,
+  discordToMarkdown,
+  type DiscordUser,
   messageUrl,
   modalValues,
   postModal,
@@ -10,6 +11,7 @@ import {
   projectChoices,
   readPostModalId,
   reply,
+  resolveDiscordTokens,
   signLinkToken,
   verifyDiscordRequest,
 } from "@/lib/discord";
@@ -21,13 +23,12 @@ import {
   findProjects,
   memberForDiscord,
 } from "@/lib/discord-server";
-import { postDiscordUpdate } from "@/lib/work-updates";
 
 // Discord's interactions endpoint (Developer Portal → General Information → Interactions
 // Endpoint URL). Every request is signed by Discord; nothing here uses a browser session,
 // so the proxy lets it through (lib/work-session.ts). Setup: docs/discord-bot.md.
 
-type User = { id: string; username?: string; global_name?: string | null };
+type User = DiscordUser;
 type Option = { name: string; value?: string; focused?: boolean };
 type Interaction = {
   type: number;
@@ -41,7 +42,10 @@ type Interaction = {
     target_id?: string;
     options?: Option[];
     components?: Parameters<typeof modalValues>[0];
-    resolved?: { messages?: Record<string, { id: string; content?: string; author: User }> };
+    resolved?: {
+      users?: Record<string, User>;
+      messages?: Record<string, { id: string; content?: string; author: User; mentions?: User[] }>;
+    };
   };
 };
 
@@ -98,13 +102,15 @@ async function handle(interaction: Interaction, origin: string) {
   if (!member.canWrite) return reply(VIEW_ONLY);
 
   if (interaction.type === InteractionType.COMMAND && data.name === COMMAND_NAMES.update) {
-    const text = option("text").trim();
+    const text = discordToMarkdown(option("text"), {
+      guildId: interaction.guild_id,
+      users: Object.values(data.resolved?.users ?? {}),
+    });
     const project = await findProject(option("project"));
     if (!project) return reply("Couldn't find that project. Pick one from the list as you type.");
     if (!text || text.length > 4000) return reply("Enter an update of 1–4,000 characters.");
+    // Not sent to the updates webhook: it came from Discord, so it would only repeat there.
     await addProjectUpdate(project.id, member, text);
-    // Nothing else in Discord shows a /update, so it goes to the updates channel like one posted on the site.
-    after(() => postDiscordUpdate(project.title, member.name, text));
     return reply(`Posted to **${project.title}**: <${projectUrl(project.id)}>`);
   }
 
@@ -113,7 +119,9 @@ async function handle(interaction: Interaction, origin: string) {
     if (!message) return reply("Couldn't read that message.");
     const projects = await findProjects();
     if (!projects.length) return reply("There are no active projects on 3256tools.");
-    return postModal(postModalId(message.id, message.author.id), projects, message.content ?? "");
+    // Mentions and emoji shown as names in the form; formatting is converted on submit.
+    const text = resolveDiscordTokens(message.content ?? "", { guildId: interaction.guild_id, users: message.mentions });
+    return postModal(postModalId(message.id, message.author.id), projects, text);
   }
 
   if (interaction.type === InteractionType.MODAL_SUBMIT) {
@@ -121,13 +129,13 @@ async function handle(interaction: Interaction, origin: string) {
     if (!target || !interaction.guild_id || !interaction.channel_id) return reply("That form has expired. Try again.");
     const values = modalValues(data.components ?? []);
     const project = await findProject(values.project ?? "");
-    const text = (values.text ?? "").trim();
+    const text = discordToMarkdown(values.text ?? "", { guildId: interaction.guild_id });
     if (!project) return reply("That project is no longer available.");
     if (!text) return reply("The update can't be empty.");
     // Credit whoever wrote the message when they have a linked account; otherwise whoever posted it.
     const author = target.authorId === user.id ? member : ((await memberForDiscord(target.authorId)) ?? member);
     const url = messageUrl(interaction.guild_id, interaction.channel_id, target.messageId);
-    // The message is already in Discord, so it isn't mirrored back to the updates channel.
+    // Not sent to the updates webhook: the message is already in Discord.
     await addProjectUpdate(project.id, author, crossPostBody(text, url));
     return reply(`Posted to **${project.title}**${author === member ? "" : ` as ${author.name}`}: <${projectUrl(project.id)}>`);
   }

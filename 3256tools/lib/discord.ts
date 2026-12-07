@@ -172,3 +172,80 @@ export function modalValues(components: { type: number; component?: ModalCompone
   }
   return out;
 }
+
+export type DiscordUser = { id: string; username?: string; global_name?: string | null; member?: { nick?: string | null } };
+type MentionContext = { guildId?: string; users?: DiscordUser[] };
+
+function displayName(u: DiscordUser) {
+  return u.member?.nick || u.global_name || u.username || "user";
+}
+
+function formatTimestamp(seconds: number, style: string) {
+  const d = new Date(seconds * 1000);
+  if (Number.isNaN(d.getTime())) return "";
+  const date = d.toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" });
+  const time = d.toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+  return style === "d" || style === "D" ? date : style === "t" || style === "T" ? `${time} UTC` : `${date}, ${time} UTC`;
+}
+
+/** Discord's <@id>, <#id>, <:emoji:id> and <t:…> tokens as readable text; the rest stays as written. */
+export function resolveDiscordTokens(text: string, { guildId, users = [] }: MentionContext = {}) {
+  const names = new Map(users.map((u) => [u.id, displayName(u)]));
+  return text
+    .replace(/<@!?(\d+)>/g, (_, id) => `@${names.get(id) ?? "user"}`)
+    .replace(/<@&\d+>/g, "@role")
+    .replace(/<#(\d+)>/g, (_, id) => (guildId ? `[#channel](https://discord.com/channels/${guildId}/${id})` : "#channel"))
+    .replace(/<a?:(\w+):\d+>/g, ":$1:")
+    .replace(/<\/([\w -]+):\d+>/g, "/$1")
+    .replace(/<t:(-?\d+)(?::([tTdDfFR]))?>/g, (_, s, style = "f") => formatTimestamp(Number(s), style));
+}
+
+/**
+ * Turns Discord-flavoured markdown into the GitHub markdown the site renders (react-markdown +
+ * remark-gfm), so a cross-posted message looks the way it did in Discord. Code is left alone.
+ */
+export function discordToMarkdown(text: string, context: MentionContext = {}) {
+  const out: string[] = [];
+  let fenced = false;
+  let quoteRest = false;
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  lines.forEach((raw, n) => {
+    if (/^\s*```/.test(raw)) {
+      fenced = !fenced;
+      out.push(quoteRest ? `> ${raw}` : raw);
+      return;
+    }
+    if (fenced) {
+      out.push(quoteRest ? `> ${raw}` : raw);
+      return;
+    }
+    let line = raw;
+    // ">>> " quotes everything after it; "> " quotes just its line.
+    const multi = /^>>> ?(.*)$/.exec(line);
+    if (multi) {
+      quoteRest = true;
+      line = multi[1];
+    }
+    const quoted = quoteRest || /^> /.test(line);
+    let body = quoteRest ? line : line.replace(/^> /, "");
+    body = body.replace(/^-# /, ""); // subtext: no equivalent, keep the words
+    // Outside inline code: underline and spoilers have no markdown equivalent, so keep the text.
+    body = body
+      .split(/(`+[^`]*`+)/)
+      .map((part, i) =>
+        i % 2
+          ? part
+          : resolveDiscordTokens(part, context)
+              .replace(/__(.+?)__/g, "$1")
+              .replace(/\|\|(.+?)\|\|/g, "$1"),
+      )
+      .join("");
+    const next = lines[n + 1];
+    // Discord shows every line break; markdown joins lines unless they end in two spaces.
+    const hardBreak = next !== undefined && next.trim() !== "" && body.trim() !== "";
+    out.push((quoted ? `> ${body}` : body) + (hardBreak ? "  " : ""));
+    // A quote line followed by plain text would swallow it in markdown; end the quote.
+    if (quoted && !quoteRest && next !== undefined && next.trim() !== "" && !/^>/.test(next)) out.push("");
+  });
+  return out.join("\n").trim();
+}

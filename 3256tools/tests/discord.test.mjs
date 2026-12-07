@@ -68,3 +68,29 @@ test("the cross-post modal round-trips its message and values", () => {
     "Mounted\n\n[View on Discord](https://discord.com/channels/1/2/3)",
   );
 });
+
+test("Discord formatting becomes the markdown the site renders", async () => {
+  const { discordToMarkdown, resolveDiscordTokens } = await import("../lib/discord.ts");
+  const users = [{ id: "111111111111111111", username: "ryan", global_name: "Ryan", member: { nick: "Ry" } }];
+  // Every Discord line break is kept.
+  assert.equal(discordToMarkdown("line one\nline two\n\npara"), "line one  \nline two\n\npara");
+  // A "> " quote covers only its own line; ">>> " covers the rest.
+  assert.equal(discordToMarkdown("> quoted\nnot quoted"), "> quoted  \n\nnot quoted");
+  assert.equal(discordToMarkdown(">>> a\nb"), "> a  \n> b");
+  // Same syntax passes through; Discord-only syntax keeps its text.
+  assert.equal(discordToMarkdown("**bold** *it* ~~gone~~ __under__ ||secret||"), "**bold** *it* ~~gone~~ under secret");
+  assert.equal(discordToMarkdown("-# small print"), "small print");
+  assert.equal(discordToMarkdown("# Title\n- one\n- two"), "# Title  \n- one  \n- two");
+  // Code is left exactly as written, including __ and line breaks.
+  assert.equal(discordToMarkdown("`__init__`"), "`__init__`");
+  assert.equal(discordToMarkdown("```py\ndef __init__():\n  pass\n```"), "```py\ndef __init__():\n  pass\n```");
+  // Mentions, channels, emoji and timestamps.
+  assert.equal(
+    resolveDiscordTokens("<@111111111111111111> <@!222222222222222222> <@&3> <#444> <:shipit:555> <t:1800000000:D>", {
+      guildId: "9",
+      users,
+    }),
+    "@Ry @user @role [#channel](https://discord.com/channels/9/444) :shipit: Jan 15, 2027",
+  );
+  assert.equal(discordToMarkdown("hi <@111111111111111111>", { users }), "hi @Ry");
+});
