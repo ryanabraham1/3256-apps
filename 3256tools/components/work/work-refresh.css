@@ -605,7 +605,7 @@
 .work-command-results > button[data-active] { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 
 /* ---- Compact on a computer ----
-   With a mouse and keyboard the workspace is dense and flat: 13px type, 36px rows, hairlines
+   With a mouse and keyboard the workspace is dense and flat: 13px type, 44px rows, hairlines
    in place of cards, and it fills the window under the header. Phones keep the big type and
    44px touch targets above. */
 @media (min-width: 768px) {
@@ -685,17 +685,17 @@
   /* Task list: one flat sheet, group headings as bands */
   .work-shell .work-list { padding: 0 0 32px; gap: 0; border-top: 1px solid var(--line); }
   .work-shell .work-list > section { background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
-  .work-shell .work-group-heading { position: sticky; top: 44px; z-index: 2; min-height: 34px; padding: 0 var(--work-pad); gap: 8px; font-size: 13px; background: color-mix(in srgb, var(--ink) 3%, var(--surface)); border-bottom: 1px solid var(--work-row-line); }
+  .work-shell .work-group-heading { position: sticky; top: 44px; z-index: 2; min-height: 38px; padding: 0 var(--work-pad); gap: 8px; font-size: 13px; background: color-mix(in srgb, var(--ink) 3%, var(--surface)); border-bottom: 1px solid var(--work-row-line); }
   .work-shell .work-group-heading h3 { font-size: 13px; font-weight: 500; }
   .work-shell .work-group-toggle { min-height: 28px; gap: 8px; }
   .work-shell .work-group-count, .work-shell .work-group-heading > span:last-of-type { font-size: 12px; font-weight: 400; }
-  .work-shell .work-issue-row { min-height: 36px; padding: 0 var(--work-pad); gap: 8px; border-top: 0; border-bottom: 1px solid var(--work-row-line); }
-  .work-shell .work-row-title { font-size: 13px; font-weight: 500; line-height: 36px; }
+  .work-shell .work-issue-row { min-height: 44px; padding: 0 var(--work-pad); gap: 10px; border-top: 0; border-bottom: 1px solid var(--work-row-line); }
+  .work-shell .work-row-title { font-size: 13.5px; font-weight: 500; line-height: 44px; }
   .work-shell .work-row-title:hover { color: var(--ink); }
-  .work-shell .work-code { font-size: 12px; min-width: 52px; }
-  .work-shell .work-row-project, .work-shell .work-row-date { font-size: 12px; }
-  .work-shell .work-chip { font-size: 11.5px; padding: 1px 8px; background: transparent; }
-  .work-shell .work-avatar-small { width: 20px; height: 20px; font-size: 9px; font-weight: 600; }
+  .work-shell .work-code { font-size: 12.5px; min-width: 56px; }
+  .work-shell .work-row-project, .work-shell .work-row-date { font-size: 12.5px; }
+  .work-shell .work-chip { font-size: 12px; padding: 2px 9px; background: transparent; }
+  .work-shell .work-avatar-small { width: 22px; height: 22px; font-size: 9.5px; font-weight: 600; }
   .work-shell .work-row-status-picker, .work-shell .work-row-status-picker .work-property-button { width: 24px; }
   .work-shell .work-row-status-picker .work-property-button,
   .work-shell .work-row-prop .work-property-button { min-height: 26px; border-radius: 6px; }

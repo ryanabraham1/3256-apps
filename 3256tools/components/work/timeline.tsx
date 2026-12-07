@@ -9,7 +9,12 @@ import { useItemMenuShow } from "./item-menu";
 import "./work-timeline.css";
 
 const DAY = 86_400_000;
-const SIDE = 280;
+const SIDE = 248;
+/** Row geometry, in px from the top of a row: the date bar, a line of milestone markers, then their labels in up to two lines. */
+const BAR_TOP = 14;
+const MARK_TOP = 46;
+const LABEL_TOP = 66;
+const LANE = 20;
 const ZOOMS = [
   { value: "week", label: "Weeks", px: 28 },
   { value: "month", label: "Months", px: 9 },
@@ -61,10 +66,12 @@ export function Timeline({
   // Whole season plus some breathing room; snap the start to a Monday so week lines line up.
   const rawMin = Math.min(today - 21 * DAY, ...dates) - 7 * DAY;
   const min = rawMin - ((new Date(rawMin).getUTCDay() + 6) % 7) * DAY;
-  const max = Math.max(today + 45 * DAY, ...dates) + 14 * DAY;
-  const days = (max - min) / DAY;
-  const fitPx = Math.max(2, (paneWidth - SIDE - 4) / days);
+  const seasonEnd = Math.max(today + 45 * DAY, ...dates) + 14 * DAY;
+  const fitPx = Math.max(2, (paneWidth - SIDE) / ((seasonEnd - min) / DAY));
   const pxPerDay = zoom === "fit" ? fitPx : ZOOMS.find((z) => z.value === zoom)!.px;
+  // A short season still fills the pane: the calendar runs on to the right edge.
+  const max = Math.max(seasonEnd, min + Math.ceil((paneWidth - SIDE) / pxPerDay) * DAY);
+  const days = (max - min) / DAY;
   const width = Math.round(days * pxPerDay);
   const x = (t: number) => ((t - min) / DAY) * pxPerDay;
 
@@ -109,7 +116,7 @@ export function Timeline({
           ))}
         </div>
         <button className="wtl-today-button" onClick={jumpToday}>
-          <Icon name="target" size={16} /> Jump to today
+          <Icon name="target" size={14} /> Today
         </button>
         <div className="wtl-legend" aria-label="Milestone key">
           <span><MilestoneIcon complete /> Done</span>
@@ -126,7 +133,7 @@ export function Timeline({
               <div className="wtl-months">
                 {months.map((m, i) => (
                   <span key={m.t} data-alt={i % 2 === 1} style={{ left: m.left, width: m.width }}>
-                    {m.width > m.label.length * 8.5 + 20 ? m.label : ""}
+                    {m.width > m.label.length * 7.5 + 16 ? m.label : ""}
                   </span>
                 ))}
               </div>
@@ -156,26 +163,23 @@ export function Timeline({
             const lanesUsed = slots.some((s) => s.width && s.lane === 1) ? 2 : slots.some((s) => s.width) ? 1 : 0;
             const undated = stages.filter((m) => !m.data.due);
             const barLeft = start !== null ? x(start) : 0;
-            const barWidth = start !== null && end !== null ? Math.max(28, x(end + DAY) - barLeft) : 0;
+            const barWidth = start !== null && end !== null ? Math.max(20, x(end + DAY) - barLeft) : 0;
             const lead = items.find((i) => i.id === p.data.assignee)?.title;
-            const rowHeight = 76 + (stages.some((m) => m.data.due) ? 24 + lanesUsed * 26 : 0) + (undated.length ? 40 : 0);
+            const dated = stages.some((m) => m.data.due);
+            const rowHeight = 56 + (dated ? 14 + lanesUsed * LANE : 0) + (undated.length ? 28 : 0);
             return (
               <div className="wtl-row" key={p.id} style={{ minHeight: rowHeight }}>
                 <div className="wtl-side">
                   <button className="wtl-project" onContextMenu={menuFor(p)} onClick={() => openProject(p)} onDoubleClick={() => onPreview && onOpen(p)}>
                     <span className="wtl-project-icon" style={{ color }}>
-                      <Icon name={p.data.icon || "projects"} size={18} />
+                      <Icon name={p.data.icon || "projects"} size={14} />
                     </span>
-                    <span className="wtl-project-text">
-                      <b>{p.title}</b>
-                      <span>
-                        {tasks.length ? `${pct}% · ${tasks.filter(done).length} of ${tasks.length} tasks done` : "No tasks yet"}
-                      </span>
-                    </span>
+                    <b>{p.title}</b>
+                    {lead && <Avatar small name={lead} />}
                   </button>
                   <div className="wtl-side-meta">
                     <StatusPill status={p.data.status || "Planned"} />
-                    {lead && <Avatar small name={lead} />}
+                    <span>{tasks.length ? `${pct}% · ${tasks.filter(done).length}/${tasks.length} done` : "No tasks yet"}</span>
                   </div>
                 </div>
                 <div className="wtl-track" style={{ width }}>
@@ -189,8 +193,8 @@ export function Timeline({
                   {start !== null && end !== null && (
                     <button
                       className="wtl-bar"
-                      data-narrow={barWidth < 190}
-                      style={{ left: barLeft, width: barWidth, ["--bar" as string]: color }}
+                      data-narrow={barWidth < 170}
+                      style={{ left: barLeft, top: BAR_TOP, width: barWidth, ["--bar" as string]: color }}
                       onClick={() => openProject(p)}
                       onContextMenu={menuFor(p)}
                       onDoubleClick={() => onPreview && onOpen(p)}
@@ -199,10 +203,17 @@ export function Timeline({
                       <span className="wtl-bar-fill" style={{ width: `${pct}%` }} />
                       <span className="wtl-bar-label">
                         <b>{p.title}</b>
-                        <span>
-                          {p.data.start ? dateLabel(p.data.start) : "No start"} – {p.data.due ? dateLabel(p.data.due) : "No end"}
-                        </span>
+                        {(p.data.start || p.data.due) && (
+                          <span>
+                            {p.data.start ? dateLabel(p.data.start) : "No start"} – {p.data.due ? dateLabel(p.data.due) : "No end"}
+                          </span>
+                        )}
                       </span>
+                    </button>
+                  )}
+                  {start === null && !dated && (
+                    <button className="wtl-nodates" style={{ left: x(today) + 14, top: BAR_TOP }} onClick={() => openProject(p)}>
+                      No dates yet. Set a start and target
                     </button>
                   )}
                   {slots.map(({ m, left, lane, width: labelWidth }) => {
@@ -213,20 +224,20 @@ export function Timeline({
                       <div key={m.id} className="wtl-milestone">
                         <button
                           className="wtl-marker"
-                          style={{ left }}
+                          style={{ left, top: MARK_TOP }}
                           onClick={() => onOpen(m)}
                           onContextMenu={(e) => milestoneMenu.show(m, e)}
                           title={title}
                           aria-label={title}
                         >
-                          <MilestoneIcon percent={status.percent} complete={status.complete} overdue={overdue} size={16} />
+                          <MilestoneIcon percent={status.percent} complete={status.complete} overdue={overdue} size={13} />
                         </button>
                         {labelWidth > 0 && (
                           <button
                             className="wtl-milestone-label"
                             data-overdue={overdue}
                             data-done={status.complete}
-                            style={{ left: left - 2, top: 98 + lane * 26, width: labelWidth }}
+                            style={{ left: left + 7, top: LABEL_TOP + lane * LANE, width: labelWidth }}
                             onClick={() => onOpen(m)}
                             onContextMenu={(e) => milestoneMenu.show(m, e)}
                             title={title}
@@ -236,12 +247,12 @@ export function Timeline({
                             <small>{dateLabel(m.data.due)}</small>
                           </button>
                         )}
-                        {labelWidth > 0 && <span className="wtl-stem" style={{ left, top: 82, height: 16 + lane * 26 }} />}
+                        {labelWidth > 0 && <span className="wtl-stem" style={{ left, top: MARK_TOP + 18, height: LABEL_TOP - MARK_TOP - 8 + lane * LANE }} />}
                       </div>
                     );
                   })}
                   {!!undated.length && (
-                    <div className="wtl-undated" style={{ left: Math.max(8, x(today) - 120), top: rowHeight - 44 }}>
+                    <div className="wtl-undated" style={{ left: Math.max(8, x(today) + 14), top: rowHeight - 28 }}>
                       <span>No date:</span>
                       {undated.map((m) => (
                         <button key={m.id} onClick={() => onOpen(m)} onContextMenu={(e) => milestoneMenu.show(m, e)}>
