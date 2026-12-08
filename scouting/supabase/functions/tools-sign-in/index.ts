@@ -12,7 +12,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const SIGN_IN_SECRET = Deno.env.get("TOOLS_SIGN_IN_SECRET") ?? "";
+// Trimmed: a pasted secret often picks up a trailing newline or space.
+const SIGN_IN_SECRET = (Deno.env.get("TOOLS_SIGN_IN_SECRET") ?? "").trim();
 
 function json(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
