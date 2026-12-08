@@ -14,6 +14,7 @@ import { it, expect, beforeAll, afterAll } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   adminClient,
+  allowScoutName,
   anonClient,
   signInAnon,
   seedEvent,
@@ -48,6 +49,7 @@ it('switching names on a device keeps the first name its own row + reports', asy
   await signInAnon(device);
 
   // 1. Pick "Test 5" and scout a match under it (through the real RPC).
+  await allowScoutName(device, NAME_A);
   const { data: a, error: aErr } = await device.rpc('select_scouter', {
     p_event_key: EVENT,
     p_name: NAME_A,
@@ -74,6 +76,7 @@ it('switching names on a device keeps the first name its own row + reports', asy
   expect(rErr, rErr?.message).toBeNull();
 
   // 2. Switch the SAME device to "Test 2".
+  await allowScoutName(device, NAME_B);
   const { data: b, error: bErr } = await device.rpc('select_scouter', {
     p_event_key: EVENT,
     p_name: NAME_B,

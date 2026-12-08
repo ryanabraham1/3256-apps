@@ -53,6 +53,9 @@ export default async function globalSetup(): Promise<void> {
           name: `sb-${projectRef}-auth-token`,
           value: JSON.stringify(data.session),
         },
+        // Past the 3256 Tools sign-in wall as a lead (src/auth/toolsSignIn.ts).
+        // pickScouter() signs in as a specific scout name when a flow needs one.
+        { name: 'tools_sign_in', value: JSON.stringify({ name: 'E2E Lead', lead: true }) },
       ],
     });
   }

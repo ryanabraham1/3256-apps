@@ -515,7 +515,7 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
           </Button>
         )}
       </div>
-        {onLock ? <div id="lock-dashboard" className="lead-setting-row"><div><h3>Lock lead dashboard</h3><p>Ask for the lead PIN again on this device</p></div><Button variant="outline" onClick={onLock}>Lock dashboard</Button></div> : null}
+        {onLock ? <div id="lock-dashboard" className="lead-setting-row"><div><h3>Sign out</h3><p>Sign this device out of 3256 Tools</p></div><Button variant="outline" onClick={onLock}>Sign out</Button></div> : null}
         <ValidationTool eventKey={activeEvent} />
       </div></section>
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
