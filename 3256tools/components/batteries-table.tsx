@@ -147,7 +147,7 @@ export function BatteriesTable({ items }: { items: BatteryWithHealth[] }) {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="display text-2xl truncate">{b.name}</p>
-                    <p className="text-xs mt-0.5 truncate" style={{ color: "var(--muted)" }}>{b.brand_model || "—"} · {b.capacity_ah} Ah · {b.cycle_count} cyc</p>
+                    <p className="text-xs mt-0.5 truncate" style={{ color: "var(--muted)" }}>{b.brand_model || "—"} · {b.capacity_ah} Ah{b.cycle_count != null && ` · ${b.cycle_count} cyc`}</p>
                   </div>
                   <HealthPill badge={h.badge} score={h.score} />
                 </div>
@@ -157,12 +157,12 @@ export function BatteriesTable({ items }: { items: BatteryWithHealth[] }) {
                   {h.latestBeak ? (
                     <span className="chip">Beak {fmtNum(h.latestBeak.voltage, 2)} V · {fmtNum(h.latestBeak.internal_resistance_mohm)} mΩ · {timeAgo(h.latestBeak.at, now)}</span>
                   ) : (
-                    <span className="chip">no Beak</span>
+                    <span className="chip">No Beak</span>
                   )}
                   {h.latestCba ? (
                     <span className="chip">CBA <CbaValue c={h.latestCba} /> · {timeAgo(h.latestCba.at, now)}</span>
                   ) : (
-                    <span className="chip">no CBA</span>
+                    <span className="chip">No CBA</span>
                   )}
                 </div>
               </Link>
@@ -200,7 +200,7 @@ export function BatteriesTable({ items }: { items: BatteryWithHealth[] }) {
                 <td className="px-3 py-2.5"><HealthPill badge={h.badge} score={h.score} /></td>
                 <td className="px-3 py-2.5"><StatusPill status={b.status} /></td>
                 <td className="px-3 py-2.5"><StatePill state={b.state} /></td>
-                <td className="px-3 py-2.5 mono">{b.cycle_count}</td>
+                <td className="px-3 py-2.5 mono">{b.cycle_count ?? "—"}</td>
                 <td className="px-3 py-2.5 mono text-xs">
                   {h.latestBeak ? (
                     <>

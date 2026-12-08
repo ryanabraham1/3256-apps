@@ -637,11 +637,12 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     >
       <header className="rl-heading">
         <div>
-          <p className="eyebrow">Software · FRC 3256</p>
-          <h1 className="display text-3xl sm:text-4xl">Robot logs</h1>
+          <p className="eyebrow">Robot logs</p>
+          <h1 className="display text-3xl sm:text-4xl">Recordings</h1>
+          <p id="rl-connect-note">Connect Mayhem to auto-upload logs from team laptops</p>
         </div>
         <div className="rl-heading-actions">
-          <button className="btn btn-ghost" onClick={() => setConnecting(true)}>
+          <button className="btn btn-ghost" title="Give a team laptop an upload token so Mayhem sends its robot logs here" aria-describedby="rl-connect-note" onClick={() => setConnecting(true)}>
             Connect Mayhem
           </button>
           <label className={`btn btn-primary ${busy ? "is-busy" : ""}`}>
@@ -676,13 +677,16 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
               Refresh
             </button>
           </div>
-          <input
-            className="input rl-filter"
-            placeholder="Filter"
-            aria-label="Filter team recordings"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          {/* Nothing to filter until something is uploaded. */}
+          {logs.length > 0 && (
+            <input
+              className="input rl-filter"
+              placeholder="Filter"
+              aria-label="Filter team recordings"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          )}
           <div className="rl-library-list">
             {loadingLibrary && <p className="rl-note">Loading recordings…</p>}
             {groups.map(([label, items]) => (
@@ -1135,8 +1139,8 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                   />
                 </svg>
               </span>
-              <h2>{busy ? "Reading the recording…" : "Pick a recording from the library"}</h2>
-              <p>or drop a .wpilog here</p>
+              <h2>{busy ? "Reading the recording…" : logs.length || loadingLibrary ? "Pick a recording from the library" : "No recordings yet"}</h2>
+              <p>{busy || logs.length || loadingLibrary ? "or drop a .wpilog here" : "Open a .wpilog, drop one here, or connect Mayhem."}</p>
               {fileInput}
             </label>
           )}

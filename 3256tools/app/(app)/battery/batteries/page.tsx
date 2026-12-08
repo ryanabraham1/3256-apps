@@ -12,9 +12,9 @@ export default async function BatteriesPage() {
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow" style={{ color: "var(--muted)" }}>
-            Roster
+            Batteries
           </p>
-          <h1 className="display text-3xl sm:text-[34px]">Batteries</h1>
+          <h1 className="display text-3xl sm:text-[34px]">All batteries</h1>
         </div>
         <div className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
           <a href="/api/export/batteries" className="btn btn-ghost px-2 sm:px-4 text-xs sm:text-sm shrink-0">

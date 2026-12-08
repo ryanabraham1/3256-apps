@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { dateLabel, done, milestoneProgress, progress, today as todayKey, type WorkItem } from "@/lib/work";
 import { laneSlots } from "@/lib/work-timeline";
 import { Avatar, Empty } from "./collections";
@@ -16,9 +16,9 @@ const MARK_TOP = 46;
 const LABEL_TOP = 66;
 const LANE = 20;
 const ZOOMS = [
-  { value: "week", label: "Weeks", px: 28 },
-  { value: "month", label: "Months", px: 9 },
-  { value: "fit", label: "Whole season", px: 0 },
+  { value: "week", label: "Weeks", short: "Weeks", px: 28 },
+  { value: "month", label: "Months", short: "Months", px: 9 },
+  { value: "fit", label: "Whole season", short: "Season", px: 0 },
 ] as const;
 type Zoom = (typeof ZOOMS)[number]["value"];
 
@@ -46,14 +46,25 @@ export function Timeline({
   const menuFor = useItemMenuShow();
   const [zoom, setZoom] = useState<Zoom>("month");
   const scroller = useRef<HTMLDivElement>(null);
-  const [paneWidth, setPaneWidth] = useState(1100);
+  const scrollHintId = useId();
+  const [geometry, setGeometry] = useState({ paneWidth: 1100, projectWidth: SIDE });
+  // How far the calendar is scrolled, so the first month's name stays readable beside the project column.
+  const [scrollX, setScrollX] = useState(0);
+  const scrollFrame = useRef(0);
+  const { paneWidth, projectWidth } = geometry;
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setPaneWidth(el.clientWidth));
+    const ro = new ResizeObserver(() => {
+      const paneWidth = el.clientWidth;
+      const projectWidth = sideWidth(el);
+      setGeometry((previous) => previous.paneWidth === paneWidth && previous.projectWidth === projectWidth
+        ? previous
+        : { paneWidth, projectWidth });
+    });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [projects.length]);
 
   const now = todayKey();
   const today = utc(now);
@@ -67,20 +78,22 @@ export function Timeline({
   const rawMin = Math.min(today - 21 * DAY, ...dates) - 7 * DAY;
   const min = rawMin - ((new Date(rawMin).getUTCDay() + 6) % 7) * DAY;
   const seasonEnd = Math.max(today + 45 * DAY, ...dates) + 14 * DAY;
-  const fitPx = Math.max(2, (paneWidth - SIDE) / ((seasonEnd - min) / DAY));
+  const trackWidth = Math.max(1, paneWidth - projectWidth);
+  const fitPx = trackWidth / ((seasonEnd - min) / DAY);
   const pxPerDay = zoom === "fit" ? fitPx : ZOOMS.find((z) => z.value === zoom)!.px;
   // A short season still fills the pane: the calendar runs on to the right edge.
-  const max = Math.max(seasonEnd, min + Math.ceil((paneWidth - SIDE) / pxPerDay) * DAY);
+  const max = zoom === "fit" ? seasonEnd : Math.max(seasonEnd, min + Math.ceil(trackWidth / pxPerDay) * DAY);
   const days = (max - min) / DAY;
   const width = Math.round(days * pxPerDay);
   const x = (t: number) => ((t - min) / DAY) * pxPerDay;
+  const overflow = projectWidth + width > paneWidth + 1;
 
   // Keep today in view when the page opens or the zoom changes.
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollLeft = Math.max(0, x(today) - (el.clientWidth - sideWidth(el)) / 3);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zoom, projects.length]);
+  }, [zoom, projects.length, projectWidth]);
 
   if (!projects.length) return <Empty title="No projects yet" description="Create a project to start planning your roadmap." icon="timeline" />;
 
@@ -96,10 +109,6 @@ export function Timeline({
   for (let t = min; t < max; t += 7 * DAY) weeks.push(t);
   const showWeekLabels = pxPerDay * 7 >= 36;
 
-  function openProject(p: WorkItem) {
-    if (onPreview) onPreview(p);
-    else onOpen(p);
-  }
   function jumpToday() {
     const el = scroller.current;
     if (el) el.scrollTo({ left: Math.max(0, x(today) - (el.clientWidth - sideWidth(el)) / 3), behavior: "smooth" });
@@ -110,13 +119,15 @@ export function Timeline({
       <div className="wtl-toolbar">
         <div className="wtl-zoom" role="group" aria-label="Timeline zoom">
           {ZOOMS.map((z) => (
-            <button key={z.value} aria-pressed={zoom === z.value} onClick={() => setZoom(z.value)}>
-              {z.label}
+            <button key={z.value} aria-pressed={zoom === z.value} aria-label={z.label} onClick={() => setZoom(z.value)}>
+              {/* Phones show the short name so the zoom and Today fit on one line. */}
+              <span className="wtl-label-long">{z.label}</span>
+              <span className="wtl-label-short" aria-hidden>{z.short}</span>
             </button>
           ))}
         </div>
-        <button className="wtl-today-button" onClick={jumpToday}>
-          <Icon name="target" size={14} /> Today
+        <button className="wtl-today-button" aria-label="Today" title="Scroll to today" onClick={jumpToday}>
+          <Icon name="target" size={14} /> <span className="wtl-label-long">Today</span>
         </button>
         <div className="wtl-legend" aria-label="Milestone key">
           <span><MilestoneIcon complete /> Done</span>
@@ -125,23 +136,37 @@ export function Timeline({
         </div>
       </div>
 
-      <div className="wtl-scroll" ref={scroller}>
-        <div className="wtl-grid" style={{ width: SIDE + width }}>
+      {overflow && <p className="wtl-scroll-hint" id={scrollHintId}><span aria-hidden>↔</span> Scroll sideways to see more</p>}
+      <div
+        className="wtl-scroll"
+        ref={scroller}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          cancelAnimationFrame(scrollFrame.current);
+          scrollFrame.current = requestAnimationFrame(() => setScrollX(el.scrollLeft));
+        }}
+        role="region" aria-label="Project timeline" aria-describedby={overflow ? scrollHintId : undefined} tabIndex={overflow ? 0 : undefined}>
+        <div className="wtl-grid" style={{ width: projectWidth + width }}>
           <div className="wtl-head">
             <div className="wtl-corner">Project</div>
             <div className="wtl-head-track" style={{ width }}>
               <div className="wtl-months">
-                {months.map((m, i) => (
-                  <span key={m.t} data-alt={i % 2 === 1} style={{ left: m.left, width: m.width }}>
-                    {m.width > m.label.length * 7.5 + 16 ? m.label : ""}
-                  </span>
-                ))}
+                {months.map((m, i) => {
+                  // A month partly behind the project column prints its name in the part still showing,
+                  // and only when the whole name fits there.
+                  const shift = Math.max(0, scrollX - m.left);
+                  return (
+                    <span key={m.t} data-alt={i % 2 === 1} style={{ left: m.left, width: m.width, paddingLeft: 8 + shift }}>
+                      {m.width - shift > m.label.length * 7.5 + 16 ? m.label : ""}
+                    </span>
+                  );
+                })}
               </div>
               <div className="wtl-weeks">
                 {weeks.map((t) => (
                   <span key={t} style={{ left: x(t) }}>
-                    {/* Leave room for the Today pill instead of printing a date under it. */}
-                    {showWeekLabels && Math.abs(x(t) + 8 - x(today)) > 40 ? new Date(t).getUTCDate() : ""}
+                    {/* Leave room for the Today pill, and skip dates half-hidden behind the project column. */}
+                    {showWeekLabels && Math.abs(x(t) + 8 - x(today)) > 40 && x(t) >= scrollX - 2 ? new Date(t).getUTCDate() : ""}
                   </span>
                 ))}
               </div>
@@ -165,12 +190,13 @@ export function Timeline({
             const barLeft = start !== null ? x(start) : 0;
             const barWidth = start !== null && end !== null ? Math.max(20, x(end + DAY) - barLeft) : 0;
             const lead = items.find((i) => i.id === p.data.assignee)?.title;
+            const dateRange = (p.data.start || p.data.due) && `${dateLabel(p.data.start) || "No start"} – ${dateLabel(p.data.due) || "No end"}`;
             const dated = stages.some((m) => m.data.due);
             const rowHeight = 56 + (dated ? 14 + lanesUsed * LANE : 0) + (undated.length ? 28 : 0);
             return (
               <div className="wtl-row" key={p.id} style={{ minHeight: rowHeight }}>
                 <div className="wtl-side">
-                  <button className="wtl-project" onContextMenu={menuFor(p)} onClick={() => openProject(p)} onDoubleClick={() => onPreview && onOpen(p)}>
+                  <button className="wtl-project" onContextMenu={menuFor(p)} onClick={() => onOpen(p)}>
                     <span className="wtl-project-icon" style={{ color }}>
                       <Icon name={p.data.icon || "projects"} size={14} />
                     </span>
@@ -181,6 +207,7 @@ export function Timeline({
                     <StatusPill status={p.data.status || "Planned"} />
                     <span>{tasks.length ? `${pct}% · ${tasks.filter(done).length}/${tasks.length} done` : "No tasks yet"}</span>
                   </div>
+                  {dateRange && <span className="wtl-project-dates">{dateRange}</span>}
                 </div>
                 <div className="wtl-track" style={{ width }}>
                   <span className="wtl-past" style={{ width: x(today) }} />
@@ -195,31 +222,28 @@ export function Timeline({
                       className="wtl-bar"
                       data-narrow={barWidth < 170}
                       style={{ left: barLeft, top: BAR_TOP, width: barWidth, ["--bar" as string]: color }}
-                      onClick={() => openProject(p)}
+                      onClick={() => onOpen(p)}
                       onContextMenu={menuFor(p)}
-                      onDoubleClick={() => onPreview && onOpen(p)}
-                      title={`${p.title}: ${dateLabel(p.data.start) || "?"} – ${dateLabel(p.data.due) || "?"} · ${pct}% done`}
+                      aria-label={`Open ${p.title}${dateRange ? `, ${dateRange}` : ""}`}
+                      title={`${p.title}${dateRange ? `: ${dateRange}` : ""} · ${pct}% done`}
                     >
                       <span className="wtl-bar-fill" style={{ width: `${pct}%` }} />
                       <span className="wtl-bar-label">
                         <b>{p.title}</b>
-                        {(p.data.start || p.data.due) && (
-                          <span>
-                            {p.data.start ? dateLabel(p.data.start) : "No start"} – {p.data.due ? dateLabel(p.data.due) : "No end"}
-                          </span>
-                        )}
+                        {dateRange && <span>{dateRange}</span>}
                       </span>
                     </button>
                   )}
                   {start === null && !dated && (
-                    <button className="wtl-nodates" style={{ left: x(today) + 14, top: BAR_TOP }} onClick={() => openProject(p)}>
-                      No dates yet. Set a start and target
+                    <button className="wtl-nodates" style={{ left: x(today) + 14, top: BAR_TOP }} aria-label="Set dates" onClick={() => (onPreview ?? onOpen)(p)}>
+                      <span className="wtl-label-long">No dates yet. Set a start and target</span>
+                      <span className="wtl-label-short" aria-hidden>Set dates</span>
                     </button>
                   )}
                   {slots.map(({ m, left, lane, width: labelWidth }) => {
                     const status = milestoneProgress(m, items);
                     const overdue = !status.complete && m.data.due! < now;
-                    const title = `${m.title} · ${dateLabel(m.data.due)} · ${status.completed}/${status.total} tasks done${status.complete ? " · Done" : overdue ? " · Overdue" : ""}`;
+                    const title = `${m.title} · ${dateLabel(m.data.due)} · ${status.completed}/${status.total} ${status.total === 1 ? "task" : "tasks"} done${status.complete ? " · Done" : overdue ? " · Overdue" : ""}`;
                     return (
                       <div key={m.id} className="wtl-milestone">
                         <button

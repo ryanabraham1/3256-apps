@@ -1,9 +1,9 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { LogOut, Wifi, WifiOff } from 'lucide-react';
-import { useSession, clearCachedScout } from '@/auth/useSession';
+import { useSession } from '@/auth/useSession';
 import { useActiveEvent } from '@/dash/useActiveEvent';
 import { useOnline } from '@/sync/useOnline';
-import { forgetScouterName, markScouterLoggedOut } from '@/roster/selectScouter';
+import { confirmSignOut, signOutDevice } from '@/auth/toolsSignIn';
 import { StationMenu } from '@/components/StationMenu';
 import { Button } from '@/components/ui/button';
 import NotificationPermissionPrompt from '@/capture/NotificationPermissionPrompt';
@@ -31,9 +31,8 @@ export function ScoutHeader({
 
   function changeScouter(): void {
     if (onChangeScouter) return onChangeScouter();
-    forgetScouterName();
-    markScouterLoggedOut();
-    clearCachedScout();
+    if (!confirmSignOut()) return;
+    signOutDevice();
     navigate('/scout');
   }
 
@@ -50,11 +49,11 @@ export function ScoutHeader({
             <Button
               data-testid="scout-logout"
               variant="outline"
-              aria-label={`Change scouter ${name}`}
+              aria-label={`Sign out ${name}`}
               className="min-h-11 gap-2 rounded-xl px-3"
               onClick={changeScouter}
             >
-              <LogOut className="size-5 shrink-0" /> Change scouter
+              <LogOut className="size-5 shrink-0" /> Sign out
             </Button>
             <NotificationPermissionPrompt />
           </StationMenu>

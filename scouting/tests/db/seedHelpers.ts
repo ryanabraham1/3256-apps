@@ -119,6 +119,23 @@ export async function dropEvent(admin: SupabaseClient, eventKey: string): Promis
   await admin.rpc('delete_event', { p_event_key: eventKey });
 }
 
+/**
+ * Record a 3256 Tools sign-in for this client's anonymous user, as the
+ * tools-sign-in Edge Function does, so select_scouter accepts `name`.
+ */
+export async function allowScoutName(client: SupabaseClient, name: string): Promise<void> {
+  const { data, error: userErr } = await client.auth.getUser();
+  if (userErr || !data.user) throw new Error(`allowScoutName: no session (${userErr?.message})`);
+  const { error } = await adminClient().rpc('complete_tools_sign_in', {
+    p_auth_uid: data.user.id,
+    p_name: name,
+    p_is_lead: false,
+    p_jti: `test_${crypto.randomUUID().replace(/-/g, '')}`,
+    p_expires_at: new Date(Date.now() + 120_000).toISOString(),
+  });
+  if (error) throw new Error(`allowScoutName(${name}) failed: ${error.message}`);
+}
+
 export interface AnonMember {
   client: SupabaseClient;
   scoutId: string;
@@ -136,6 +153,7 @@ export async function joinAsScout(
 ): Promise<AnonMember> {
   const client = anonClient();
   const uid = await signInAnon(client);
+  await allowScoutName(client, name);
   const { data: scout, error } = await client.rpc('select_scouter', {
     p_event_key: eventKey,
     p_name: name,
@@ -163,6 +181,7 @@ export async function selectScoutsWith(
 ): Promise<Record<string, string>> {
   const scouts: Record<string, string> = {};
   for (const name of names) {
+    await allowScoutName(client, name);
     const { data, error } = await client.rpc('select_scouter', {
       p_event_key: eventKey,
       p_name: name,

@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { deleteWorkUpdate, editWorkUpdate } from "@/app/work-actions";
 import { useWork } from "./work-provider";
 import { activeWorkItems, dateLabel, today, done, milestoneProgress, uniqueStatuses, PRIORITIES, progress, type WorkData, type WorkEvent, type WorkItem, type WorkKind } from "@/lib/work";
@@ -7,7 +7,7 @@ import { Avatar, LabelPicker, Labels, Empty } from "./collections";
 import { DEFAULT_ISSUE_VIEW, IssueBrowser, type IssueView } from "./issue-browser";
 import { RichText } from "./detail";
 import { CommitInput, EntitySelect, Field } from "./editor";
-import { Icon, MilestoneIcon, PriorityIcon, PROJECT_ICONS, StatusIcon } from "./icons";
+import { Icon, MilestoneIcon, PriorityIcon, PROJECT_ICONS, StatusIcon, statusLabel } from "./icons";
 import type { IssueActions } from "./issue-menu";
 import { useItemMenuShow } from "./item-menu";
 import { MilestoneAdd, useMilestoneMenu, type MilestoneActions } from "./milestone-menu";
@@ -29,8 +29,11 @@ function ProjectEmblemPicker({ icon, color, disabled, onChange }: { icon?: strin
 function healthLabel(health: string) { return ({offTrack:"Off track", atRisk:"At risk", onTrack:"On track"} as Record<string,string>)[health] || health; }
 
 type Tab = "Overview" | "Activity" | "Issues" | "Updates";
-export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, onPatch, onComment, onOpen, onCreate, onArchive, onDelete, milestoneActions, issueActions, preview = false }: {
+export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, onPatch, onComment, onOpen, onCreate, onArchive, onDelete, milestoneActions, issueActions, preview = false, onBack, backLabel = "Back to Projects" }: {
   preview?: boolean;
+  /** Phones: the back button and project name head the view tabs instead of a separate Work bar. */
+  onBack?: () => void;
+  backLabel?: string;
   milestoneActions: MilestoneActions;
   issueActions: IssueActions;
   item: WorkItem; items: WorkItem[]; events: WorkEvent[]; readOnly: boolean; posting: boolean;
@@ -39,7 +42,7 @@ export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, 
   onOpen: (item: WorkItem) => void; onCreate: (kind: WorkKind, preset?: WorkData) => void;
   onArchive: () => void; onDelete: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>("Overview");
+  const [tab, setTab] = useState<Tab>("Issues");
   const milestoneMenu = useMilestoneMenu(milestoneActions);
   const menuFor = useItemMenuShow();
   const [composer, setComposer] = useState(false);
@@ -60,6 +63,20 @@ export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, 
   const [view, setView] = useState<IssueView>(DEFAULT_ISSUE_VIEW);
   const [milestone, setMilestone] = useState("");
   const [showProperties, setShowProperties] = useState(true);
+  const [showPhoneProperties, setShowPhoneProperties] = useState(false);
+  const propertiesId = useId();
+  const phonePropertiesButton = useRef<HTMLButtonElement>(null);
+  const propertiesHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!showPhoneProperties || !propertiesHeading.current?.getClientRects().length) return;
+    propertiesHeading.current.focus({ preventScroll: true });
+    propertiesHeading.current.scrollIntoView({ block: "start" });
+  }, [showPhoneProperties]);
+  function closePhoneProperties() {
+    setShowPhoneProperties(false);
+    phonePropertiesButton.current?.scrollIntoView({ block: "center" });
+    phonePropertiesButton.current?.focus({ preventScroll: true });
+  }
   const live = activeWorkItems(items);
   const issues = live.filter(i => i.kind === "issue" && i.data.project === item.id);
   const milestones = live.filter(i => i.kind === "milestone" && i.data.project === item.id).sort((a,b) => (a.data.due || "9999").localeCompare(b.data.due || "9999"));
@@ -96,21 +113,37 @@ export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, 
       </button><button className="work-icon-button" aria-label={`Milestone actions for ${m.title}`} aria-haspopup="menu" onClick={e => milestoneMenu.show(m, e)}><Icon name="menu" size={13}/></button></div>;
     });
   }
+  // On a phone the back button and name come first, so they read (and tab) before the view tabs.
+  const tabActions = (
+    <div className="work-project-tab-actions" data-has-back={!!onBack}>
+      {onBack && <>
+        <button type="button" className="work-icon-button work-project-back" aria-label={backLabel} onClick={onBack}><span aria-hidden>←</span></button>
+        <span className="work-project-phone-title">{item.title}</span>
+      </>}
+      <button className="work-text-button" disabled={readOnly} onClick={writeUpdate} aria-label={onBack ? "Write update" : undefined}><Icon name="updates" size={15} /> <span className="work-project-action-text">Write update</span></button>
+      <button type="button" className="work-text-button work-project-properties-desktop" aria-expanded={showProperties} aria-controls={propertiesId} onClick={() => setShowProperties(v => !v)}>
+        <Icon name="sidebar" size={17} /> Properties
+      </button>
+      <button type="button" ref={phonePropertiesButton} className="work-text-button work-project-properties-phone" aria-expanded={showPhoneProperties} aria-controls={propertiesId} aria-label={onBack ? "Properties" : undefined} onClick={() => showPhoneProperties ? closePhoneProperties() : setShowPhoneProperties(true)}>
+        <Icon name="sidebar" size={17} /> <span className="work-project-action-text">Properties</span>
+      </button>
+    </div>
+  );
   return <div className="work-project-detail" data-preview={preview}>
     {!preview && <nav className="work-project-tabs" aria-label="Project views">
+      {onBack && tabActions}
       {(["Overview", "Activity", "Issues", "Updates"] as Tab[]).map(t => <button key={t} aria-current={tab === t ? "page" : undefined} data-active={tab === t} onClick={() => setTab(t)}>{t === "Issues" ? "Tasks" : t}{t === "Issues" && <span>{issues.length}</span>}</button>)}
-      <div className="work-project-tab-actions">
-        <button className="work-text-button" disabled={readOnly} onClick={writeUpdate}><Icon name="updates" size={15} /> Write update</button>
-        <button className="work-icon-button" aria-label="Toggle project details" aria-pressed={showProperties} onClick={() => setShowProperties(v => !v)}><Icon name="sidebar" size={17} /></button>
-      </div>
+      {!onBack && tabActions}
     </nav>}
     <div className="work-project-columns" data-sidebar={showProperties}>
       {!preview && <main className="work-project-content" data-tab={tab}>
+        {/* Overview shows the name as its heading; the other views still get one for screen readers. */}
+        {tab !== "Overview" && <h1 className="work-sr-only">{`${item.title}: ${tab === "Issues" ? "Tasks" : tab}`}</h1>}
         {tab === "Overview" && <>
           <div className="work-project-heading"><ProjectEmblemPicker icon={item.data.icon} color={item.data.color} disabled={readOnly} onChange={onPatch} /><button className="work-text-button" onClick={onEdit}>Edit project</button></div>
           <InlineEdit label="Project name" value={item.title} disabled={readOnly} onSave={title => milestoneActions.onSave(item, { title })}><h1>{item.title}</h1></InlineEdit>
           <InlineEdit label="Summary" multiline value={item.data.description ?? ""} disabled={readOnly} placeholder="Add a short summary…" onSave={description => onPatch({ description })}>{item.data.description ? <RichText text={item.data.description} /> : <span className="work-description-placeholder">Add a short summary…</span>}</InlineEdit>
-          <div className="work-project-inline-properties"><StatusIcon status={item.data.status} /><span>{item.data.status || "Planned"}</span><span className="work-priority" data-priority={item.data.priority}>{PRIORITIES[item.data.priority ?? 0]}</span><Avatar small name={items.find(i => i.id === item.data.assignee)?.title} /><span>{dateLabel(item.data.start)} → {dateLabel(item.data.due)}</span></div>
+          <div className="work-project-inline-properties"><StatusIcon status={item.data.status} /><span>{statusLabel(item.data.status || "Planned")}</span><span className="work-priority" data-priority={item.data.priority}>{PRIORITIES[item.data.priority ?? 0]}</span><Avatar small name={items.find(i => i.id === item.data.assignee)?.title} /><span>{dateLabel(item.data.start)} → {dateLabel(item.data.due)}</span></div>
           <Labels item={item} items={items} />
           <section className="work-project-resources"><div className="work-section-title"><h2>Resources</h2><button className="work-text-button" disabled={readOnly} onClick={() => onCreate("document", { project: item.id })}><Icon name="plus" size={14} /> Add document</button></div>
             {item.data.url && <a className="work-reference" href={item.data.url} target="_blank" rel="noreferrer"><Icon name="link" size={14} />{item.data.url}</a>}
@@ -136,13 +169,17 @@ export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, 
         {tab === "Updates" && <><div className="work-section-title"><h2>Project updates</h2><button className="work-text-button" onClick={() => setComposer(true)} disabled={readOnly}>Write update</button></div>{composerForm}{updates.map(updateCard)}{!updates.length && <Empty title="No updates yet" description="Share a progress update with your team." />}</>}
         {tab === "Activity" && <><div className="work-section-title"><h2>Activity</h2></div>{history.map(e => ["update", "comment"].includes(e.type) ? updateCard(e) : <div className="work-project-event" key={e.id}><Avatar small name={e.actor}/><span><b>{e.actor}</b> {e.type === "status" ? `changed status to ${e.body}` : `${e.type} this project`}</span><time>{dateLabel(e.created_at)}</time></div>)}{!history.length && <Empty title="No activity yet" description="Project changes will appear here." />}</>}
       </main>}
-      {showProperties && <aside className="work-project-sidebar">
-        <section className="work-project-property-card"><h2>Properties</h2>
-          <Field label="Status"><PropertyPicker label="Status" value={item.data.status || "Planned"} disabled={readOnly} onChange={status => onPatch({ status })} options={uniqueStatuses([item.data.status || "Planned", "Planned", "In progress", "Done", "Canceled"]).map(s => ({ value: s, label: s, icon: <StatusIcon status={s}/> }))}/></Field>
+      <aside id={propertiesId} className="work-project-sidebar" data-shown={preview || showProperties} data-phone-shown={preview || showPhoneProperties} aria-labelledby={`${propertiesId}-heading`}>
+        <section className="work-project-property-card">
+          <div className="work-section-title work-project-properties-heading">
+            <h2 id={`${propertiesId}-heading`} ref={propertiesHeading} tabIndex={-1}>Properties</h2>
+            {!preview && <button type="button" className="work-text-button work-project-properties-phone" onClick={closePhoneProperties}>Close properties</button>}
+          </div>
+          <Field label="Status"><PropertyPicker label="Status" value={item.data.status || "Planned"} disabled={readOnly} onChange={status => onPatch({ status })} options={uniqueStatuses([item.data.status || "Planned", "Planned", "In progress", "Done", "Canceled"]).map(s => ({ value: s, label: statusLabel(s), icon: <StatusIcon status={s}/> }))}/></Field>
           <Field label="Priority"><PropertyPicker label="Priority" value={String(item.data.priority ?? 0)} disabled={readOnly} onChange={v => onPatch({ priority: Number(v) })} icon={<PriorityIcon priority={item.data.priority} size={15}/>} options={PRIORITIES.map((p,n) => ({value:String(n),label:p,icon:<PriorityIcon priority={n}/>}))}/></Field>
           <Field label="Lead"><EntitySelect disabled={readOnly} kind="member" items={items} value={item.data.assignee} onChange={assignee => onPatch({assignee})} empty="Assign lead" /></Field>
-          <Field label="Start"><CommitInput className="work-inline-date" type="date" aria-label="Project start date" data-empty={!item.data.start} disabled={readOnly} value={item.data.start || ""} onCommit={start => onPatch({start})}/></Field>
-          <Field label="Target"><CommitInput className="work-inline-date" type="date" aria-label="Project target date" data-empty={!item.data.due} disabled={readOnly} value={item.data.due || ""} onCommit={due => onPatch({due})}/></Field>
+          <Field label="Start"><span className="work-date-field" data-empty={!item.data.start}><CommitInput className="work-inline-date" type="date" aria-label="Project start date" data-empty={!item.data.start} disabled={readOnly} value={item.data.start || ""} onCommit={start => onPatch({start})}/></span></Field>
+          <Field label="Target"><span className="work-date-field" data-empty={!item.data.due}><CommitInput className="work-inline-date" type="date" aria-label="Project target date" data-empty={!item.data.due} disabled={readOnly} value={item.data.due || ""} onCommit={due => onPatch({due})}/></span></Field>
           <Field label="Team"><EntitySelect disabled={readOnly} kind="team" items={items} value={item.data.team} onChange={team => onPatch({team})}/></Field>
           <Field label="Initiative"><EntitySelect disabled={readOnly} kind="initiative" items={items} value={item.data.initiative} onChange={initiative => onPatch({initiative})}/></Field>
           <Field label="Labels"><div className="work-project-label-controls"><LabelPicker item={item} items={items} disabled={readOnly} onChange={labels => onPatch({ labels })}/></div></Field>
@@ -152,9 +189,9 @@ export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, 
           {addingMilestone && milestoneActions.onAdd && <MilestoneAdd onAdd={(title, due) => milestoneActions.onAdd!(item.id, title, due)} onClose={() => setAddingMilestone(false)} />}
 
         </section>
-        <section className="work-project-property-card"><div className="work-section-title"><h2>Progress</h2><b>{pct}%</b></div><div className="work-progress"><span style={{width:`${pct}%`}}/></div><p className="work-muted">{issues.filter(done).length} of {issues.length} issues completed</p></section>
+        <section className="work-project-property-card"><div className="work-section-title"><h2>Progress</h2><b>{pct}%</b></div><div className="work-progress"><span style={{width:`${pct}%`}}/></div><p className="work-muted">{issues.filter(done).length} of {issues.length} {issues.length === 1 ? "task" : "tasks"} completed</p></section>
         <details className="work-project-manage"><summary>Manage project</summary><button className="work-text-button" disabled={readOnly} onClick={onArchive}>{item.archived ? "Restore from archive" : "Archive project"}</button><button className="work-text-button" disabled={readOnly} onClick={onDelete}>Move to trash</button></details>
-      </aside>}
+      </aside>
     </div>
     {milestoneMenu.element}
   </div>;

@@ -1,5 +1,6 @@
-// src/routes/router.tsx — no auth, no role gates. Every route is open; a silent
-// anonymous session (see main.tsx -> ensureAnonSession) satisfies RLS.
+// src/routes/router.tsx — every route is open; a silent anonymous session (see
+// main.tsx -> ensureAnonSession) satisfies RLS. Scouting and the lead dashboard
+// ask people to sign in with 3256 Tools inside the screen (src/auth/toolsSignIn.ts).
 import {
   createBrowserRouter,
   RouterProvider,
@@ -12,6 +13,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import HomeScreen from '../home/HomeScreen';
 import { applyRouteTheme } from './routeTheme';
+import { SignInWall } from '../auth/SignInWall';
 
 /**
  * A lazy route/tab chunk that failed to download. After a deploy, a tab still
@@ -184,11 +186,22 @@ const rawRoutes: RouteObject[] = [
 
 // Attach the same recovery boundary to every route so no screen can blank the
 // app — an error in one route's element renders RouteError in its place.
-export const routes: RouteObject[] = rawRoutes.map((r) => ({
+const withBoundary = (r: RouteObject): RouteObject => ({
   ...r,
   errorElement: <RouteError />,
   hydrateFallbackElement: <RouteLoading />,
-}));
+});
+
+export const routes: RouteObject[] = [
+  // 3256 Tools sends people back here after signing in (src/auth/toolsSignIn.ts),
+  // so it sits outside the sign-in wall.
+  withBoundary({
+    path: '/auth/tools',
+    lazy: async () => ({ Component: (await import('../auth/ToolsSignIn')).default }),
+  }),
+  // Everything else needs a 3256 Tools sign-in on this device.
+  { element: <SignInWall />, errorElement: <RouteError />, children: rawRoutes.map(withBoundary) },
+];
 
 export const router = createBrowserRouter(routes);
 

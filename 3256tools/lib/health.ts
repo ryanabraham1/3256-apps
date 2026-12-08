@@ -14,6 +14,7 @@ import {
   type UsageData,
 } from "./types";
 import { cbaCapacityMetric, cbaDerived, type CbaDerived } from "./cba";
+import { durationShort } from "./format";
 
 export type HealthBadge = "good" | "watch" | "bad";
 
@@ -351,7 +352,7 @@ export function computeHealth(
   const chargingTooLong =
     battery.state === "charging" && stateMin > settings.max_charge_duration_min;
   if (chargingTooLong)
-    warnings.push({ level: "warn", text: `Charging for ${Math.round(stateMin)}m (> ${settings.max_charge_duration_min}m)` });
+    warnings.push({ level: "warn", text: `Charging for ${durationShort(Math.round(stateMin))} (limit ${durationShort(settings.max_charge_duration_min)})` });
 
   // Rest window: applies to ready batteries that came from charging.
   let restRemainingMin = 0;

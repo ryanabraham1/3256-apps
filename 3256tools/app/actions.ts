@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabase";
 import { requireWorkUser, workAuthClient } from "@/lib/work-auth";
 import { irTierFor, statusForTier } from "@/lib/health";
+import { changeBatteryState } from "@/lib/battery-state";
 import {
   DEFAULT_SETTINGS,
   type Battery,
@@ -99,13 +100,7 @@ function wrap<T>(fn: () => Promise<T>): Promise<Result<T>> {
 // State machine
 // ---------------------------------------------------------------------------
 
-/**
- * Move a battery between live states. Side effects:
- *  - always writes a `state_change` event
- *  - entering `charging` opens a `charge` event
- *  - leaving `charging` closes the open charge event; if the destination is
- *    `ready` the cycle count increments and an optional resting voltage is recorded
- */
+/** Move a battery between live states (side effects in lib/battery-state.ts). */
 export async function moveState(
   batteryId: string,
   to: BatteryState,
@@ -113,37 +108,7 @@ export async function moveState(
 ): Promise<Result> {
   return wrap(async () => {
     await guard();
-    const b = await loadBattery(batteryId);
-    if (b.state === to) return;
-    const db = supabaseAdmin();
-    const now = new Date().toISOString();
-    const patch: Partial<Battery> = { state: to, state_changed_at: now };
-
-    if (b.state === "charging") {
-      // close the most recent open charge event
-      const { data: open } = await db
-        .from("battery_events")
-        .select("id, data")
-        .eq("battery_id", b.id)
-        .eq("type", "charge")
-        .order("occurred_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (open && !(open.data as { ended_at?: string }).ended_at) {
-        const data = { ...(open.data as object), ended_at: now } as Record<string, unknown>;
-        if (to === "ready" && typeof opts.restingVoltage === "number")
-          data.resting_voltage_after = opts.restingVoltage;
-        await db.from("battery_events").update({ data }).eq("id", open.id);
-      }
-      if (to === "ready") patch.cycle_count = b.cycle_count + 1;
-    }
-
-    await insertEvent(b.id, "state_change", { from: b.state, to }, now);
-    if (to === "charging") {
-      await insertEvent(b.id, "charge", { started_at: now, ...(opts.charger ? { charger: opts.charger } : {}) }, now);
-    }
-    const { error } = await db.from("batteries").update(patch).eq("id", b.id);
-    if (error) throw error;
+    await changeBatteryState(batteryId, to, opts);
     refresh();
   });
 }

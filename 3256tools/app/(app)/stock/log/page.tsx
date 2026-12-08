@@ -30,7 +30,7 @@ export default async function StockLogPage(props: PageProps<"/stock/log">) {
 
   return (
     <>
-      <PageHead eyebrow="Fab stock activity" title="What's been cut">
+      <PageHead eyebrow="Fab stock" title="What's been cut">
         <UnitsToggle units={units} />
         <a href={`/api/export/stock-events?${qs.toString()}`} className="btn btn-ghost text-sm">
           Export CSV

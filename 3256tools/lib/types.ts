@@ -14,9 +14,9 @@ export type EventType =
 export const STATES: BatteryState[] = ["ready", "in_robot", "charging", "needs_attention"];
 export const STATE_LABEL: Record<BatteryState, string> = {
   ready: "Ready",
-  in_robot: "In Robot",
+  in_robot: "In robot",
   charging: "Charging",
-  needs_attention: "Needs Attention",
+  needs_attention: "Needs attention",
 };
 export const STATE_TONE: Record<BatteryState, "good" | "info" | "warn" | "bad"> = {
   ready: "good",

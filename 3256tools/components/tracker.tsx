@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { addPart, autoMatchParts, cacheStl, deletePart, importSheet, saveSubsystems, setPartStatus, setPartsStatus, updatePart, updateParts } from "@/app/parts-actions";
 import { count, pickAll, pickRows } from "@/lib/pick";
@@ -64,6 +64,11 @@ function noStock(j: FabPart, stock: Stock): string | null {
 }
 const NO_SUBSYSTEM = "No subsystem";
 const JUST_ADDED = "__just_added__";
+
+/** The columns a laptop-width sheet keeps; the rest are in each part's ✎ form, or behind "All columns". */
+const COMPACT_COLUMNS = ["pick", "status", "part", "pri", "bot", "sub", "qty", "machine", "fabdri"];
+/** 3D print has no stock line, so it keeps Material and the designer instead. */
+const COMPACT_PRINT_COLUMNS = ["pick", "status", "part", "pri", "bot", "sub", "qty", "mat", "designer"];
 
 /** What a part still needs before someone can make it (form field → label). Finished parts need nothing. */
 function missing(j: FabPart): { field: string; label: string }[] {
@@ -148,6 +153,58 @@ function pageScrollsFirst(box: HTMLDivElement) {
   return () => box.removeEventListener("wheel", onWheel);
 }
 
+function TrackerScroll({ children, className, sheetScroll = false, label, overflowLabel, controls }: {
+  children: React.ReactNode;
+  /** Shown on the same row as the scroll hint, at its right. */
+  controls?: React.ReactNode;
+  className: string;
+  sheetScroll?: boolean;
+  label: string;
+  overflowLabel: string;
+}) {
+  const scroll = useRef<HTMLDivElement>(null);
+  const hint = useId();
+  const [hasOverflow, setHasOverflow] = useState(false);
+
+  useEffect(() => {
+    const box = scroll.current;
+    if (!box) return;
+    const measure = () => setHasOverflow(box.clientWidth > 0 && box.scrollWidth > box.clientWidth + 1);
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    if (box.firstElementChild) observer.observe(box.firstElementChild);
+    measure();
+    const detachWheel = sheetScroll ? pageScrollsFirst(box) : undefined;
+    return () => {
+      observer.disconnect();
+      detachWheel?.();
+    };
+  }, [sheetScroll]);
+
+  return (
+    <>
+      {controls ? (
+        <div className="flex items-center justify-between gap-3 mb-1">
+          {hasOverflow ? <p id={hint} className="text-xs text-[var(--muted)]"><span aria-hidden>↔ </span>{overflowLabel}</p> : <span />}
+          {controls}
+        </div>
+      ) : (
+        hasOverflow && <p id={hint} className="mb-1 text-xs text-[var(--muted)]"><span aria-hidden>↔ </span>{overflowLabel}</p>
+      )}
+      <div
+        ref={scroll}
+        className={className}
+        role="region"
+        aria-label={label}
+        aria-describedby={hasOverflow ? hint : undefined}
+        tabIndex={hasOverflow ? 0 : undefined}
+      >
+        {children}
+      </div>
+    </>
+  );
+}
+
 export function TrackerTable({
   tracker,
   parts: serverJobs,
@@ -178,6 +235,34 @@ export function TrackerTable({
   const [editingSubsystems, setEditingSubsystems] = useState(false);
   const [machine, setMachine] = useState("");
   const [q, setQ] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const filtersId = useId();
+  const toolsId = useId();
+  // The sheet shows its main columns so it fits without scrolling sideways; the stock details ride under
+  // the part name. "All columns" brings back the full (scrolling) sheet.
+  const [allColumns, setAllColumns] = useState(false);
+  const compactSheet = !allColumns;
+  const toolsButton = useRef<HTMLButtonElement>(null);
+  // A click or tap outside the button and its panel closes "Import & more", like any menu.
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (toolsButton.current?.contains(target) || document.getElementById(toolsId)?.contains(target)) return;
+      if ((target as Element).closest?.("[role=dialog]")) return;
+      setToolsOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [toolsOpen, toolsId]);
+  /** Escape closes "Import & more" and puts focus back on its button. */
+  const closeToolsOnEscape = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || !toolsOpen) return;
+    e.stopPropagation();
+    setToolsOpen(false);
+    toolsButton.current?.focus();
+  };
   const [edit, setEdit] = useState<FabJob | "new" | null>(null);
   const [deleting, setDeleting] = useState<FabJob | null>(null);
   const [moving, setMoving] = useState<FabJob | null>(null);
@@ -423,7 +508,7 @@ export function TrackerTable({
   const shownIds = groups.flatMap(([, rows]) => rows.map((j) => j.id));
 
   /** The sheet's columns, in its order. The pick boxes, Status and Part stay put while the rest scrolls. */
-  const cols: { key: string; label: React.ReactNode; w: number; pin?: number; render: (j: FabPart) => React.ReactNode }[] = [
+  const allCols: { key: string; label: React.ReactNode; w: number; pin?: number; render: (j: FabPart) => React.ReactNode }[] = [
     {
       key: "pick",
       label: (
@@ -452,11 +537,12 @@ export function TrackerTable({
     { key: "status", label: "Status", w: 150, pin: PICK_W, render: (j) => <StatusSelect job={j} need={need(j)} /> },
     {
       key: "part",
-      label: "Part #_Name",
-      w: 300,
+      label: "Part # / name",
+      w: compactSheet ? 270 : 300,
       pin: PICK_W + 150,
       render: (j) => (
         <span className="flex items-center gap-1 min-w-0 px-1">
+          <span className="flex flex-wrap items-center gap-x-1 min-w-0 flex-1">
           <Link prefetch={false} href={`/tracker/${j.id}`} className="font-medium hover:underline truncate" title={j.name}>
             {j.name}
           </Link>
@@ -469,17 +555,22 @@ export function TrackerTable({
               {j.cut_qty}/{need(j)}
             </span>
           )}
-          <button type="button" className="text-xs px-1 py-1 ml-auto shrink-0 hover:underline" style={{ color: "var(--purple)" }} aria-label={`Move ${j.name}`} onClick={() => setMoving(j)}>
-            Move
-          </button>
-          <button type="button" className="text-xs px-1 py-1 shrink-0 hover:underline" style={{ color: "var(--bad)" }} aria-label={`Delete ${j.name}`} onClick={() => setDeleting(j)}>
-            Delete
-          </button>
+          {compactSheet && !print && <StockLine job={j} stock={stock} />}
+          </span>
+          {/* Their own space at the end of the cell, shown on row hover or keyboard focus, so they never cover the badges. */}
+          <span className="tracker-row-actions">
+            <button type="button" className="tracker-row-action" style={{ color: "var(--purple-dark)" }} aria-label={`Move ${j.name}`} title="Move" onClick={() => setMoving(j)}>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+            </button>
+            <button type="button" className="tracker-row-action" style={{ color: "var(--bad)" }} aria-label={`Delete ${j.name}`} title="Delete" onClick={() => setDeleting(j)}>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+            </button>
+          </span>
         </span>
       ),
     },
     { key: "pri", label: "Priority", w: 72, render: (j) => <DropCell part={j} field="priority" value={j.priority === null ? "" : `#${j.priority}`} choices={PRIORITIES.map((p) => `#${p}`)} save={(v) => v.replace("#", "")} strict /> },
-    { key: "bot", label: "Bot", w: 110, render: (j) => <DropCell part={j} field="bot" value={j.bot} choices={lists.bot} /> },
+    { key: "bot", label: "Bot", w: 140, render: (j) => <DropCell part={j} field="bot" value={j.bot} choices={lists.bot} /> },
     { key: "sub", label: "Subsystem", w: 140, render: (j) => <DropCell part={j} field="subsystem" value={j.subsystem} choices={lists.subsystem} /> },
     { key: "qty", label: "Qty", w: 56, render: (j) => <Cell part={j} field="quantity" value={String(j.quantity)} numeric missing={lacks(j, "quantity")} /> },
     { key: "spare", label: "Spare", w: 60, render: (j) => <Cell part={j} field="spare_qty" value={j.spare_qty ? String(j.spare_qty) : ""} numeric /> },
@@ -515,7 +606,7 @@ export function TrackerTable({
             render: (j: FabPart) => (j.kind === "plate" ? <FabablePill part={j} /> : null),
           },
           { key: "tap", label: "Tapped?", w: 100, render: (j: FabPart) => <DropCell part={j} field="tapped" value={j.tapped} choices={lists.tapped} /> },
-          { key: "machine", label: "Machine", w: 160, render: (j: FabPart) => <DropCell part={j} field="machine" value={j.machine} choices={lists.machine} /> },
+          { key: "machine", label: "Machine", w: compactSheet ? 140 : 160, render: (j: FabPart) => <DropCell part={j} field="machine" value={j.machine} choices={lists.machine} /> },
         ]),
     { key: "designer", label: "Design DRI", w: 120, render: (j) => <PersonCell part={j} field="designer" value={j.designer} members={members} label="Design DRI" /> },
     ...(print
@@ -550,6 +641,8 @@ export function TrackerTable({
     },
     { key: "notes", label: "Notes", w: 260, render: (j) => <Cell part={j} field="notes" value={j.notes} /> },
   ];
+  // The columns left out of the compact sheet are all in each part's ✎ form.
+  const cols = allColumns ? allCols : allCols.filter((c) => (print ? COMPACT_PRINT_COLUMNS : COMPACT_COLUMNS).includes(c.key));
 
 
   /** Add parts by name into a group: they show at once, saved in the background, with the group's bot and subsystem. */
@@ -661,26 +754,28 @@ export function TrackerTable({
   }
 
   /** The sheet on desktop: one table that scrolls inside itself, with the header row and the pick, Status and Part columns frozen. */
-  function deskTable(body: React.ReactNode, scroll: boolean) {
+  function deskTable(body: React.ReactNode, scroll: boolean, controls?: React.ReactNode) {
     return (
-      <div ref={scroll ? pageScrollsFirst : undefined} className={`hidden md:block card overflow-auto ${scroll ? "sheet-scroll" : ""}`} data-tour="tracker-table">
-        <table className="sheet-table text-sm" style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}>
-          <colgroup>
-            {cols.map((c) => (
-              <col key={c.key} style={{ width: c.w }} />
-            ))}
-          </colgroup>
-          <thead>
-            <tr className="text-left eyebrow" style={{ color: "var(--muted)" }}>
+      <div className="hidden md:block" data-tour="tracker-table">
+        <TrackerScroll sheetScroll={scroll} className={`card overflow-auto ${scroll ? "sheet-scroll" : ""}`} label="Parts table" overflowLabel="Scroll sideways for more columns" controls={controls}>
+          <table className="sheet-table text-sm" style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}>
+            <colgroup>
               {cols.map((c) => (
-                <th key={c.key} className={`px-2 py-2 font-medium whitespace-nowrap ${c.pin !== undefined ? "pin" : ""}`} style={c.pin !== undefined ? { left: c.pin } : undefined}>
-                  {c.label}
-                </th>
+                <col key={c.key} style={{ width: c.w }} />
               ))}
-            </tr>
-          </thead>
-          <tbody>{body}</tbody>
-        </table>
+            </colgroup>
+            <thead>
+              <tr className="text-left eyebrow" style={{ color: "var(--muted)" }}>
+                {cols.map((c) => (
+                  <th key={c.key} className={`px-2 py-2 font-medium whitespace-nowrap ${c.pin !== undefined ? "pin" : ""}`} style={c.pin !== undefined ? { left: c.pin } : undefined}>
+                    {c.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>{body}</tbody>
+          </table>
+        </TrackerScroll>
       </div>
     );
   }
@@ -708,55 +803,25 @@ export function TrackerTable({
       ))}
 
       {/* progress + actions */}
-      <div className="card p-5 mb-4 flex flex-wrap items-center gap-4">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2 flex-wrap">
-            <span className="display text-3xl">
+      {/* One compact row on a computer so the parts table starts high on the page. */}
+      <div className="card px-3 py-2.5 sm:px-4 mb-3 flex items-center gap-3 sm:gap-4">
+        <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
+          <div className="flex items-baseline gap-x-2 flex-wrap sm:flex-nowrap sm:shrink-0">
+            <span className="display text-xl sm:text-2xl whitespace-nowrap">
               {done} of {total}
             </span>
-            <span className="text-[15px]" style={{ color: "var(--muted)" }}>
+            <span className="text-xs sm:text-sm whitespace-nowrap" style={{ color: "var(--muted)" }}>
               parts finished{total ? ` · ${Math.round((done / total) * 100)}%` : ""}
             </span>
           </div>
-          <div className="h-2.5 rounded-full mt-3 overflow-hidden" style={{ background: "var(--neutral-soft)" }}>
+          <div className="h-1.5 sm:h-2 sm:flex-1 rounded-full mt-1.5 sm:mt-0 overflow-hidden" style={{ background: "var(--neutral-soft)" }}>
             <div className="h-full rounded-full" style={{ width: `${total ? (done / total) * 100 : 0}%`, background: "var(--good)" }} />
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 w-full sm:w-auto" data-tour="tracker-actions">
-          {!print && <AutoMatchButton />}
-          {print && (
-            <StlTools
-              parts={jobs.filter((j) => j.status !== "not_needed")}
-              picked={pickedParts}
-              stlOf={stlOf}
-              need={need}
-              onSaved={(id, f) => setGotStl((g) => ({ ...g, [id]: f }))}
-              onClear={() => {
-                setPicked(new Set());
-                anchor.current = null;
-              }}
-            />
-          )}
-          <button type="button" className="btn btn-ghost text-sm flex-1 sm:flex-none" aria-expanded={editingSubsystems} onClick={() => setEditingSubsystems((v) => !v)}>
-            Subsystems
-          </button>
-          <button type="button" className="btn btn-ghost text-sm flex-1 sm:flex-none" onClick={() => setImporting(true)}>
-            Import from sheet
-          </button>
-          <button type="button" className="btn btn-primary text-sm flex-1 sm:flex-none" onClick={() => setEdit("new")}>
-            Add part <span aria-hidden>→</span>
-          </button>
-        </div>
+        <button type="button" className="btn btn-primary text-sm shrink-0 whitespace-nowrap px-3 sm:px-5" onClick={() => setEdit("new")}>
+          Add part <span aria-hidden>→</span>
+        </button>
       </div>
-
-      {editingSubsystems && (
-        <SubsystemEditor
-          list={teamSubsystems}
-          parts={jobs}
-          onClose={() => setEditingSubsystems(false)}
-          onRenamed={(from, to) => setSubsystem((s) => (s.toLowerCase() === from.toLowerCase() ? to : s))}
-        />
-      )}
 
       {moved && (
         <p className="mb-3 text-sm" role="status">
@@ -771,17 +836,22 @@ export function TrackerTable({
       )}
 
       {/* status chips */}
-      <div className="hscroll no-scrollbar flex gap-2 mb-3 -mx-4 px-4" data-tour="tracker-status">
-        {(["open", "all", "missing", ...(print ? [] : ["nostock"]), ...STATUSES[tracker]] as StatusFilter[]).map((s) => {
-          const n = counts.get(s) ?? 0;
-          if (s !== "open" && s !== "all" && !n && status !== s) return null;
-          return (
-            <button key={s} type="button" className="tile tile-chip text-sm" data-selected={status === s} onClick={() => setStatus(s)}>
-              {s === "open" ? "Still to make" : s === "all" ? "All" : s === "missing" ? "Needs info" : s === "nostock" ? "Out of stock" : STATUS_LABEL[s]}{" "}
-              <span className="font-semibold" style={{ color: s === "missing" ? "var(--warn)" : s === "nostock" ? "var(--bad)" : "var(--muted)" }}>{n}</span>
-            </button>
-          );
-        })}
+      <div className="mb-3" data-tour="tracker-status">
+        <TrackerScroll className="overflow-x-auto no-scrollbar" label="Tracker status filters" overflowLabel="Scroll sideways for more statuses">
+          {/* Chips wrap onto more rows rather than hiding off the edge of a phone. */}
+          <div className="flex flex-wrap gap-2">
+            {(["open", "all", "missing", ...(print ? [] : ["nostock"]), ...STATUSES[tracker]] as StatusFilter[]).map((s) => {
+              const n = counts.get(s) ?? 0;
+              if (s !== "open" && s !== "all" && !n && status !== s) return null;
+              return (
+                <button key={s} type="button" className="tile tile-chip text-sm" data-selected={status === s} aria-pressed={status === s} onClick={() => setStatus(s)}>
+                  {s === "open" ? "Still to make" : s === "all" ? "All" : s === "missing" ? "Needs info" : s === "nostock" ? "Out of stock" : STATUS_LABEL[s]}{" "}
+                  <span className="font-semibold" style={{ color: s === "missing" ? "var(--warn)" : s === "nostock" ? "var(--bad)" : "var(--muted)" }}>{n}</span>
+                </button>
+              );
+            })}
+          </div>
+        </TrackerScroll>
       </div>
 
       {status === "in_progress" && (() => {
@@ -803,20 +873,74 @@ export function TrackerTable({
         ) : null;
       })()}
 
-      {/* filters */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4" data-tour="tracker-filters">
-        <FilterSelect label="Bot" value={bot} onChange={setBot} options={bots} />
-        <FilterSelect label="Subsystem" value={subsystem} onChange={setSubsystem} options={subsystems} />
-        <FilterSelect label={print ? "Material" : "Machine"} value={machine} onChange={setMachine} options={machines} />
-        <input className="input col-span-2 sm:col-span-1" placeholder="Search parts, notes, people…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the tracker" />
+      <div className="flex flex-wrap items-center gap-2 mb-3" data-tour="tracker-filters">
+        <input className="input flex-1 min-w-0 max-[419px]:basis-full sm:basis-52" placeholder="Search parts…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the tracker" />
+        <button type="button" className="btn btn-ghost px-2 text-sm max-[419px]:flex-1 sm:hidden" aria-controls={filtersId} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
+          Filters{bot || subsystem || machine ? ` (${[bot, subsystem, machine].filter(Boolean).length})` : ""}
+        </button>
+        {/* On a phone the open filters drop to their own row under the buttons. */}
+        <div id={filtersId} className={`${filtersOpen ? "grid" : "hidden"} max-sm:order-last w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-none`}>
+          <FilterSelect label="Bot" value={bot} onChange={setBot} options={bots} />
+          <FilterSelect label="Subsystem" value={subsystem} onChange={setSubsystem} options={subsystems} />
+          <FilterSelect label={print ? "Material" : "Machine"} value={machine} onChange={setMachine} options={machines} />
+        </div>
+        {/* Phones: this opens the add row and the sheet actions. Computers keep the add row out and open only the actions. */}
+        <button
+          ref={toolsButton}
+          type="button"
+          className="btn btn-ghost px-2 text-sm max-[419px]:flex-1 sm:px-3 gap-1.5"
+          style={toolsOpen ? { background: "var(--purple-soft)", borderColor: "var(--purple)", color: "var(--purple-dark)" } : undefined}
+          data-tour="tracker-tools"
+          aria-controls={toolsId}
+          aria-expanded={toolsOpen}
+          onClick={() => setToolsOpen((open) => !open)}
+          onKeyDown={closeToolsOnEscape}
+        >
+          Import &amp; more
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`transition-transform ${toolsOpen ? "rotate-180" : ""}`}>
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
       </div>
 
-      {/* add parts like typing a row into the sheet: the name, plus the few things picked from a list */}
-      <div className="card p-2 mb-4" data-tour="tracker-add">
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-          <QuickAdd className="input col-span-2 sm:flex-1 sm:min-w-[240px]" placeholder="+ Part name, then Enter (or paste a list)" onAdd={addFromBar} onSheet={setImportText} />
+      {/* Add parts like typing a row into the sheet. Phones open all of this from Tools; computers only the sheet actions. */}
+      <div id={toolsId} className={`${toolsOpen ? "block" : "hidden"} sm:block card p-2 mb-4`} onKeyDown={closeToolsOnEscape}>
+        {/* The STL actions on 3D print work on the picked parts, so they stay out on a computer. */}
+        {/* Phones: two buttons to a row so every label stays on one line. */}
+        <div className={`${toolsOpen || (print && total > 0) ? "flex max-sm:grid max-sm:grid-cols-2 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 max-sm:[&_button]:whitespace-nowrap" : "hidden"} flex-wrap gap-2 mb-2`} data-tour="tracker-actions">
+          {!print && <AutoMatchButton />}
+          {/* Nothing to save or download until there are parts. */}
+          {print && total > 0 && (
+            <StlTools
+              parts={jobs.filter((j) => j.status !== "not_needed")}
+              picked={pickedParts}
+              stlOf={stlOf}
+              need={need}
+              onSaved={(id, f) => setGotStl((g) => ({ ...g, [id]: f }))}
+              onClear={() => {
+                setPicked(new Set());
+                anchor.current = null;
+              }}
+            />
+          )}
+          {toolsOpen && (
+            <>
+              <button type="button" className="btn btn-ghost text-sm flex-1 sm:flex-none" aria-expanded={editingSubsystems} onClick={() => setEditingSubsystems((v) => !v)}>
+                Subsystems
+              </button>
+              <button type="button" className="btn btn-ghost text-sm flex-1 sm:flex-none" onClick={() => setImporting(true)}>
+                Import from sheet
+              </button>
+            </>
+          )}
+        </div>
+        <div
+          data-tour="tracker-add"
+          className={`grid grid-cols-2 gap-2 sm:grid-cols-4 ${print ? "lg:grid-cols-[minmax(0,2fr)_5rem_repeat(2,minmax(0,1fr))]" : "lg:grid-cols-[minmax(0,2fr)_5rem_repeat(4,minmax(0,1fr))]"}`}
+        >
+          <QuickAdd className="input col-span-2 sm:col-span-3 lg:col-span-1" placeholder="+ Part name, or paste a list" onAdd={addFromBar} onSheet={setImportText} />
           <input
-            className="input mono sm:w-20"
+            className="input mono"
             type="number"
             min={0}
             inputMode="numeric"
@@ -832,7 +956,7 @@ export function TrackerTable({
               <BarSelect label="Machine" value={draft.machine} options={lists.machine} onChange={(v) => setDraft((d) => ({ ...d, machine: v }))} />
             </>
           )}
-          <select className="input sm:w-48" value={addTo} onChange={(e) => setAddInto(e.target.value)} aria-label="Subsystem for new parts">
+          <select className="input min-w-0" value={addTo} onChange={(e) => setAddInto(e.target.value)} aria-label="Subsystem for new parts">
             {[...new Set([...lists.subsystem, ...groups.map(([g]) => g)])].map((s) => (
               <option key={s} value={s}>
                 {s === NO_SUBSYSTEM ? "No subsystem" : `Into ${s}`}
@@ -843,6 +967,15 @@ export function TrackerTable({
         </div>
         {addErrors[JUST_ADDED] && !justRows.length && <ErrorText error={addErrors[JUST_ADDED]} />}
       </div>
+      {editingSubsystems && (
+        <SubsystemEditor
+          list={teamSubsystems}
+          parts={jobs}
+          onClose={() => setEditingSubsystems(false)}
+          onRenamed={(from, to) => setSubsystem((s) => (s.toLowerCase() === from.toLowerCase() ? to : s))}
+        />
+      )}
+
       {(justRows.length > 0 || pending.some((x) => x.group === JUST_ADDED)) && (
         <section className="mb-6">
           <h2 className="eyebrow mb-2 flex items-center gap-2" style={{ color: "var(--purple)" }}>
@@ -861,7 +994,11 @@ export function TrackerTable({
 
       {total === 0 ? (
         <Empty>
-          Nothing on the {TRACKER_LABEL[tracker].toLowerCase()} tracker yet. Copy the rows (with the header) out of the team sheet and use Import from sheet, add parts one at a time, or{" "}
+          Nothing on the {print ? "3D printing" : "machining"} tracker yet. Copy the rows (with the header) out of the team sheet and{" "}
+          <button type="button" className="underline" style={{ color: "var(--purple)" }} onClick={() => setImporting(true)}>
+            import them from the sheet
+          </button>
+          , add parts one at a time, or{" "}
           <Link href="/tracker/designs" className="underline" style={{ color: "var(--purple)" }}>
             load them from Onshape
           </Link>
@@ -901,6 +1038,9 @@ export function TrackerTable({
           {deskTable(
             groups.flatMap(([name, rows]) => deskRows(name, name, rows, `+ Add a part to ${name}`, (names) => addNames(name, rows, names))),
             true,
+            <button type="button" className="tile tile-chip text-sm shrink-0" data-selected={allColumns} aria-pressed={allColumns} onClick={() => setAllColumns((v) => !v)}>
+              All columns
+            </button>,
           )}
         </>
       )}
@@ -1464,7 +1604,7 @@ function BarSelect({ label, value, options, onChange }: { label: string; value: 
     return (
       <input
         autoFocus
-        className="input sm:w-44"
+        className="input min-w-0"
         placeholder={label}
         defaultValue={value}
         aria-label={`${label} for new parts`}
@@ -1480,7 +1620,7 @@ function BarSelect({ label, value, options, onChange }: { label: string; value: 
   const opts = value && !options.includes(value) ? [value, ...options] : options;
   return (
     <select
-      className="input sm:w-44"
+      className="input min-w-0"
       value={value}
       onChange={(e) => (e.target.value === OTHER ? setTyping(true) : onChange(e.target.value))}
       aria-label={`${label} for new parts`}
@@ -1629,7 +1769,7 @@ function SubsystemEditor({
 
 function FilterSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: string[] }) {
   return (
-    <select className="input" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} style={{ color: value ? undefined : "var(--muted)" }}>
+    <select className="input sm:w-auto sm:max-w-64" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} style={{ color: value ? undefined : "var(--muted)" }}>
       <option value="">All {label.toLowerCase()}s</option>
       {options.map((o) => (
         <option key={o} value={o}>
@@ -1719,13 +1859,13 @@ function StatusSelect({ job, need }: { job: FabJob; need: number }) {
   );
 }
 
-/** "needs 3" on a part that can't be made yet; hover says what. */
+/** "Needs 3" on a part that can't be made yet; hover says what. */
 function NeedsPill({ job }: { job: FabJob }) {
   const m = missing(job);
   if (!m.length) return null;
   return (
     <span className="pill pill-warn shrink-0 text-xs" title={`Still needs: ${m.map((x) => x.label).join(", ")}`}>
-      needs {m.length}
+      Needs {m.length}
     </span>
   );
 }
@@ -1766,9 +1906,10 @@ function JobCard({
   return (
     <div className="tracker-job-card flex flex-col gap-2" style={{ opacity: isDone(j.status) ? 0.65 : 1 }}>
       <div className="flex items-start gap-2">
-        <span className="pt-0.5">
+        {/* The label makes the whole strip around the box a tap target on a phone. */}
+        <label className="tracker-pick pt-0.5">
           <PickBox name={j.name} checked={picked} onPick={onPick} />
-        </span>
+        </label>
         <button type="button" className="min-w-0 flex-1 text-left" onClick={onOpen}>
           <span className="font-medium break-words">
             {j.priority !== null && (
@@ -1800,7 +1941,7 @@ function JobCard({
       )}
       {!print && <StockNote job={j} stock={stock} />}
       {missing(j).length > 0 && (
-        <button type="button" className="text-xs text-left font-medium" style={{ color: "var(--warn)" }} onClick={onOpen}>
+        <button type="button" className="tracker-needs text-xs text-left font-medium" style={{ color: "var(--warn)" }} onClick={onOpen}>
           Still needs: {missing(j).map((x) => x.label).join(", ")} →
         </button>
       )}
@@ -1809,12 +1950,15 @@ function JobCard({
         <Link prefetch={false} href={`/tracker/${j.id}`} className="ml-auto underline shrink-0" style={{ color: "var(--purple)" }}>
           Files &amp; checks →
         </Link>
-        <button type="button" className="btn btn-ghost text-xs shrink-0" aria-label={`Move ${j.name}`} onClick={onMove}>
-          Move
-        </button>
-        <button type="button" className="btn btn-danger text-xs shrink-0" aria-label={`Delete ${j.name}`} onClick={onDelete}>
-          Delete
-        </button>
+        {/* Move and Delete stay together; Delete is a quiet outline button, not a red block. */}
+        <span className="flex gap-1.5 shrink-0">
+          <button type="button" className="btn btn-ghost text-xs px-3" aria-label={`Move ${j.name}`} onClick={onMove}>
+            Move
+          </button>
+          <button type="button" className="btn btn-ghost text-xs px-3" style={{ color: "var(--bad)" }} aria-label={`Delete ${j.name}`} onClick={onDelete}>
+            Delete
+          </button>
+        </span>
       </div>
       {j.notes && (
         <p className="text-xs" style={{ color: "var(--muted)" }}>
@@ -1867,6 +2011,8 @@ function BulkBar({
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ error?: string; note?: string }>({});
   const [confirm, setConfirm] = useState<JobStatus | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const actionsId = useId();
   const stockParts = confirm ? parts.filter((j) => takesStockOnMove(j, confirm)) : [];
 
   async function set(field: string, value: string) {
@@ -1895,9 +2041,9 @@ function BulkBar({
   ];
 
   return (
-    <div className="bulk-bar card p-3 mt-3 flex flex-col gap-2 text-sm" role="region" aria-label="Change the picked parts" style={{ background: "var(--purple-soft)" }}>
+    <div className="bulk-bar card p-2 sm:p-3 mt-3 flex flex-col gap-2 text-sm" role="region" aria-label="Change the picked parts" style={{ background: "var(--purple-soft)" }}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium whitespace-nowrap">
+        <span className="font-medium">
           {count(parts.length, "part")} picked
           {hidden > 0 && (
             <span className="font-normal" style={{ color: "var(--muted)" }}>
@@ -1906,28 +2052,33 @@ function BulkBar({
             </span>
           )}
         </span>
-        {pickers.map((p) => (
-          <select
-            key={p.field}
-            className="input py-1 text-sm w-auto max-w-[11rem]"
-            value=""
-            disabled={busy}
-            onChange={(e) => e.target.value && (p.onPick ?? ((v: string) => set(p.field, v)))(e.target.value)}
-            aria-label={`Set ${p.label} on the picked parts`}
-          >
-            <option value="">{p.label}…</option>
-            {p.options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        ))}
-        <button type="button" className="btn btn-danger text-sm" disabled={busy} onClick={onDelete}>
-          Delete…
+        <button type="button" className="btn btn-ghost px-2 text-sm sm:hidden" aria-controls={actionsId} aria-expanded={actionsOpen} onClick={() => setActionsOpen((open) => !open)}>
+          Actions
         </button>
-        <button type="button" className="text-sm underline ml-auto" onClick={onClear}>
-          clear
+        <div id={actionsId} className={`${actionsOpen ? "flex" : "hidden"} order-last w-full max-h-[32dvh] flex-wrap items-center gap-2 overflow-y-auto sm:contents`}>
+          {pickers.map((p) => (
+            <select
+              key={p.field}
+              className="input py-1 text-sm w-auto max-w-[11rem]"
+              value=""
+              disabled={busy}
+              onChange={(e) => e.target.value && (p.onPick ?? ((v: string) => set(p.field, v)))(e.target.value)}
+              aria-label={`Set ${p.label} on the picked parts`}
+            >
+              <option value="">{p.label}…</option>
+              {p.options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          ))}
+          <button type="button" className="btn btn-danger text-sm" disabled={busy} onClick={onDelete}>
+            Delete…
+          </button>
+        </div>
+        <button type="button" className="min-h-11 px-2 text-sm underline ml-auto" onClick={onClear}>
+          Clear
         </button>
       </div>
       {confirm && (
@@ -1951,6 +2102,20 @@ function BulkBar({
       )}
       <ErrorText error={said.error ?? null} />
     </div>
+  );
+}
+
+/** The compact sheet's second line under a part name: material · stock size · length, then what's on the rack. */
+function StockLine({ job, stock }: { job: FabJob; stock: Stock }) {
+  const text = [job.material_text, job.stock_dims, job.length_text].filter((t) => t?.trim()).join(" · ");
+  if (!text && !job.material_id) return null;
+  return (
+    <span className="basis-full min-w-0 flex items-baseline gap-2 text-xs" style={{ color: "var(--muted)" }}>
+      {text && <span className="truncate" title={text}>{text}</span>}
+      <span className="shrink-0 [&>*]:mt-0">
+        <StockNote job={job} stock={stock} />
+      </span>
+    </span>
   );
 }
 
@@ -1987,10 +2152,10 @@ function FileCell({ file }: { file: string }) {
   );
 }
 
-function TextField({ name, label, value, list, placeholder }: { name: string; label: string; value: string; list?: string; placeholder?: string }) {
+function TextField({ name, label, value, list, placeholder, autoFocus }: { name: string; label: string; value: string; list?: string; placeholder?: string; autoFocus?: boolean }) {
   return (
     <Field label={label}>
-      <input name={name} className="input" defaultValue={value} list={list} placeholder={placeholder} autoComplete="off" />
+      <input name={name} className="input" defaultValue={value} list={list} placeholder={placeholder} autoComplete="off" data-autofocus={autoFocus || undefined} />
     </Field>
   );
 }
@@ -2051,7 +2216,7 @@ function MovePartSheet({
           </Field>
         ) : <input type="hidden" name="kind" value="print" />}
         {to !== "cots" && !STATUSES[to].includes(job.status) && (
-          <p className="text-sm">Status will change to <strong>Not Started</strong>.</p>
+          <p className="text-sm">Status will change to <strong>Not started</strong>.</p>
         )}
         <ErrorText error={move.error} />
         <div className="flex flex-wrap justify-end gap-2">
@@ -2103,7 +2268,7 @@ function JobForm({
         {j && <input type="hidden" name="id" value={j.id} />}
         <input type="hidden" name="tracker" value={tracker} />
         <input type="hidden" name="by" value={person} />
-        <TextField name="name" label="Part # / name" value={v("name")} placeholder="0201_Mounting_Plate" />
+        <TextField name="name" label="Part # / name" value={v("name")} placeholder="0201_Mounting_Plate" autoFocus={!job} />
         <div className="grid grid-cols-2 gap-2">
           <Field label="Status">
             <select name="status" className="input" defaultValue={j?.status ?? "not_started"}>
@@ -2161,7 +2326,7 @@ function JobForm({
               <TextField name="designer" label="Design DRI" value={j ? v("designer") : defaults.designer} list="tr-people" />
               <TextField name="dri" label="Fab DRI" value={v("dri")} list="tr-people" />
               </div>
-            <Field label="Cut from (on the rack)" hint="Matched from the material and dims automatically; pick one to lock it. Stock is taken off the rack with the cut plan's Mark cut, or when the part goes to Needs Deburring / Finished.">
+            <Field label="Cut from (on the rack)" hint="Matched from the material and dims automatically; pick one to lock it. Stock is taken off the rack with the cut plan's Mark cut, or when the part goes to Needs deburring / Finished.">
               <select name="material_id" className="input" defaultValue={j?.material_locked ? (j.material_id ?? "") : "auto"}>
                 <option value="auto">Auto{j?.material_id && !j.material_locked && stock[j.material_id] ? ` (${stock[j.material_id].name})` : ""}</option>
                 <option value="">None</option>
@@ -2254,6 +2419,8 @@ function ImportForm({ tracker, initial, onDone }: { tracker: Tracker; initial: s
       </p>
       <textarea
         name="text"
+        data-autofocus
+        aria-label="Rows from the team sheet"
         className="input mono text-xs"
         rows={7}
         value={text}

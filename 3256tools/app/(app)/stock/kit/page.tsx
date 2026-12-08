@@ -14,7 +14,7 @@ export default async function KitPage() {
   ]);
   return (
     <>
-      <PageHead eyebrow="Competition" title="Pit kit">
+      <PageHead eyebrow="Fab stock" title="Pit kit">
         <UnitsToggle units={units} />
       </PageHead>
       <FabKits kits={kits} items={items} materials={materials} pieces={pieces} locations={locations} units={units} />

@@ -107,13 +107,14 @@ vi.mock('@/auth/useSession', () => ({
 const forgetScouterName = vi.fn();
 const markScouterLoggedOut = vi.fn();
 const reconcileScouterIdentity = vi.fn();
+const selectScouter = vi.fn();
 let loggedOutFlag = false;
 vi.mock('@/roster/selectScouter', () => ({
   forgetScouterName: () => forgetScouterName(),
   getRememberedScouterName: () => null,
   isScouterLoggedOut: () => loggedOutFlag,
   markScouterLoggedOut: () => markScouterLoggedOut(),
-  selectScouter: vi.fn(),
+  selectScouter: (...args: unknown[]) => selectScouter(...args),
   reconcileScouterIdentity: (...args: unknown[]) => reconcileScouterIdentity(...args),
 }));
 
@@ -260,7 +261,11 @@ beforeEach(async () => {
   await db.cachedAssignments.clear();
   forgetScouterName.mockClear();
   markScouterLoggedOut.mockClear();
+  selectScouter.mockReset();
+  selectScouter.mockReturnValue(new Promise(() => {}));
   loggedOutFlag = false;
+  // This device signed in with 3256 Tools as Casey (src/auth/toolsSignIn.ts).
+  localStorage.setItem('tools_sign_in', JSON.stringify({ name: 'Casey', lead: false }));
   sessionScout = { id: 'scout-1', display_name: 'Casey', event_key: '2026demo' };
   storedActiveEvent = '2026demo';
   activeEventRows = [{ event_key: '2026demo', is_active: true }];
@@ -390,13 +395,31 @@ describe('ScoutHome', () => {
     expect(screen.getAllByTestId('scout-tutorial-link')).toHaveLength(1);
   });
 
-  it('allows roster names to wrap inside narrow picker columns', async () => {
+  it('signs in automatically as the 3256 Tools name once the device has signed in', async () => {
     sessionScout = null;
+    selectScouter.mockResolvedValue({ id: 'scout-1', display_name: 'Casey', event_key: '2026demo' });
     renderHome();
 
-    const option = await screen.findByTestId('scout-name-option-Casey');
-    expect(option).toHaveClass('min-w-0', 'whitespace-normal', 'break-words');
-    expect(option.closest('li')).toHaveClass('min-w-0');
+    await waitFor(() => expect(selectScouter).toHaveBeenCalledWith('2026demo', 'Casey'));
+    expect(await screen.findByTestId('scout-assignment')).toBeTruthy();
+  });
+
+  it('asks to sign in with 3256 Tools when the device has not signed in', async () => {
+    localStorage.removeItem('tools_sign_in');
+    renderHome();
+
+    expect(await screen.findByTestId('scout-sign-in')).toBeTruthy();
+    expect(screen.getByTestId('tools-sign-in')).toHaveTextContent('Sign in with 3256 Tools');
+    expect(selectScouter).not.toHaveBeenCalled();
+  });
+
+  it('does not keep a name picked before sign-in when it differs from the 3256 Tools name', async () => {
+    localStorage.setItem('tools_sign_in', JSON.stringify({ name: 'Jordan', lead: false }));
+    renderHome();
+
+    expect(await screen.findByText('Signing in as Jordan…')).toBeTruthy();
+    expect(selectScouter).toHaveBeenCalledWith('2026demo', 'Jordan');
+    expect(screen.queryByTestId('scout-manual-pick')).toBeNull();
   });
 
   it('forces a new identity pick when the server event differs from cached state', async () => {
@@ -405,8 +428,8 @@ describe('ScoutHome', () => {
     sessionScout = { id: 'scout-old', display_name: 'Casey', event_key: '2026casnv' };
     renderHome();
 
-    expect(await screen.findByTestId('scout-name-picker')).toBeTruthy();
-    expect(screen.getByText(/start scouting event/).textContent).toContain('2026demo');
+    expect(await screen.findByTestId('scout-sign-in')).toBeTruthy();
+    await waitFor(() => expect(selectScouter).toHaveBeenCalledWith('2026demo', 'Casey'));
     expect(screen.queryByTestId('scout-manual-pick')).toBeNull();
   });
 
@@ -619,25 +642,26 @@ describe('ScoutHome logout', () => {
     fireEvent.click(await screen.findByLabelText('Open menu'));
     const logout = await screen.findByTestId('scout-logout');
     // The control should be a labeled button (text), not just an icon.
-    expect(logout.textContent).toMatch(/change scouter/i);
+    expect(logout.textContent).toMatch(/sign out/i);
   });
 
-  it('forgets the scouter and shows the name picker in place on logout', async () => {
+  it('signs the device out and shows sign-in in place on logout', async () => {
     renderHome();
     fireEvent.click(await screen.findByLabelText('Open menu'));
     const logout = await screen.findByTestId('scout-logout');
     fireEvent.click(logout);
     expect(screen.queryByTestId('scout-logout-confirm')).toBeNull();
-    // forgetScouterName must have been called so reload doesn't auto-skip picker.
+    // forgetScouterName must have been called so reload doesn't auto-skip sign-in.
     await waitFor(() => {
       expect(forgetScouterName).toHaveBeenCalled();
     });
-    // Logout surfaces the name picker in place (no navigation/reload needed), so a
-    // new scouter can take over this device even though useSession still resolves
+    // Logout surfaces sign-in in place (no navigation/reload needed), so a new
+    // scouter can take over this device even though useSession still resolves
     // the previous scout row for the device's anonymous auth.uid.
     await waitFor(() => {
-      expect(screen.getByTestId('scout-name-picker')).toBeTruthy();
+      expect(screen.getByTestId('tools-sign-in')).toBeTruthy();
     });
+    expect(localStorage.getItem('tools_sign_in')).toBeNull();
   });
 
   it('offers a Home link to leave the scouting area', async () => {
@@ -782,7 +806,7 @@ describe('ScoutHome home / matches / pit views', () => {
     expect(startCard.className).toContain('max-w-xl');
     expect(screen.queryByTestId('scout-manual-pick')).toBeNull();
     // No name picker — identity is reused.
-    expect(screen.queryByTestId('scout-name-picker')).toBeNull();
+    expect(screen.queryByTestId('scout-sign-in')).toBeNull();
   });
 
   it('deep-links into pit mode via ?mode=pit', async () => {
@@ -790,7 +814,7 @@ describe('ScoutHome home / matches / pit views', () => {
     expect(await screen.findByTestId('pit-flow')).toBeTruthy();
     expect(screen.queryByTestId('scout-manual-pick')).toBeNull();
     // Identity still resolved from the session — picker never shows.
-    expect(screen.queryByTestId('scout-name-picker')).toBeNull();
+    expect(screen.queryByTestId('scout-sign-in')).toBeNull();
   });
 
   it('reaches the pit form for a team without re-picking the scout name', async () => {

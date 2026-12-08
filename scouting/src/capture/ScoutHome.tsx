@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   UserRound,
-  Search,
   Home,
   QrCode,
   ScanLine,
@@ -19,7 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/lib/supabase';
 import { createCoalescedRefresh } from '@/lib/coalescedRefresh';
-import { useSession, clearCachedScout } from '@/auth/useSession';
+import { useSession } from '@/auth/useSession';
 import type { ScoutRow } from '@/auth/scoutRow';
 import { listDrafts, listReports, getReport } from '@/db/localStore';
 import type {
@@ -34,18 +33,16 @@ import { exportUnsyncedToFile } from '@/export/exportReports';
 import { SyncIndicator } from '@/sync/SyncIndicator';
 import { InstallPrompt } from '@/pwa/InstallPrompt';
 import { useActiveEvent } from '@/dash/useActiveEvent';
-import { listRoster } from '@/roster/rosterClient';
+import { clearToolsAccess, confirmSignOut, signOutDevice, useToolsAccess } from '@/auth/toolsSignIn';
+import { ToolsSignInButton } from '@/auth/ToolsSignIn';
 import {
   selectScouter,
   reconcileScouterIdentity,
-  forgetScouterName,
   isScouterLoggedOut,
-  markScouterLoggedOut,
 } from '@/roster/selectScouter';
 import { UpcomingMatches, matchLabelFromKey } from '@/capture/UpcomingMatches';
 import {
   getCachedAssignments,
-  getCachedRoster,
   getCachedMatches,
   getCachedTeams,
   replaceCachedAssignmentsForEvent,
@@ -185,123 +182,65 @@ function draftEventKey(d: CaptureDraft): string | null {
   return separator > 0 ? matchKey.slice(0, separator) : null;
 }
 
-// Login-less identity: pick your name from the team roster. Tapping a name binds
-// this device (anonymous auth.uid) to a per-event scout row via select_scouter.
-function NamePicker(props: { eventKey: string; onPicked: (s: ScoutRow) => void }) {
-  // Only id/name are used here; both the live roster (RosterScouter, which also
-  // carries `hidden`) and the offline cache (CachedRosterScouter) satisfy this.
-  // listRoster() already excludes hidden scouters, so the picker never offers one.
-  const [roster, setRoster] = useState<{ id: string; name: string }[]>([]);
-  // False until either source has answered, so an empty first frame never reads
-  // as "No scouters on the roster yet".
-  const [rosterLoaded, setRosterLoaded] = useState(false);
-  const [filter, setFilter] = useState('');
-  const [busy, setBusy] = useState(false);
+// Scouts sign in with their 3256 Tools account; the name comes from there. Once a
+// device has signed in, this binds it to that name's per-event scout row via
+// select_scouter (which works offline from the cached identity after the first
+// online sign-in on this device).
+function ScoutSignIn(props: { eventKey: string; onPicked: (s: ScoutRow) => void }) {
+  const access = useToolsAccess();
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const onPicked = useRef(props.onPicked);
+  onPicked.current = props.onPicked;
+  const name = access?.name ?? '';
 
   useEffect(() => {
+    if (!name) return;
     let cancelled = false;
-    // The live answer, once it lands, always wins over the cached paint.
-    let liveLoaded = false;
-    // Paint the preloaded roster (local IndexedDB, ~ms) immediately instead of
-    // waiting on the network round-trip; the live list replaces it when it lands.
-    void getCachedRoster()
-      .then((cached) => {
-        if (cancelled || liveLoaded || !cached.length) return;
-        setRoster(cached);
-        setRosterLoaded(true);
+    setError(null);
+    selectScouter(props.eventKey, name)
+      .then((row) => {
+        if (!cancelled) onPicked.current(row);
       })
-      .catch(() => {});
-    void (async () => {
-      try {
-        const rows = await listRoster();
-        if (cancelled) return;
-        if (rows.length) {
-          liveLoaded = true;
-          setRoster(rows);
-          setRosterLoaded(true);
-          return;
-        }
-        // Network returned an empty roster — try the offline cache before giving up.
-        const cached = await getCachedRoster();
-        if (cancelled) return;
-        liveLoaded = true;
-        setRoster(cached);
-        setRosterLoaded(true);
-      } catch (err) {
-        // Network failed (likely offline): fall back to whatever was downloaded.
-        const cached = await getCachedRoster();
-        if (cancelled) return;
-        liveLoaded = true;
-        setRosterLoaded(true);
-        if (cached.length) {
-          setRoster(cached);
-        } else {
-          setError(err instanceof Error ? err.message : 'Failed to load roster.');
-        }
-      }
-    })();
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to sign in.');
+      });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [props.eventKey, name, attempt]);
 
-  const filtered = roster.filter((r) => r.name.toLowerCase().includes(filter.trim().toLowerCase()));
-
-  const pick = async (name: string): Promise<void> => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const row = await selectScouter(props.eventKey, name);
-      props.onPicked(row);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to select scouter.');
-      setBusy(false);
-    }
-  };
+  if (!name) {
+    return (
+      <section data-testid="scout-sign-in" className="flex flex-col gap-4">
+        <div>
+          <h2 className="text-xl font-semibold">Sign in to scout</h2>
+          <p className="text-sm text-muted-foreground">
+            Use your team Google account from 3256 Tools to scout event{' '}
+            <span className="font-mono">{props.eventKey}</span>.
+          </p>
+        </div>
+        <ToolsSignInButton next={`${window.location.pathname}${window.location.search}`} />
+      </section>
+    );
+  }
 
   return (
-    <section data-testid="scout-name-picker" className="flex flex-col gap-4">
+    <section data-testid="scout-sign-in" className="flex flex-col gap-4">
       <div>
-        <h2 className="text-xl font-semibold">Who are you?</h2>
-        <p className="text-sm text-muted-foreground">
-          Select your name to start scouting event <span className="font-mono">{props.eventKey}</span>.
-        </p>
+        <h2 className="text-xl font-semibold">{error ? `Couldn't sign in as ${name}` : `Signing in as ${name}…`}</h2>
+        {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       </div>
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          data-testid="scout-name-filter"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder="Type to find your name"
-          className="h-14 rounded-xl pl-12 text-lg"
-          autoComplete="off"
-        />
-      </div>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <ul className="grid grid-cols-2 gap-2 landscape:grid-cols-3">
-        {filtered.map((r) => (
-          <li key={r.id} className="min-w-0">
-            <Button
-              data-testid={`scout-name-option-${r.name}`}
-              size="big"
-              variant="outline"
-              className="min-w-0 w-full whitespace-normal break-words px-3 py-2 leading-tight"
-              disabled={busy}
-              onClick={() => void pick(r.name)}
-            >
-              {r.name}
-            </Button>
-          </li>
-        ))}
-        {rosterLoaded && roster.length === 0 && !error && (
-          <li className="col-span-full text-sm text-muted-foreground">
-            No scouters on the roster yet — ask your lead to add names.
-          </li>
-        )}
-      </ul>
+      {error ? (
+        <div className="flex flex-col gap-2">
+          <Button size="big" onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </Button>
+          <Button size="big" variant="outline" onClick={() => clearToolsAccess()}>
+            Use a different account
+          </Button>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -318,7 +257,7 @@ export default function ScoutHome() {
   const [searchParams, setSearchParams] = useSearchParams();
   const mode: ScoutMode = searchParams.get('mode') === 'pit' ? 'pit' : 'match';
   const [picked, setPicked] = useState<ScoutRow | null>(null);
-  // Logout override: when true, force the NamePicker to show regardless of what
+  // Logout override: when true, force the sign-in screen to show regardless of what
   // useSession resolves (the device's anonymous auth.uid stays bound to a scout
   // row until a new name is picked, so `scout` is still truthy on reload). Seeded
   // from a DURABLE flag so logging out survives reloads/remounts — otherwise the
@@ -335,10 +274,20 @@ export default function ScoutHome() {
   // A fresh pick on THIS device wins over the session-resolved row: re-picking
   // after logout updates the same auth_uid's scout row, but useSession may still
   // hold the stale name until it refetches — `picked` reflects the new choice now.
-  const candidate = loggedOut ? null : picked ?? scout;
+  // Only the account this device signed in with (3256 Tools) may scout here; a row
+  // left over from the old name picker asks the scout to sign in.
+  const toolsAccess = useToolsAccess();
+  const signedInRow = picked ?? scout;
+  const candidate =
+    loggedOut ||
+    !toolsAccess ||
+    !signedInRow ||
+    signedInRow.display_name.trim().toLocaleLowerCase() !== toolsAccess.name.trim().toLocaleLowerCase()
+      ? null
+      : signedInRow;
   // Event-scope the gate. useSession caches the last scout row in NON-event-scoped
   // storage, so after a lead switches the active event a stale row would otherwise
-  // short-circuit the NamePicker and silently bind captures/pit reports to the OLD
+  // short-circuit the sign-in screen and silently bind captures/pit reports to the OLD
   // event_key. Once the active event is known, force a re-pick when the cached row
   // belongs to a different event. (Guarded on activeEvent so there's no flash
   // before it resolves; a fresh `picked` always reflects the current event.)
@@ -761,7 +710,7 @@ export default function ScoutHome() {
               No active event yet. Ask your scouting lead to set the active event.
             </p>
           ) : (
-            <NamePicker
+            <ScoutSignIn
               eventKey={activeEvent}
               onPicked={(s) => {
                 setPicked(s);
@@ -903,19 +852,12 @@ export default function ScoutHome() {
   };
 
   const logOut = () => {
-    forgetScouterName();
-    // Persist the logout so it survives a reload/remount: the device's anonymous
-    // auth.uid stays bound to the old scout row (useSession would re-resolve it
-    // on a fresh mount) AND `loggedOut` is plain React state that resets on every
-    // remount — together those resurrected the old profile, leaving the user
-    // "stuck in a certain profile". The durable flag (read back into `loggedOut`'s
-    // initial state) keeps the picker up until a new name is picked, and clearing
-    // the cached scout row stops it being seeded back before the flag is honored.
-    markScouterLoggedOut();
-    clearCachedScout();
+    if (!confirmSignOut()) return;
+    signOutDevice();
     setPicked(null);
     setLoggedOut(true);
   };
+
 
   const requestedTab = searchParams.get('tab');
   const view: 'home' | 'matches' | 'pit' =

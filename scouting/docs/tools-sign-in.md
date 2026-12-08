@@ -1,0 +1,48 @@
+# Sign in with 3256 Tools
+
+Scouting has no accounts of its own. People sign in with the Google account they use for
+3256 Tools, and admins choose scouting leads there. The two apps use different Supabase
+projects, so they hand the sign-in across with a short-lived signed token.
+
+## How it works
+
+1. A device that hasn't signed in sees the sign-in wall (`src/auth/SignInWall.tsx`).
+   "Sign in with 3256 Tools" (`beginToolsSignIn`, `src/auth/toolsSignIn.ts`) saves a random
+   `state` on the device and opens
+   `<3256 Tools>/scouting/sign-in?return=<this site>/auth/tools&state=…`.
+2. 3256 Tools (`3256tools/app/scouting/sign-in/route.ts`) sends anyone signed out through its
+   Google login, checks they're on the team, and redirects back to `/auth/tools` with
+   `#token=…&state=…`. The token is HMAC-SHA256 signed with the shared secret, says who the
+   person is (their 3256 Tools member name) and whether they're a scouting lead, works for
+   2 minutes, and is in the URL fragment so it never reaches a server log. It only ever
+   returns to `/auth/tools` on an origin listed in `SCOUTING_APP_URL`.
+3. `/auth/tools` (`src/auth/ToolsSignIn.tsx`) checks the `state` matches and posts the token,
+   with the device's anonymous session, to the `tools-sign-in` Edge Function. That checks the
+   signature (`supabase/functions/_shared/toolsSignInToken.ts`) and calls
+   `complete_tools_sign_in`, which uses the token up (`tools_sign_in_token`), adds the name to
+   the roster if needed, and records it for this device (`scout_sign_in`).
+4. The device remembers `{ name, lead }` in `localStorage['tools_sign_in']`. From then on it
+   works offline like before: `select_scouter` binds that name to the active event (falling
+   back to the cached identity offline), and reports save locally and sync later.
+
+`select_scouter` refuses any name other than the one the device signed in as. The Lead
+Dashboard opens only when the sign-in says `lead: true`. "Sign out" (scout menu or dashboard)
+clears the device's sign-in so the next person signs in with their own account; signing in
+again needs the internet, so it asks first when offline.
+
+Lead access is checked when someone signs in. After an admin turns **Scouting lead** on or off,
+that person signs in again ("Sign in again" on the dashboard) for it to take effect.
+
+## Setup
+
+1. Make a random secret, at least 32 characters (e.g. `openssl rand -hex 32`).
+2. 3256 Tools (Vercel env): `SCOUTING_SIGN_IN_SECRET=<secret>` and
+   `SCOUTING_APP_URL=<scouting origin>` (comma-separate several, e.g. add
+   `http://localhost:5173` for local work). Apply its migration
+   `20261208170000_scouting_lead.sql`.
+3. Scouting: `npx supabase secrets set TOOLS_SIGN_IN_SECRET=<secret>`, push migration
+   `20261207234738_tools_sign_in.sql` and deploy the `tools-sign-in` function. Set
+   `VITE_TOOLS_URL` (Vercel env) if 3256 Tools isn't at `https://3256tools.vercel.app`.
+4. Last, after both frontends are live and a sign-in works: push
+   `20261208170100_select_scouter_requires_tools_sign_in.sql`, which makes `select_scouter`
+   refuse names a device didn't sign in as.

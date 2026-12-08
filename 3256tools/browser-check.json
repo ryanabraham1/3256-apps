@@ -11,7 +11,8 @@
     { "path": "/tracker", "name": "Tracker (signed out)", "expect": "Sign in with Google", "expectPath": "/login" },
     { "path": "/pit", "name": "Pit (signed out)", "expect": "Sign in with Google", "expectPath": "/login" },
     { "path": "/logs", "name": "Robot logs (signed out)", "expect": "Sign in with Google", "expectPath": "/login" },
-    { "path": "/work", "name": "Work (signed out)", "expect": "Sign in with Google", "expectPath": "/login" }
+    { "path": "/work", "name": "Work (signed out)", "expect": "Sign in with Google", "expectPath": "/login" },
+    { "path": "/scouting/sign-in?return=http%3A%2F%2Flocalhost%3A5173%2Fauth%2Ftools&state=browsercheck_state_0001", "name": "Scouting sign-in (signed out)", "expect": "Sign in with Google", "expectPath": "/login" }
   ],
   "ignoreConsole": []
 }

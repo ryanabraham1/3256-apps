@@ -34,7 +34,7 @@ export async function TrackerPage({ tracker }: { tracker: Tracker }) {
   const copies = Object.fromEntries(designs.map((d) => [d.id, d.copies]));
   return (
     <>
-      <PageHead eyebrow="Fab tracker" title={TRACKER_LABEL[tracker]} />
+      <PageHead eyebrow="Tracker" title={TRACKER_LABEL[tracker]} />
       <Suspense fallback={null}>
         <TrackerTable
           tracker={tracker}

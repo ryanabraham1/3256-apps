@@ -77,7 +77,7 @@ export function BatteryActionSheet({
   // The one thing you most likely want for a battery in this state.
   const primary: { view: ActionView; label: string; sub: string } | null =
     battery.state === "ready"
-      ? { view: "pre", label: "Pre-match check", sub: "Beak → In Robot" }
+      ? { view: "pre", label: "Pre-match check", sub: "Beak → In robot" }
       : battery.state === "in_robot"
         ? {
             view: "post",

@@ -13,7 +13,8 @@
 .wtl-legend { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
 .wtl-legend > span { display: inline-flex; align-items: center; gap: 5px; }
 
-.wtl-scroll { overflow-x: auto; border-block: 1px solid var(--line); overscroll-behavior-x: contain; scrollbar-width: thin; }
+.wtl-scroll-hint { padding: 0 var(--work-pad, 12px) 6px; color: var(--muted); font-size: 12px; }
+.wtl-scroll { overflow-x: auto; border-block: 1px solid var(--line); overscroll-behavior-x: contain; scrollbar-width: thin; scroll-padding-inline-start: var(--wtl-side); }
 .wtl-grid { position: relative; }
 
 /* Header: month names over week dates */
@@ -25,7 +26,7 @@
 .wtl-months > span:first-child { border-left: 0; }
 .wtl-weeks { position: absolute; left: 0; right: 0; top: 26px; height: 22px; }
 .wtl-weeks > span { position: absolute; top: 0; bottom: 0; padding: 3px 0 0 8px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.wtl-today-pill { position: absolute; bottom: 4px; transform: translateX(-50%); z-index: 2; padding: 0 6px; border-radius: 999px; background: var(--purple); color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.wtl-today-pill { position: absolute; bottom: 4px; transform: translateX(-50%); z-index: 2; padding: 0 6px; border-radius: 999px; background: var(--purple-fill); color: #fff; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
 
 /* Rows */
 .wtl-row { display: flex; border-bottom: 1px solid var(--work-row-line, var(--line)); }
@@ -39,6 +40,7 @@
 .wtl-project b { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wtl-project:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .wtl-project .work-avatar { flex: none; }
+.wtl-project-dates { display: none; }
 .wtl-side-meta { display: flex; align-items: center; gap: 6px; padding-left: 28px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; }
 .wtl-side-meta > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .wtl .wtl-side-meta .work-status-pill { min-width: 0; padding: 0 6px; font-size: 11px; font-weight: 500; line-height: 16px; }
@@ -80,7 +82,28 @@
 @media (max-width: 767px) {
   .wtl { --wtl-side: 150px; }
   .wtl-legend { margin-left: 0; }
+  .wtl-side { padding-block: 4px 8px; }
+  .wtl-project { min-height: 44px; }
+  .wtl-project b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
   .wtl-project-icon, .wtl-project .work-avatar { display: none; }
+  .wtl-project-dates { display: block; color: var(--muted); font-size: 11px; }
+  .wtl-bar-label { display: none; }
   .wtl-side-meta { padding-left: 0; flex-wrap: wrap; white-space: normal; }
   .wtl-zoom > button, .wtl-today-button { min-height: 44px; padding-inline: 12px; font-size: 14px; }
+}
+
+.wtl-label-short { display: none; }
+/* Phones: zoom and Today share one line, the key is left out (each marker says what it is), and
+   the scroll hint stays a single short line, so the first project shows without scrolling. */
+@media (max-width: 767px) {
+  .wtl-toolbar { flex-wrap: nowrap; gap: 6px; padding-bottom: 6px; }
+  .wtl-zoom { flex: 1 1 auto; min-width: 0; }
+  .wtl-zoom > button { flex: 1 1 auto; padding-inline: 8px; white-space: nowrap; }
+  .wtl-today-button { flex: none; width: 44px; justify-content: center; padding: 0; }
+  .wtl-label-long { display: none; }
+  .wtl-label-short { display: inline; }
+  .wtl-legend { display: none; }
+  .wtl-scroll-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The "No dates yet" chip becomes a short, full-size "Set dates" button. */
+  .wtl-nodates { height: 44px; margin-top: -8px; font-size: 13px; }
 }

@@ -14,7 +14,8 @@
     "verify": "npm run lint && npm run typecheck && npm test && npm run build",
     "check:browser": "node ../tools/browser-check/check.mjs",
     "test:e2e": "node e2e/run.mjs",
-    "agent": "node scripts/agent.mjs"
+    "agent": "node scripts/agent.mjs",
+    "discord:commands": "node --env-file=.env.local scripts/discord-commands.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

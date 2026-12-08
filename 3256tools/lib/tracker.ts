@@ -23,19 +23,20 @@ export type JobStatus =
   | "spares_finished"
   | "finished"
   | "not_needed";
+/** How each status reads on screen (sentence case, like Work). Only for display: stored values are the keys. */
 export const STATUS_LABEL: Record<JobStatus, string> = {
-  not_started: "Not Started",
+  not_started: "Not started",
   cad_done: "Done with CAD",
-  cad_revise: "Needs CAD Revision",
+  cad_revise: "Needs CAD revision",
   have_cam: "Done with CAM",
-  cam_revise: "Needs CAM Revision",
-  in_progress: "In Progress",
-  needs_deburring: "Needs Deburring",
+  cam_revise: "Needs CAM revision",
+  in_progress: "In progress",
+  needs_deburring: "Needs deburring",
   outsourced: "SendCutSend",
-  spares_needed: "Spares Needed",
-  spares_finished: "Spares Finished",
+  spares_needed: "Spares needed",
+  spares_finished: "Spares finished",
   finished: "Finished",
-  not_needed: "Not Needed",
+  not_needed: "Not needed",
 };
 export const STATUS_TONE: Record<JobStatus, "muted" | "info" | "purple" | "warn" | "good" | "bad"> = {
   not_started: "muted",

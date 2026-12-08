@@ -69,8 +69,10 @@ export default async function Home() {
   const byState = Object.fromEntries(STATES.map((s) => [s, live.filter((i) => i.battery.state === s)]));
   const ready = sortReady(byState.ready);
   const grab = ready.find((i) => i.battery.status === "active" && i.health.restRemainingMin === 0) ?? ready[0];
+  // One line per battery: its warnings together, the worst ones first.
   const alerts = live
-    .flatMap((i) => i.health.warnings.map((w) => ({ name: i.battery.name, ...w })))
+    .filter((i) => i.health.warnings.length > 0)
+    .map((i) => ({ name: i.battery.name, text: batteryWarnings(i.health.warnings.map((w) => w.text)), level: i.health.warnings.some((w) => w.level === "fail") ? "fail" : "warn" }))
     .sort((a, b) => (a.level === b.level ? 0 : a.level === "fail" ? -1 : 1));
   const nameById = new Map(board.items.map((i) => [i.battery.id, i.battery.name]));
 
@@ -137,58 +139,84 @@ export default async function Home() {
         <h1 className="display text-5xl sm:text-6xl">Team tools</h1>
         <p className="mt-1 text-[15px]" style={{ color: "var(--muted)" }}>
           New here, or new to a tool?{" "}
-          <Link prefetch={false} href="/learn" className="underline" style={{ color: "var(--purple)" }}>
+          <Link prefetch={false} href="/learn" className="underline max-sm:inline-block max-sm:py-3 max-sm:-my-3" style={{ color: "var(--purple)" }}>
             Take a short tutorial
           </Link>
         </p>
       </div>
 
-      {user && <AccountCard user={user} />}
+      <section aria-label="Up next" className="grid gap-3 sm:grid-cols-2 mb-4">
+        <article className="rounded-xl p-4" style={{ background: "var(--purple-soft)" }}>
+          <h2 className="eyebrow" style={{ color: "var(--purple-dark)" }}>
+            Work · {work.state === "ready" ? "Pick up next" : "Your workspace"}
+          </h2>
+          {nextIssue ? (
+            <Link prefetch={false} href={`/work/issues/${nextIssue.id}`} className="block mt-1 hover:underline">
+              <span className="mono text-xs" style={{ color: "var(--purple-dark)" }}>{issueCode(nextIssue, work.items)}</span>
+              <span className="block text-xl font-semibold leading-snug mt-1 break-words">{nextIssue.title}</span>
+            </Link>
+          ) : (
+            <p className="text-sm mt-1" style={{ color: "var(--muted)" }}>
+              {work.state === "signed-out" ? "Sign in to see your assigned tasks and what needs attention." :
+                work.state === "error" ? "The work summary is unavailable. Open the workspace to try again." :
+                "No open tasks. Open the workspace to plan what’s next."}
+            </p>
+          )}
+        </article>
+        <article className="rounded-xl p-4" style={{ background: grab ? "var(--good-soft)" : "var(--paper)" }}>
+          <h2 className="eyebrow" style={{ color: grab ? "var(--good)" : "var(--muted)" }}>
+            Batteries · Grab next
+          </h2>
+          {grab ? (
+            <div className="flex items-end justify-between gap-3 flex-wrap mt-1">
+              <Link prefetch={false} href={`/battery/batteries/${encodeURIComponent(grab.battery.name)}`} className="display text-3xl hover:underline break-all inline-block py-1 -my-1">
+                {grab.battery.name}
+              </Link>
+              <div className="flex gap-1.5 flex-wrap">
+                {grab.health.score !== null && (
+                  <span className={`pill ${grab.health.badge === "good" ? "pill-good" : grab.health.badge === "watch" ? "pill-warn" : "pill-bad"}`}>
+                    Health {grab.health.score}
+                  </span>
+                )}
+                {grab.health.lastVoltage && <span className="pill pill-muted">{fmtNum(grab.health.lastVoltage.v, 2)} V</span>}
+                {grab.health.restRemainingMin > 0 && <span className="pill pill-warn">Resting {grab.health.restRemainingMin}m</span>}
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm mt-1" style={{ color: "var(--muted)" }}>
+              Nothing is ready right now.
+            </p>
+          )}
+        </article>
+      </section>
 
       {/* The dashboard links to many dynamic pages. Fetch them on navigation. */}
-      <Link prefetch={false} href="/logs" className="block rounded-xl border p-4 mb-4" style={{ borderColor: "var(--line)", background: "var(--surface)" }}><strong>Robot logs</strong><span className="ml-3 text-sm" style={{ color: "var(--muted)" }}>Open recordings, replay signals, and inspect power analysis →</span></Link>
       <div className="grid gap-4 lg:grid-cols-2 items-stretch">
-        <ToolCard href="/work" name="Work" tagline="Issues and project planning" icon={<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M4 5h16M4 12h16M4 19h16" /></svg>} links={[["/work/issues", "Issues"], ["/work/projects", "Projects"], ["/work/initiatives", "Initiatives"]]} open="Open workspace">
-          <div className="rounded-lg p-4" style={{ background: "var(--purple-soft)" }}>
-            <p className="eyebrow" style={{ color: "var(--purple-dark)" }}>
-              {work.state === "ready" ? "Pick up next" : "Your workspace"}
-            </p>
-            {nextIssue ? (
-              <Link prefetch={false} href={`/work/issues/${nextIssue.id}`} className="block mt-1 hover:underline">
-                <span className="mono text-xs" style={{ color: "var(--purple-dark)" }}>{issueCode(nextIssue, work.items)}</span>
-                <span className="block text-xl font-semibold leading-snug mt-1 break-words">{nextIssue.title}</span>
-              </Link>
-            ) : (
-              <p className="text-sm mt-1" style={{ color: "var(--muted)" }}>
-                {work.state === "signed-out" ? "Sign in to see your assigned issues and what needs attention." :
-                  work.state === "error" ? "The work summary is unavailable. Open the workspace to try again." :
-                  "No open issues. Open the workspace to plan what’s next."}
-              </p>
-            )}
-          </div>
+        <ToolCard href="/work" name="Work" icon={<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M4 5h16M4 12h16M4 19h16" /></svg>} links={[["/work/issues", "Tasks"], ["/work/projects", "Projects"]]} open="Open workspace">
           {work.state === "ready" && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <Link prefetch={false} href="/work/my-issues" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="My open issues" value={myIssues.length} tone={myIssues.length ? "info" : undefined} /></Link>
-              <Link prefetch={false} href="/work/issues" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="Open issues" value={workIssues.length} /></Link>
+              <Link prefetch={false} href="/work/my-issues" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="My open tasks" value={myIssues.length} tone={myIssues.length ? "info" : undefined} /></Link>
+              <Link prefetch={false} href="/work/issues" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="Open tasks" value={workIssues.length} /></Link>
               <Link prefetch={false} href="/work/issues" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="In progress" value={inProgress.length} tone={inProgress.length ? "info" : undefined} /></Link>
               <Link prefetch={false} href="/work/projects" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="Projects" value={workProjects.length} /></Link>
             </div>
           )}
-          <div className="grid grid-cols-3 gap-2">
+          {/* Below 360px three tiles across wrap their text onto three lines; stack them as one-line rows instead. */}
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2">
             {[
               ["/work/my-issues", "My work", "Assigned to you"],
               ["/work/inbox", "Inbox", "Updates & mentions"],
               ["/work/documents", "Documents", "Team notes & plans"],
             ].map(([href, label, description]) => (
-              <Link prefetch={false} key={href} href={href} className="rounded-lg p-3 min-w-0 hover:bg-[var(--paper)]" style={{ border: "1px solid var(--line)" }}>
-                <span className="flex items-center justify-between gap-1 text-sm font-semibold">{label}<span aria-hidden className="hidden sm:inline">→</span></span>
-                <span className="block text-xs mt-1" style={{ color: "var(--muted)" }}>{description}</span>
+              <Link prefetch={false} key={href} href={href} className="rounded-lg p-3 max-[359px]:py-2 max-[359px]:min-h-11 max-[359px]:flex max-[359px]:items-center max-[359px]:gap-2 min-w-0 hover:bg-[var(--paper)]" style={{ border: "1px solid var(--line)" }}>
+                <span className="flex items-center justify-between gap-1 text-sm font-semibold shrink-0">{label}<span aria-hidden className="hidden sm:inline">→</span></span>
+                <span className="block text-xs mt-1 max-[359px]:mt-0" style={{ color: "var(--muted)" }}>{description}</span>
               </Link>
             ))}
           </div>
           {nextIssues.length > 1 && (
             <AlertList
-              empty="No open issues."
+              empty="No open tasks."
               rows={nextIssues.slice(1, 3).map((i) => ({ key: i.id, strong: issueCode(i, work.items), text: i.title, bad: i.data.priority === 1, href: `/work/issues/${i.id}` }))}
               more={nextIssues.length - 3}
               moreHref={myIssues.length ? "/work/my-issues" : "/work/issues"}
@@ -199,7 +227,6 @@ export default async function Home() {
         <ToolCard
           href="/battery"
           name="Batteries"
-          tagline="Which one to grab next"
           icon={
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <rect x="2" y="7" width="17" height="10" rx="2" />
@@ -208,45 +235,19 @@ export default async function Home() {
           }
           links={[
             ["/battery/log", "Log"],
-            ["/battery/batteries", "Roster"],
             ["/battery/comp", "Comp"],
           ]}
           open="Open board"
         >
-          <div className="rounded-lg p-4" style={{ background: grab ? "var(--good-soft)" : "var(--paper)" }}>
-            <p className="eyebrow" style={{ color: grab ? "var(--good)" : "var(--muted)" }}>
-              Grab next
-            </p>
-            {grab ? (
-              <div className="flex items-end justify-between gap-3 flex-wrap mt-1">
-                <Link prefetch={false} href={`/battery/batteries/${encodeURIComponent(grab.battery.name)}`} className="display text-3xl hover:underline break-all">
-                  {grab.battery.name}
-                </Link>
-                <div className="flex gap-1.5 flex-wrap">
-                  {grab.health.score !== null && (
-                    <span className={`pill ${grab.health.badge === "good" ? "pill-good" : grab.health.badge === "watch" ? "pill-warn" : "pill-bad"}`}>
-                      Health {grab.health.score}
-                    </span>
-                  )}
-                  {grab.health.lastVoltage && <span className="pill pill-muted">{fmtNum(grab.health.lastVoltage.v, 2)} V</span>}
-                  {grab.health.restRemainingMin > 0 && <span className="pill pill-warn">Resting {grab.health.restRemainingMin}m</span>}
-                </div>
-              </div>
-            ) : (
-              <p className="text-sm mt-1" style={{ color: "var(--muted)" }}>
-                Nothing is ready right now.
-              </p>
-            )}
-          </div>
-
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {STATES.map((s) => (
-              <Stat key={s} label={s === "needs_attention" ? "Attention" : STATE_LABEL[s]} value={byState[s].length} tone={byState[s].length ? STATE_TONE[s] : undefined} />
+              <Stat key={s} label={STATE_LABEL[s]} value={byState[s].length} tone={byState[s].length ? STATE_TONE[s] : undefined} />
             ))}
           </div>
 
           <AlertList
             empty="No battery warnings."
+            title={`${alerts.length} ${alerts.length === 1 ? "battery has" : "batteries have"} warnings`}
             rows={alerts.slice(0, 3).map((a) => ({ key: `${a.name}-${a.text}`, strong: a.name, text: a.text, bad: a.level === "fail" }))}
             more={alerts.length - 3}
             moreHref="/battery/batteries"
@@ -257,7 +258,6 @@ export default async function Home() {
         <ToolCard
           href="/stock"
           name="Fab stock"
-          tagline="Tube, bar, hex and sheet on the rack"
           icon={
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <rect x="3" y="4" width="18" height="4" rx="1" />
@@ -311,8 +311,7 @@ export default async function Home() {
         {/* Fab tracker */}
         <ToolCard
           href="/tracker"
-          name="Fab tracker"
-          tagline="The machining and 3D printing tracker"
+          name="Tracker"
           icon={
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="M9 11l2 2 4-4" />
@@ -364,7 +363,6 @@ export default async function Home() {
         <ToolCard
           href="/pit"
           name="Pit"
-          tagline="Checklists and problems at competition"
           icon={
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <rect x="5" y="4" width="14" height="17" rx="2" />
@@ -413,6 +411,11 @@ export default async function Home() {
         </ToolCard>
       </div>
 
+      <div className="mt-4">
+        <Link prefetch={false} href="/logs" className="block rounded-xl border p-4 mb-4" style={{ borderColor: "var(--line)", background: "var(--surface)" }}><strong>Robot logs</strong> <span aria-hidden style={{ color: "var(--muted)" }}>→</span></Link>
+        {user && <AccountCard user={user} />}
+      </div>
+
       <div className="card mt-4">
         <div className="px-4 pt-4 pb-1 flex items-center justify-between">
           <p className="eyebrow" style={{ color: "var(--muted)" }}>
@@ -455,7 +458,6 @@ export default async function Home() {
 function ToolCard({
   href,
   name,
-  tagline,
   icon,
   links,
   open,
@@ -463,7 +465,6 @@ function ToolCard({
 }: {
   href: string;
   name: string;
-  tagline: string;
   icon: ReactNode;
   links: [string, string][];
   open: string;
@@ -475,12 +476,7 @@ function ToolCard({
         <span className="w-11 h-11 rounded-lg flex items-center justify-center shrink-0" style={{ background: "var(--plum)", color: "var(--plum-text)" }}>
           {icon}
         </span>
-        <span className="min-w-0">
-          <span className="block text-2xl font-medium tracking-tight leading-tight group-hover:underline">{name}</span>
-          <span className="block text-sm" style={{ color: "var(--muted)" }}>
-            {tagline}
-          </span>
-        </span>
+        <span className="min-w-0 block text-2xl font-medium tracking-tight leading-tight group-hover:underline">{name}</span>
       </Link>
       {children}
       <div className="mt-auto flex gap-2 flex-wrap pt-1">
@@ -488,7 +484,7 @@ function ToolCard({
           {open} <span aria-hidden>→</span>
         </Link>
         {links.map(([h, label]) => (
-          <Link prefetch={false} key={h} href={h} className="btn btn-ghost text-sm flex-1 sm:flex-none">
+          <Link prefetch={false} key={h} href={h} className="btn btn-ghost text-sm whitespace-nowrap flex-1 sm:flex-none">
             {label}
           </Link>
         ))}
@@ -499,15 +495,24 @@ function ToolCard({
 
 function Stat({ label, value, tone }: { label: string; value: number | string; tone?: string }) {
   return (
-    <div className="rounded-lg p-2.5 min-w-0" style={{ border: "1px solid var(--line)" }}>
+    <div className="rounded-lg p-2.5 max-[359px]:px-2 min-w-0" style={{ border: "1px solid var(--line)" }}>
       <p className="mono text-2xl font-semibold leading-none" style={{ color: tone ? `var(--${tone})` : "var(--ink)" }}>
         {value}
       </p>
-      <p className="eyebrow mt-1.5 truncate" style={{ color: "var(--muted)", fontSize: 9.5, letterSpacing: "0.12em" }}>
+      {/* Wraps only between words: "Open problems" never splits as "problem / s". */}
+      <p className="eyebrow mt-1.5 text-xs leading-tight" style={{ color: "var(--muted)" }}>
         {label}
       </p>
     </div>
   );
+}
+
+/** A battery's warnings as one phrase: "Never Beak or CBA tested", "Never Beak tested, low voltage". */
+function batteryWarnings(texts: string[]): string {
+  const never = texts.filter((t) => /^Never \w+ tested$/.test(t)).map((t) => t.split(" ")[1]);
+  const rest = texts.filter((t) => !/^Never \w+ tested$/.test(t));
+  const parts = [...(never.length ? [`Never ${never.join(" or ")} tested`] : []), ...rest];
+  return parts.map((t, i) => (i && /^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t)).join(", ");
 }
 
 function AlertList({
@@ -515,9 +520,12 @@ function AlertList({
   empty,
   more,
   moreHref,
+  title,
 }: {
   rows: { key: string; strong: string; text: string; bad: boolean; href?: string }[];
   empty: string;
+  /** Optional caption over the list, e.g. how many batteries it covers. */
+  title?: string;
   more: number;
   moreHref: string;
 }) {
@@ -528,30 +536,45 @@ function AlertList({
       </p>
     );
   }
-  return (
-    <ul className="flex flex-col gap-1.5">
+  const list = (
+    <ul className="flex flex-col gap-1.5 max-sm:gap-0">
       {rows.map((r) => (
         <li key={r.key} className="text-sm flex gap-2 items-baseline">
           <span className="w-1.5 h-1.5 rounded-full shrink-0 translate-y-[-2px]" style={{ background: r.bad ? "var(--bad)" : "var(--warn)" }} />
           <span className="min-w-0">
+            {/* A linked row is one link, a full-size tap on a phone. */}
             {r.href ? (
-              <Link prefetch={false} href={r.href} className="font-semibold hover:underline">
-                {r.strong}
+              <Link prefetch={false} href={r.href} className="group max-sm:flex max-sm:items-center max-sm:min-h-11">
+                <span>
+                  <span className="font-semibold group-hover:underline">{r.strong}</span>{" "}
+                  <span style={{ color: "var(--muted)" }}>{r.text}</span>
+                </span>
               </Link>
             ) : (
-              <span className="font-semibold">{r.strong}</span>
-            )}{" "}
-            <span style={{ color: "var(--muted)" }}>{r.text}</span>
+              <>
+                <span className="font-semibold">{r.strong}</span>{" "}
+                <span style={{ color: "var(--muted)" }}>{r.text}</span>
+              </>
+            )}
           </span>
         </li>
       ))}
       {more > 0 && (
         <li>
-          <Link prefetch={false} href={moreHref} className="text-xs underline" style={{ color: "var(--muted)" }}>
+          <Link prefetch={false} href={moreHref} className="text-xs underline max-sm:inline-flex max-sm:items-center max-sm:min-h-11 max-sm:min-w-11" style={{ color: "var(--muted)" }}>
             +{more} more
           </Link>
         </li>
       )}
     </ul>
+  );
+  if (!title) return list;
+  return (
+    <div>
+      <p className="text-xs font-semibold mb-1.5" style={{ color: "var(--muted)" }}>
+        {title}
+      </p>
+      {list}
+    </div>
   );
 }

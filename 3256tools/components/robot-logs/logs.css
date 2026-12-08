@@ -243,12 +243,12 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--purple);
+  background: var(--purple-fill);
   color: #fff;
   box-shadow: var(--shadow-sm);
 }
 .rl-play:hover {
-  background: color-mix(in srgb, var(--purple), #000 16%);
+  background: var(--purple-fill-hover);
 }
 .rl-clock {
   flex: none;
@@ -998,4 +998,17 @@
 }
 .rl-coverage-box[open] summary {
   margin-bottom: 8px;
+}
+
+/* Small text links stay small, but take a full-size tap on touch screens. */
+@media (pointer: coarse), (max-width: 767px) {
+  .rl-link { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 4px; }
+}
+
+/* With nothing open, the drop area on a phone is a compact card, not a screen-tall box. */
+@media (max-width: 640px) {
+  .rl-content:has(.rl-empty) { min-height: 0; padding: 12px; }
+  .rl-empty { padding: 16px 12px; gap: 6px; }
+  .rl-empty-icon { width: 40px; height: 40px; border-radius: 12px; }
+  .rl-empty h2 { font-size: 17px; }
 }

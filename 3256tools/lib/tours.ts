@@ -33,7 +33,7 @@ export type Tour = {
   steps: TourStep[];
 };
 
-export const TOUR_AREAS = ["Start here", "Batteries", "Fab stock", "Fab tracker", "Pit", "Work", "Robot logs"] as const;
+export const TOUR_AREAS = ["Start here", "Batteries", "Fab stock", "Tracker", "Pit", "Work", "Robot logs"] as const;
 
 const TABS = ['[data-tour="tabs"]'];
 
@@ -64,9 +64,9 @@ export const TOURS: Tour[] = [
       },
       {
         path: "/",
-        target: ['a[aria-label="Tutorials"]'],
+        target: ['button[aria-label="Account menu"]'],
         title: "Tutorials any time",
-        body: "The ? button opens the tutorials. Each one is short and you can stop whenever you like: press End tutorial or Esc.",
+        body: "Open the account menu and choose Tutorials. Each one is short and you can stop whenever you like: press End tutorial or Esc.",
       },
     ],
   },
@@ -87,19 +87,19 @@ export const TOURS: Tour[] = [
         path: "/battery",
         target: ['[data-tour="battery-columns"]'],
         title: "Every battery, by state",
-        body: "Ready, In Robot, Charging and Needs Attention. Tap a battery to move it, log usage or a charge, run a Beak check, flag an issue or add a note. Right-click one for the same actions.",
+        body: "Ready, In robot, Charging and Needs attention. Tap a battery to move it, log usage or a charge, run a Beak check, flag an issue or add a note. Right-click one for the same actions.",
       },
       {
         path: "/battery",
-        target: ['button[title="Competition mode"]'],
-        title: "Comp mode",
-        body: "At an event, turn comp mode on. Use this battery becomes Pre-match check, so every battery is checked before it goes in.",
+        target: ['[data-tour="battery-comp-mode"]'],
+        title: "Competition mode",
+        body: "At an event, turn competition mode on. Use this battery becomes Pre-match check, so every battery is checked before it goes in.",
       },
       {
         path: "/battery",
         target: TABS,
         title: "The other battery tabs",
-        body: "Log is everything that happened, with Export CSV. Batteries lists every pack, its tests and Add battery. Comp is match day, and Settings holds the thresholds.",
+        body: "Log is everything that happened, with Export CSV. All batteries lists every pack, its tests and Add battery. Comp is match day, and Settings holds the thresholds.",
       },
     ],
   },
@@ -139,8 +139,8 @@ export const TOURS: Tour[] = [
 
   {
     id: "fab-tracker",
-    area: "Fab tracker",
-    title: "Fab tracker",
+    area: "Tracker",
+    title: "Tracker",
     blurb: "The parts sheet, the board, the cut plan, the COTS BOM, and loading parts from Onshape.",
     sectionBlurbs: {
       "Machining & 3D print": "The team's parts sheet: adding parts, filling them in, and changing many at once.",
@@ -162,35 +162,35 @@ export const TOURS: Tour[] = [
         path: "/tracker",
         target: ['[data-tour="tracker-filters"]'],
         title: "Filter and search",
-        body: "Narrow it to one bot, subsystem or machine, or search names, notes and people.",
+        body: "Search names, notes and people. On a phone, open Filters to narrow the list by bot, subsystem or machine.",
       },
       {
         section: "Machining & 3D print",
         path: "/tracker",
-        target: ['[data-tour="tracker-add"]'],
+        target: ['[data-tour="tracker-add"]', '[data-tour="tracker-tools"]'],
         title: "Add parts like the sheet",
-        body: "Type a part name and press Enter, then fill in what's outlined. Paste a list of names to add them all, or paste rows copied from the team sheet to import them.",
+        body: "Type a part name in the add row and press Enter (on a phone, open Import & more first). Fill in what's outlined. Paste a list of names to add them all, or paste rows copied from the team sheet to import them.",
       },
       {
         section: "Machining & 3D print",
         path: "/tracker",
         target: ['[aria-label="Pick every part shown"]', '[data-tour="tracker-table"]'],
         title: "Change many parts at once",
-        body: "Tick the box on a row to pick it. Shift-click another box to pick everything in between. The bar that appears sets status, priority, subsystem, bot, machine or Fab DRI on all of them, or deletes them after asking.",
+        body: "Tick the box on a row to pick it. Shift-click another box to pick everything in between. Open Actions in the picked-parts bar on a phone. You can set status, priority, subsystem, bot, machine or Fab DRI on all of them, or delete them after confirming.",
       },
       {
         section: "Machining & 3D print",
         path: "/tracker",
-        target: ['[data-tour="tracker-actions"]'],
-        title: "Tools for the whole sheet",
-        body: "Auto-match stock links parts to what's on the rack (parts you matched by hand are left alone). Subsystems edits the list, Import from sheet brings in rows, and Add part opens the full form.",
+        target: ['[data-tour="tracker-actions"]', '[data-tour="tracker-tools"]'],
+        title: "Import & more",
+        body: "Open Import & more for these actions. Auto-match stock links parts to what's on the rack (parts you matched by hand are left alone). Subsystems edits the list, Import from sheet brings in rows, and Add part opens the full form.",
       },
       {
         section: "Machining & 3D print",
         path: "/tracker/print",
-        target: ['[data-tour="tracker-actions"]'],
+        target: ['[data-tour="tracker-actions"]', '[data-tour="tracker-tools"]'],
         title: "3D printing works the same",
-        body: "Same table, with material instead of machine. Get STLs from Onshape saves each part's STL once, and Download selected zips the picked parts' STLs, named with how many to print.",
+        body: "Same table, with material instead of machine. The STL actions sit above the table (on a phone, under Import & more). Get STLs from Onshape saves each part's STL once, and Download selected zips the picked parts' STLs, named with how many to print.",
       },
       {
         section: "Board",
@@ -211,21 +211,21 @@ export const TOURS: Tour[] = [
         path: "/tracker/board",
         target: ["[data-cols]"],
         title: "Move parts along",
-        body: "Drag a card to the next column, or tap it and use Move to. Right-click a card for Open full page, Move to and Copy link. Moving a plate, tube or shaft part to Needs Deburring or Finished takes its uncut stock off the rack.",
+        body: "Drag a card to the next column, or tap it and use Move to. Right-click a card for Open full page, Move to and Copy link. Moving a plate, tube or shaft part to Needs deburring or Finished takes its uncut stock off the rack.",
       },
       {
         section: "Board",
         path: "/tracker/board",
         target: ['[data-tour="board-plan"]'],
         title: "Then cut it",
-        body: "Parts in the early columns and In Progress are on the cut plan, laid out on the stock we have.",
+        body: "Parts in the early columns and In progress are on the cut plan, laid out on the stock we have.",
       },
       {
         section: "Cut plan",
         path: "/tracker/plan",
         target: ['[data-tour="plan-scope"]'],
         title: "What to plan for",
-        body: "Pick the designs and statuses to include. The totals say how many parts to cut, how many sheets or sticks come off the rack, what to buy and what our machines can't make. In Progress parts stay here until they're marked cut.",
+        body: "Pick the designs and statuses to include. The totals say how many parts to cut, how many sheets or sticks come off the rack, what to buy and what our machines can't make. In progress parts stay here until they're marked cut.",
       },
       {
         section: "Cut plan",
@@ -246,14 +246,14 @@ export const TOURS: Tour[] = [
         path: "/tracker/plan",
         target: ['[data-tour~="plan-sheet-files"]'],
         title: "Files for the machine",
-        body: "On a sheet, Download DXF is the whole sheet, each part as its own group. Download per part gives a contour DXF and a holes DXF for every part, in its place on the sheet. Mark in progress moves the parts to In Progress with you as Fab DRI.",
+        body: "On a sheet, Download DXF is the whole sheet, each part as its own group. Download per part gives a contour DXF and a holes DXF for every part, in its place on the sheet. Mark in progress moves the parts to In progress with you as Fab DRI.",
       },
       {
         section: "Cut plan",
         path: "/tracker/plan",
         target: ['[data-tour~="plan-cut"]'],
         title: "Mark cut when it's done",
-        body: "Press Mark cut and confirm. The stock comes off the rack, and parts with every copy cut move to Finished (Spares Needed ones to Spares Finished). Cut by mistake? Undo it from the stock log.",
+        body: "Press Mark cut and confirm. The stock comes off the rack, and parts with every copy cut move to Finished (Spares needed ones to Spares finished). Cut by mistake? Undo it from the stock log.",
       },
       {
         section: "COTS BOM",
@@ -368,19 +368,19 @@ export const TOURS: Tour[] = [
       },
       {
         path: "/work",
-        target: [".work-new-button"],
+        target: [".work-new-button", 'button[aria-label="Open navigation"]'],
         title: "New task",
-        body: "Make a task here, or press C anywhere in Work.",
+        body: "New task sits in the sidebar (on a phone, in the Tasks heading or under Open navigation). You can also press C anywhere in Work.",
       },
       {
         path: "/work",
-        target: [".work-search-button"],
+        target: ['button[aria-label="Open command menu"]'],
         title: "Search everything",
         body: "Find any task, project or page. Ctrl + K (⌘ K on a Mac) opens it from anywhere.",
       },
       {
         path: "/work",
-        target: ['nav[aria-label="Work navigation"]'],
+        target: ['nav[aria-label="Work navigation"]', 'button[aria-label="Open navigation"]'],
         title: "Pages",
         body: "My work, Tasks, Projects, Robot issues and more. Robot issues is where to report something wrong with the robot. Press ? for the full guide and shortcuts.",
       },

@@ -63,6 +63,7 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 40px;
+  container-type: inline-size;
   min-width: 0;
   border: 1px solid var(--s-rule);
   padding: clamp(20px, 4vw, 48px);
@@ -83,6 +84,7 @@
 /* Hero numeral with a dimension line under it. */
 .sheet-hero {
   align-self: flex-start;
+  max-width: 100%;
   margin-top: clamp(8px, 4vh, 48px);
 }
 .sheet-label {
@@ -93,7 +95,7 @@
   color: var(--s-dim);
 }
 .sheet-number {
-  font-size: clamp(120px, 27vw, 400px);
+  font-size: min(clamp(120px, 27vw, 400px), 40cqi);
   font-weight: 800;
   letter-spacing: -0.065em;
   line-height: 0.82;

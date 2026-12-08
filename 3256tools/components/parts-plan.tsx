@@ -252,11 +252,6 @@ export function PartsPlan({
             ))}
           </div>
         )}
-        {shown.has("in_progress") && byStatus.has("in_progress") && (
-          <p className="text-xs" style={{ color: "var(--muted)" }}>
-            In Progress parts stay here until they&rsquo;re marked cut, then move to Finished.
-          </p>
-        )}
         {shown.has("in_progress") && alreadyCut.length > 0 && <AlreadyCut parts={alreadyCut} />}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <Big label="Parts to cut" value={`${totalCopies}`} sub={`${planned.length} different`} />
@@ -885,16 +880,18 @@ function SheetCard({
             Download per part
           </button>
         )}
-        {s.pieceId && (
-          <ConfirmButton
-            className="btn btn-primary text-sm"
-            pending={commit.pending}
-            label="Mark cut"
-            message={`${s.yield > 0.85 ? "This sheet gets used up" : "The cut areas get marked unusable on this sheet"}, and ${s.placements.length} part${s.placements.length > 1 ? "s" : ""} count as cut. Parts with every copy cut move to Finished. You can undo the cut from the stock log.`}
-            onConfirm={() => commit.call({ plan: JSON.stringify({ pieceId: s.pieceId, w: s.w, l: s.l, placements: s.placements, yield: s.yield, gap, project }) })}
-          />
-        )}
-        <MarkInProgress ids={ids} statusById={statusById} />
+        <div className="flex gap-2 flex-wrap items-center ml-auto">
+          <MarkInProgress ids={ids} statusById={statusById} />
+          {s.pieceId && (
+            <ConfirmButton
+              className="btn btn-primary text-sm"
+              pending={commit.pending}
+              label="Mark cut"
+              message={`${s.yield > 0.85 ? "This sheet gets used up" : "The cut areas get marked unusable on this sheet"}, and ${s.placements.length} part${s.placements.length > 1 ? "s" : ""} count as cut. Parts with every copy cut move to Finished. You can undo the cut from the stock log.`}
+              onConfirm={() => commit.call({ plan: JSON.stringify({ pieceId: s.pieceId, w: s.w, l: s.l, placements: s.placements, yield: s.yield, gap, project }) })}
+            />
+          )}
+        </div>
       </div>
       <ErrorText error={commit.error} />
     </div>
@@ -911,7 +908,7 @@ function AlreadyCut({ parts }: { parts: CutPart[] }) {
     <div className="card p-3 flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">
-          Cut already, still In Progress <span className="mono" style={{ color: "var(--muted)" }}>{parts.length}</span>
+          Cut already, still in progress <span className="mono" style={{ color: "var(--muted)" }}>{parts.length}</span>
         </span>
         <button type="button" className="btn btn-ghost text-sm ml-auto" disabled={a.pending} onClick={() => a.call({ ids: parts.map((p) => p.id).join(",") })} title="Moves them to Finished. No more stock is taken.">
           {a.pending ? "Working…" : "Mark all done"}
@@ -953,7 +950,7 @@ function MarkInProgress({ ids, statusById }: { ids: string[]; statusById: Map<st
   }
   return (
     <>
-      <button type="button" className="btn btn-ghost text-sm" disabled={a.pending} onClick={() => a.call({ ids: todo.join(",") })} title="Moves them to In Progress with you as their Fab DRI">
+      <button type="button" className="btn btn-ghost text-sm" disabled={a.pending} onClick={() => a.call({ ids: todo.join(",") })} title="Moves them to In progress with you as their Fab DRI">
         {a.pending ? "Working…" : `Mark in progress${todo.length < ids.length ? ` (${todo.length})` : ""}`}
       </button>
       <ErrorText error={a.error} />
@@ -994,23 +991,25 @@ function StickCard({
     <div className="rounded-lg p-3 flex flex-col gap-2" style={{ background: "var(--paper)", border: s.pieceId ? "1px solid var(--line)" : "1px dashed var(--bad)" }}>
       <div className="flex items-center justify-between gap-2 flex-wrap" data-tour="plan-cut">
         <p className="text-sm">
-          <span className="font-medium">{s.pieceId ? "Stick" : "New stick"}</span> <span className="mono">{fmtLength(s.len, units)}</span>
+          <span className="font-medium">{s.pieceId ? "Stick" : "New stick"}</span> <span className="tabular-nums">{fmtLength(s.len, units)}</span>
           <span style={{ color: "var(--muted)" }}>
             {" "}
             · {s.cuts.length} cut{s.cuts.length > 1 ? "s" : ""} · {fmtLength(s.leftover, units)} left
             {s.pieceId ? ` · ${where.get(s.pieceId) || "on the rack"}` : " · buy this one"}
           </span>
         </p>
-        {s.pieceId && (
-          <ConfirmButton
-            className="btn btn-primary text-sm"
-            pending={commit.pending}
-            label="Mark cut"
-            message={`${s.cuts.length} cut${s.cuts.length > 1 ? "s" : ""} come off this ${fmtLength(s.len, units)} stick, leaving ${fmtLength(s.leftover, units)}. Parts with every copy cut move to Finished. You can undo the cut from the stock log.`}
-            onConfirm={() => commit.call({ plan: JSON.stringify({ pieceId: s.pieceId, len: s.len, cuts: s.cuts.map((c) => ({ partId: c.id, len: c.len })), project }) })}
-          />
-        )}
-        <MarkInProgress ids={ids} statusById={statusById} />
+        <div className="flex gap-2 flex-wrap items-center ml-auto">
+          <MarkInProgress ids={ids} statusById={statusById} />
+          {s.pieceId && (
+            <ConfirmButton
+              className="btn btn-primary text-sm"
+              pending={commit.pending}
+              label="Mark cut"
+              message={`${s.cuts.length} cut${s.cuts.length > 1 ? "s" : ""} come off this ${fmtLength(s.len, units)} stick, leaving ${fmtLength(s.leftover, units)}. Parts with every copy cut move to Finished. You can undo the cut from the stock log.`}
+              onConfirm={() => commit.call({ plan: JSON.stringify({ pieceId: s.pieceId, len: s.len, cuts: s.cuts.map((c) => ({ partId: c.id, len: c.len })), project }) })}
+            />
+          )}
+        </div>
       </div>
       <div className="flex h-8 rounded overflow-hidden" style={{ background: "var(--surface)", border: "1px solid var(--line)" }} aria-label={`${materialName(m)} cut layout`}>
         {s.cuts.map((c, i) => (

@@ -23,7 +23,7 @@
   border-right: 1px solid var(--line);
 }
 .work-brand { padding: 4px 8px 16px; gap: 12px; }
-.work-brand-symbol { width: 38px; height: 38px; border-radius: 10px; background: var(--purple); color: #fff; }
+.work-brand-symbol { width: 38px; height: 38px; border-radius: 10px; background: var(--purple-fill); color: #fff; }
 .work-brand b { font-size: 16px; font-weight: 700; letter-spacing: -.2px; }
 .work-brand div span { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .work-shell .work-search-button {
@@ -42,13 +42,13 @@
   border-radius: 10px;
   padding: 0 14px;
   margin: 4px 0 6px;
-  background: var(--purple);
+  background: var(--purple-fill);
   color: #fff;
   font-size: 15px;
   font-weight: 600;
   box-shadow: var(--shadow-sm);
 }
-.work-shell .work-new-button:hover { background: color-mix(in srgb, var(--purple), #000 12%); }
+.work-shell .work-new-button:hover { background: var(--purple-fill-hover); }
 .work-new-button kbd { color: #fff; border-color: #ffffff60; }
 .work-shell .work-nav-group { margin-top: 18px; }
 .work-shell .work-nav-group > p { font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); margin: 0 12px 6px; }
@@ -337,9 +337,9 @@
 .work-status-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; margin: 0 32px 14px; background: var(--neutral-soft); border-radius: 12px; align-self: flex-start; width: fit-content; max-width: calc(100% - 64px); }
 .work-status-tabs > button { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--muted); }
 .work-status-tabs > button:hover { color: var(--ink); }
-.work-status-tabs > button[aria-selected="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-sm); }
+.work-status-tabs > button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-sm); }
 .work-status-tabs > button > span { font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--ink); }
-.work-status-tabs > button[aria-selected="true"] > span { background: var(--purple-soft); color: var(--purple-dark); }
+.work-status-tabs > button[aria-pressed="true"] > span { background: var(--purple-soft); color: var(--purple-dark); }
 .work-status-pill { flex: none; min-width: 92px; justify-content: center; }
 
 /* ---- Home ---- */
@@ -385,12 +385,13 @@
 .work-card-progress-head span { color: var(--muted); }
 .work-shell .work-progress-split { display: flex; overflow: hidden; }
 .work-shell .work-progress-split > span { border-radius: 0; }
-.work-shell .work-progress-split > span[data-doing] { background: color-mix(in srgb, var(--warn) 40%, transparent); }
+/* Only finished work is solid; in-progress is a faint stripe, so a project at 0% never looks full. */
+.work-shell .work-progress-split > span[data-doing] { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--warn) 16%, transparent) 0 3px, transparent 3px 8px); }
 .work-card-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
 .work-card-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .work-card-legend span::before { content: ""; width: 9px; height: 9px; border-radius: 5px; background: var(--line); }
 .work-card-legend [data-tone="good"]::before { background: var(--good); }
-.work-card-legend [data-tone="warn"]::before { background: var(--warn); }
+.work-card-legend [data-tone="warn"]::before { background: color-mix(in srgb, var(--warn) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 55%, transparent); }
 .work-card-meta { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); text-align: left; }
 .work-card-meta > span { white-space: nowrap; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .work-card-meta b { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -481,7 +482,7 @@
   .work-shell .work-content { overflow: visible; }
   .work-shell .work-detail[data-kind="issue"],
   .work-shell .work-project-columns { height: auto; }
-  .work-shell .work-project-tabs { top: 56px; padding-inline: 12px; }
+
   .work-shell .work-toolbar-right { flex-wrap: wrap; gap: 8px; }
   .work-shell .work-toolbar-right > .work-picker { flex: 1 1 120px; }
   .work-shell .work-toolbar-right .work-property-button { width: 100%; min-width: 0; }
@@ -622,7 +623,7 @@
     box-shadow: none;
     background: var(--surface);
   }
-  .work-shell :focus-visible { outline-width: 1.5px; outline-offset: 1px; }
+  .work-shell :focus-visible { outline-width: 2px; outline-offset: 2px; }
 
   /* Sidebar */
   .work-shell .work-sidebar { padding: 12px 10px 10px; gap: 4px; background: var(--paper); }
@@ -633,7 +634,7 @@
   .work-shell .work-brand div span { display: none; }
   .work-shell .work-search-button { min-height: 30px; border-radius: 7px; padding: 0 8px; font-size: 13px; background: transparent; }
   .work-shell .work-search-button:hover { background: var(--work-hover); border-color: var(--line); }
-  .work-shell kbd { font-size: 11px; padding: 0 5px; border-radius: 4px; }
+  .work-shell kbd { font-size: 12px; padding: 0 5px; border-radius: 4px; }
   .work-shell .work-new-button { min-height: 30px; border-radius: 7px; padding: 0 10px; margin: 4px 0 2px; font-size: 13px; font-weight: 500; box-shadow: none; }
   .work-shell .work-nav-group { margin-top: 14px; }
   .work-shell .work-nav-group > span, .work-shell .work-nav-heading { font-size: 12px; }
@@ -655,18 +656,24 @@
   .work-shell .work-page-tabs > button { font-size: 13px; padding: 8px 1px; min-height: 38px; }
   .work-shell .work-page-heading,
   .work-shell .work-page-tabs + .work-page-heading { padding: 18px var(--work-pad) 12px; background: var(--surface); }
-  .work-shell .work-page-heading h1 { font-size: 20px; letter-spacing: -.2px; font-weight: 600; line-height: 1.3; }
+  .work-shell .work-page-heading h1 { font-size: 28px; letter-spacing: -.5px; font-weight: 700; line-height: 1.2; }
   .work-shell .work-page-heading div > p:last-child { font-size: 13px; margin-top: 2px; }
   .work-shell .btn { border-radius: 7px; min-height: 30px; padding: 0 11px; font-size: 13px; font-weight: 500; box-shadow: none; }
   .work-shell .btn svg { width: 14px; height: 14px; }
+  /* Page-level actions (a heading's New / Import, New project) keep the app's full button size; list rows stay dense. */
+  .work-shell .work-heading-actions .btn,
+  .work-shell .work-project-create { min-height: 44px; padding: 0 18px; font-size: 15px; font-weight: 600; border-radius: 10px; }
+  .work-shell .work-heading-actions .btn-ghost { font-weight: 500; }
+  .work-shell .work-heading-actions .btn svg,
+  .work-shell .work-project-create svg { width: 16px; height: 16px; }
   .work-shell .work-text-button { font-size: 13px; font-weight: 500; }
 
   /* Toolbar */
   .work-shell .work-status-tabs { margin: 0 var(--work-pad) 10px; padding: 2px; gap: 2px; border-radius: 8px; max-width: calc(100% - 2 * var(--work-pad)); }
   .work-shell .work-status-tabs > button { min-height: 26px; padding: 0 9px; border-radius: 6px; font-size: 13px; gap: 6px; }
-  .work-shell .work-status-tabs > button[aria-selected="true"] { font-weight: 500; }
-  .work-shell .work-status-tabs > button > span { font-size: 11px; font-weight: 500; padding: 0 5px; background: transparent; color: var(--muted); }
-  .work-shell .work-status-tabs > button[aria-selected="true"] > span { background: transparent; color: var(--muted); }
+  .work-shell .work-status-tabs > button[aria-pressed="true"] { font-weight: 500; }
+  .work-shell .work-status-tabs > button > span { font-size: 12px; font-weight: 500; padding: 0 5px; background: transparent; color: var(--muted); }
+  .work-shell .work-status-tabs > button[aria-pressed="true"] > span { background: transparent; color: var(--muted); }
   .work-shell .work-toolbar { padding: 0 var(--work-pad) 10px; gap: 6px; background: var(--surface); }
   .work-shell .work-control,
   .work-shell .work-toolbar-right .work-property-button { min-height: 28px; border-radius: 7px; font-size: 13px; padding: 0 9px; background: transparent; }
@@ -695,7 +702,7 @@
   .work-shell .work-code { font-size: 12.5px; min-width: 56px; }
   .work-shell .work-row-project, .work-shell .work-row-date { font-size: 12.5px; }
   .work-shell .work-chip { font-size: 12px; padding: 2px 9px; background: transparent; }
-  .work-shell .work-avatar-small { width: 22px; height: 22px; font-size: 9.5px; font-weight: 600; }
+  .work-shell .work-avatar-small { width: 22px; height: 22px; font-size: 10px; font-weight: 600; }
   .work-shell .work-row-status-picker, .work-shell .work-row-status-picker .work-property-button { width: 24px; }
   .work-shell .work-row-status-picker .work-property-button,
   .work-shell .work-row-prop .work-property-button { min-height: 26px; border-radius: 6px; }
@@ -710,7 +717,7 @@
   .work-shell .work-issue-browser[data-embedded="true"] .work-list { padding: 0 0 16px; }
   .work-shell .work-issue-browser[data-embedded="true"] .work-group-heading { top: 0; padding-inline: 8px; }
   .work-shell .work-issue-browser[data-embedded="true"] .work-issue-row { padding-inline: 8px; }
-  .work-shell .work-blocked-badge { font-size: 11.5px; padding: 0 7px; }
+  .work-shell .work-blocked-badge { font-size: 12px; padding: 0 7px; }
 
   /* Board */
   .work-shell .work-board { gap: 10px; padding: 4px var(--work-pad) 24px; background: var(--surface); }
@@ -779,7 +786,11 @@
   /* Project and task pages: content on the sheet, properties in a quiet side column */
   .work-shell .work-project-browser, .work-shell .work-project-columns, .work-shell .work-detail { background: var(--surface); }
   /* Heights: the header (--work-top), the 44px top bar and, on a project, its 45px tab bar. */
-  .work-shell .work-project-columns { grid-template-columns: minmax(0, 1fr) 300px; height: calc(100dvh - var(--work-top, 69px) - 89px); }
+  .work-shell .work-project-columns { height: calc(100dvh - var(--work-top, 69px) - 89px); }
+  .work-shell .work-project-columns[data-sidebar="true"] { grid-template-columns: minmax(0, 1fr) clamp(248px, 25cqi, 300px); }
+  .work-shell .work-project-content[data-tab="Issues"] { padding: 24px clamp(18px, 2.5cqi, 32px); }
+  .work-shell .work-project-content .work-search-field { flex: 1 1 152px; max-width: 240px; }
+  .work-shell .work-project-content .work-search-field .work-inline-search { flex: 1; width: 100%; min-width: 0; }
   .work-shell .work-detail, .work-shell .work-detail[data-kind="issue"] { grid-template-columns: minmax(0, 1fr) 300px; }
   .work-shell .work-detail[data-kind="issue"] { height: calc(100dvh - var(--work-top, 69px) - 44px); }
   .work-shell .work-project-preview { top: 44px; height: calc(100dvh - var(--work-top, 69px) - 44px); background: var(--surface); }
@@ -787,7 +798,7 @@
   .work-shell .work-project-tabs > button { font-size: 13px; min-height: 28px; padding: 0 10px; border-radius: 6px; }
   .work-shell .work-project-tabs > button > span { font-size: 12px; }
   .work-shell .work-project-content, .work-shell .work-detail-main { padding: 28px clamp(24px, 5vw, 64px); }
-  .work-shell .work-project-content h1, .work-shell .work-detail-main h1 { font-size: 22px; font-weight: 600; letter-spacing: -.2px; line-height: 1.3; margin-bottom: 10px; }
+  .work-shell .work-project-content h1, .work-shell .work-detail-main h1 { font-size: 26px; font-weight: 700; letter-spacing: -.4px; line-height: 1.25; margin-bottom: 10px; }
   .work-shell .work-detail-kicker { font-size: 12.5px; }
   .work-shell .work-detail-section { margin-top: 20px; padding: 16px 0 0; background: transparent; border: 0; border-top: 1px solid var(--work-row-line); border-radius: 0; }
   .work-shell .work-section-title h2 { font-size: 13px; font-weight: 600; }
@@ -811,6 +822,7 @@
   .work-shell .work-properties .work-detail-section { border-top: 0; }
   .work-shell .work-properties .work-field,
   .work-shell .work-project-property-card .work-field { grid-template-columns: 80px minmax(0, 1fr); min-height: 30px; gap: 6px; }
+  .work-shell .work-project-property-card .work-field { grid-template-columns: 62px minmax(0, 1fr); }
   .work-shell .work-properties .work-field > span { padding-top: 7px; }
   .work-shell .work-properties .work-field > span,
   .work-shell .work-project-property-card .work-field > span { font-size: 12.5px; }
@@ -850,4 +862,279 @@
   .work-command > .work-muted { padding: 8px 16px; border-top: 1px solid var(--line); font-size: 12px; }
   /* Dim, don't blur: a blurred backdrop repaints the whole page on open. */
   .work-dialog::backdrop { backdrop-filter: none; background: #0000004d; }
+}
+
+.work-project-detail { container: work-project / inline-size; }
+@container work-project (max-width: 760px) {
+  .work-shell .work-project-columns[data-sidebar] {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .work-shell :is(.work-project-content, .work-project-sidebar) { overflow: visible; }
+  .work-shell .work-project-sidebar {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+.work-view-options,
+.work-task-pages-compact,
+.work-shell .work-project-properties-phone { display: none; }
+
+@media (min-width: 768px) {
+  .work-shell .work-project-sidebar[data-shown="false"] { display: none; }
+}
+
+@media (max-width: 767px) {
+  .work-shell .work-page-tabs {
+    gap: clamp(10px, 4vw, 20px);
+    padding-inline: 16px;
+  }
+  .work-shell .work-page-tabs > .work-picker { flex: none; }
+  .work-shell .work-page-tabs > button,
+  .work-shell .work-page-tabs > .work-picker .work-property-button { font-size: 14px; }
+  .work-page-tabs .work-task-pages-label { display: none; }
+  .work-page-tabs .work-task-pages-compact { display: inline; }
+
+  .work-shell .work-page-heading[data-task-heading="true"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 12px;
+    padding-block: 14px 12px;
+  }
+  .work-page-heading[data-task-heading="true"] > div:first-child { display: contents; }
+  .work-page-heading[data-task-heading="true"] > div > .eyebrow { grid-column: 1; grid-row: 1; }
+  .work-page-heading[data-task-heading="true"] > div > h1 { grid-column: 1; grid-row: 2; }
+  .work-page-heading[data-task-heading="true"] > .work-heading-actions { grid-column: 2; grid-row: 1 / span 2; align-self: end; }
+  .work-heading-actions .work-heading-create-task { display: inline-flex; font-size: 14px; padding-inline: 12px; }
+
+  .work-shell .work-project-create { min-height: 44px; }
+  .work-shell .work-project-tabs {
+    position: static;
+    padding: 4px 12px;
+    gap: 0 2px;
+  }
+  .work-shell .work-project-tabs > button {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 44px;
+    padding-inline: 4px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .work-shell .work-project-tab-actions { gap: 8px; }
+  .work-shell .work-project-tab-actions > button { min-height: 44px; }
+  .work-shell .work-project-properties-desktop,
+  .work-shell .work-project-sidebar[data-phone-shown="false"] { display: none; }
+  .work-shell .work-project-properties-phone { display: inline-flex; }
+  .work-project-properties-heading h2 {
+    scroll-margin-top: calc(var(--app-header-height, 123px) + 16px);
+  }
+  .work-shell .work-project-property-card .work-field {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .work-shell .work-project-property-card .work-property-button { padding-inline: 4px; }
+  .work-shell .work-project-content[data-tab="Issues"] { padding-top: 12px; }
+  .work-project-content[data-tab="Issues"] > .work-section-title { margin-bottom: 8px; }
+  .work-project-content[data-tab="Issues"] > .work-section-title > button { min-height: 44px; }
+
+  .work-shell .work-status-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+    width: auto;
+    margin-bottom: 10px;
+  }
+  .work-shell .work-status-tabs > button {
+    justify-content: center;
+    gap: 3px;
+    padding: 0 2px;
+    font-size: 13px;
+    text-align: center;
+  }
+  .work-shell .work-status-tabs > button > span { padding: 0 4px; font-size: 12px; }
+
+  .work-shell .work-issue-toolbar { column-gap: 6px; }
+  .work-issue-toolbar > .work-toolbar-count { display: none; }
+  .work-issue-toolbar > .work-text-button { order: 1; }
+  .work-issue-toolbar .work-view-options { display: inline-flex; }
+  .work-shell .work-issue-toolbar .work-issue-view-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    order: 2;
+  }
+  .work-shell .work-issue-view-controls .work-property-button { gap: 4px; padding-inline: 8px; }
+  .work-shell .work-issue-view-controls .work-property-button > svg { display: none; }
+  .work-shell .work-issue-view-controls .work-picker-chevron { opacity: 1; }
+  .work-shell .work-issue-view-controls .work-property-button > span:first-of-type { white-space: normal; text-align: left; }
+  .work-shell .work-issue-view-controls .work-layout-toggle { grid-column: 1 / -1; }
+  .work-shell .work-issue-toolbar .work-issue-view-controls[data-open="false"] { display: none; }
+}
+
+@media (max-width: 359px) {
+  .work-issue-toolbar > .work-control > svg,
+  .work-issue-toolbar > .work-search-field > svg { display: none; }
+  .work-issue-toolbar > .work-search-field { padding-inline: 8px; }
+}
+
+
+.work-project-back-icon { display: none; }
+
+@container work-project (min-width: 761px) and (max-width: 875px) {
+  .work-shell .work-project-content .work-status-tabs > button { padding-inline: 6px; gap: 3px; }
+  .work-shell .work-project-content .work-issue-view-controls {
+    flex-basis: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 767px) {
+  .work-shell .work-topbar[data-item-kind="project"] { gap: 4px; }
+  .work-topbar[data-item-kind="project"] :is(.work-breadcrumb-label, .work-breadcrumb-divider) { display: none; }
+  .work-topbar[data-item-kind="project"] .work-breadcrumb {
+    display: grid;
+    min-width: 44px;
+    min-height: 44px;
+    place-items: center;
+  }
+  .work-topbar[data-item-kind="project"] .work-breadcrumb-current {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .work-project-back-icon { display: inline; font-size: 18px; }
+}
+
+/* Task rows on a phone: every control in the row is a full 44px tap target, laid out in two lines
+   (status + title + more, then priority + code/date + assignee) so the row stays compact. */
+@media (max-width: 767px) {
+  .work-shell .work-issue-toolbar > .work-control { min-height: 44px; }
+  .work-shell .work-group-toggle { min-height: 44px; }
+  .work-shell .work-list .work-group-heading { min-height: 52px; padding-block: 4px; }
+  .work-shell .work-issue-row {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 0 6px;
+    min-height: 0;
+    padding: 4px 6px;
+  }
+  .work-shell .work-issue-rows > .work-issue-row,
+  .work-shell .work-issue-browser[data-embedded="true"] .work-issue-row { padding-inline: 0; }
+  .work-shell .work-issue-row > .work-row-status-picker { grid-column: 1; grid-row: 1; width: 44px; }
+  .work-shell .work-issue-row > .work-row-priority { grid-column: 1; grid-row: 2; }
+  .work-shell .work-issue-row > .work-row-title { grid-column: 2; grid-row: 1; min-height: 44px; }
+  .work-shell .work-issue-row > .work-code { grid-column: 2; grid-row: 2; min-width: 0; }
+  .work-shell .work-issue-row > .work-row-date { grid-column: 2; grid-row: 2; justify-self: end; }
+  .work-shell .work-issue-row > :is(.work-row-project, .work-labels, .work-blocked-badge) { grid-column: 2; }
+  .work-shell .work-issue-row > .work-row-more { grid-column: 3; grid-row: 1; width: 44px; min-height: 44px; }
+  .work-shell .work-issue-row > .work-row-assignee { grid-column: 3; grid-row: 2; justify-self: stretch; }
+  .work-shell .work-issue-row :is(.work-row-status-picker, .work-row-prop) .work-property-button {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .work-shell .work-issue-row .work-row-prop .work-picker-chevron { display: none; }
+}
+
+/* Project properties: section headings line up with the field labels below them. */
+.work-shell .work-project-property-card > h2,
+.work-shell .work-project-property-card .work-section-title h2 { margin-left: 0; }
+/* An empty date reads "Not set" instead of the browser's mm/dd/yyyy until it is picked. */
+.work-date-field { position: relative; display: block; min-width: 0; }
+.work-date-field[data-empty="true"]:not(:focus-within) input[type="date"] { color: transparent; }
+.work-date-field[data-empty="true"]:not(:focus-within)::after {
+  content: "Not set";
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+/* Status filters on the narrowest phones: "In progress" stays on one line. */
+@media (max-width: 379px) {
+  .work-shell .work-status-tabs > button { white-space: nowrap; font-size: 12.5px; gap: 2px; padding-inline: 1px; }
+  .work-shell .work-status-tabs > button > span { padding: 0 3px; }
+}
+
+/* On a phone Work fills the width like the other tools, not an inset card. */
+@media (max-width: 767px) {
+  .work-shell { margin: -16px -16px -48px; border: 0; border-radius: 0; box-shadow: none; min-height: calc(100dvh - var(--app-header-height, 120px)); }
+}
+/* "Skip to content" focuses the content pane; it doesn't need a ring around the whole page. */
+.work-shell .work-content:focus { outline: none; }
+
+/* Phones: less chrome above the list, so the first task shows without scrolling.
+   The page blurb is help text for a computer; on a phone the title and tabs say enough. */
+@media (max-width: 767px) {
+  .work-shell .work-page-heading,
+  .work-shell .work-page-tabs + .work-page-heading { padding: 14px 16px 10px; align-items: center; }
+  .work-shell .work-page-heading div > p:last-child:not(:first-child) { display: none; }
+  .work-shell .work-status-tabs { margin-bottom: 8px; }
+}
+
+/* A computer has one "New task": the sidebar's (with its C shortcut). The heading copy is for phones. */
+@media (min-width: 768px) {
+  .work-shell .work-heading-actions .work-heading-create-task,
+  .work-shell .work-home .work-heading-actions .btn-primary { display: none; }
+}
+
+/* Phones: no Work bar. A project page's back button, name and icon actions head its view tabs instead,
+   and "Saving…" shows as a small pill at the bottom of the screen. */
+@media (max-width: 767px) {
+  .work-shell .work-project-tab-actions[data-has-back="true"] { justify-content: flex-start; gap: 4px; margin-left: 0; }
+  .work-project-tab-actions[data-has-back="true"] .work-project-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; font-size: 18px; margin-left: -10px; }
+  .work-project-tab-actions[data-has-back="true"] .work-project-phone-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .work-project-tab-actions[data-has-back="true"] > .work-text-button { flex: none; width: 44px; justify-content: center; padding: 0; }
+  .work-project-tab-actions[data-has-back="true"] .work-project-action-text {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  /* The tab bar shares the page colour, so the open view gets an underline instead of a pill. */
+  .work-shell .work-project-tabs > button { border-radius: 0; border-bottom: 2px solid transparent; }
+  .work-shell .work-project-tabs > button[data-active=true] { background: transparent; color: var(--ink); font-weight: 600; border-bottom-color: var(--purple-fill); }
+}
+/* Phones: the Work drawer has full-size touch targets, no keyboard hints, and dims the page behind it. */
+@media (max-width: 767px) {
+  .work-shell .work-sidebar .work-nav-link { min-height: 44px; }
+  .work-shell .work-sidebar kbd { display: none; }
+  .work-shell .work-sidebar-scrim { background: rgb(10 8 16 / 0.5); }
+}
+/* "Saving…" on pages without a Work bar (list pages, and project pages on a phone). */
+.work-saving-toast {
+  position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60;
+  padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-md); font-size: 13px;
+}
+
+/* Work's page heading matches the other tools: the tool name small above a big title. */
+.work-shell .work-page-heading .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; margin: 0 0 2px; color: var(--muted); }
+@media (min-width: 768px) {
+  .work-shell .work-page-heading,
+  .work-shell .work-page-tabs + .work-page-heading { padding-top: 24px; }
+  .work-shell .work-page-heading h1 { font-size: 34px; letter-spacing: -.8px; line-height: 1.1; }
+}
+/* Sticky bits sit under the Work bar; on list pages (no bar) they stick to the top instead. */
+@media (min-width: 768px) {
+  .work-shell .work-content:not(:has(> .work-topbar)) .work-group-heading { top: 0; }
+  .work-shell .work-content:not(:has(> .work-topbar)) .work-project-preview { top: 0; height: calc(100dvh - var(--work-top, 69px)); }
 }

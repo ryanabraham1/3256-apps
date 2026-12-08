@@ -66,8 +66,18 @@ export function PitHome({
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
             {PHASES.map((p) => {
               const n = live.filter((i) => i.phase === p).length;
+              // An empty checklist can't be started: point at Setup instead of showing a dead tile.
+              if (!n)
+                return (
+                  <Link key={p} href="/pit/setup" prefetch={false} className="tile text-left" style={{ borderStyle: "dashed" }}>
+                    <span className="block font-semibold" style={{ color: "var(--muted)" }}>{PHASE_LABEL[p]}</span>
+                    <span className="block text-xs mt-0.5" style={{ color: "var(--purple-dark)" }}>
+                      Add checks in Setup <span aria-hidden>→</span>
+                    </span>
+                  </Link>
+                );
               return (
-                <button key={p} type="button" className="tile text-left" data-selected={phase === p} onClick={() => setPhase(phase === p ? null : p)} disabled={!n}>
+                <button key={p} type="button" className="tile text-left" data-selected={phase === p} onClick={() => setPhase(phase === p ? null : p)}>
                   <span className="block font-semibold">{PHASE_LABEL[p]}</span>
                   <span className="block text-xs mt-0.5" style={{ color: "var(--muted)" }}>
                     {n} {n === 1 ? "check" : "checks"}
@@ -114,23 +124,23 @@ export function PitHome({
       )}
 
       <div className="grid gap-4 lg:grid-cols-2 items-start">
-        <section className="card" data-tour="pit-problems">
-          <div className="p-4 pb-2 flex items-center justify-between gap-2">
+        <section className="flex flex-col gap-2" data-tour="pit-problems">
+          <div className="flex items-center justify-between gap-2 min-h-11 sm:min-h-10">
             <p className="eyebrow" style={{ color: "var(--muted)" }}>
               Open problems
             </p>
             {canWrite && (
-              <button type="button" className="btn btn-ghost text-sm min-h-10 py-1.5" onClick={() => setLogging(true)}>
+              <button type="button" className="btn btn-ghost text-sm min-h-11 sm:min-h-10 py-1.5" onClick={() => setLogging(true)}>
                 + Log problem
               </button>
             )}
           </div>
           {openProblems.length === 0 ? (
-            <p className="px-4 pb-4 text-sm" style={{ color: "var(--good)" }}>
+            <p className="card p-4 text-sm" style={{ color: "var(--good)" }}>
               ✓ Nothing open.
             </p>
           ) : (
-            <ul className="px-4 pb-2">
+            <ul className="card px-4 py-1">
               {openProblems.slice(0, 8).map((p) => (
                 <li key={p.id} className="py-2 border-t first:border-t-0 flex items-baseline gap-2" style={{ borderColor: "var(--line)" }}>
                   <span className={`pill pill-${SEVERITY_TONE[p.severity]} shrink-0`}>{p.severity}</span>
@@ -154,7 +164,7 @@ export function PitHome({
         </section>
 
         <section className="flex flex-col gap-2">
-          <p className="eyebrow" style={{ color: "var(--muted)" }}>
+          <p className="eyebrow flex items-center min-h-11 sm:min-h-10" style={{ color: "var(--muted)" }}>
             Recent runs
           </p>
           {finished.length === 0 ? (
