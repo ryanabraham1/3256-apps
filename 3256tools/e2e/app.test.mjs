@@ -108,7 +108,13 @@ test("Laptop: Batteries and Tracker use the header navigation", async () => {
       await current.waitFor();
       assert.equal(await current.getAttribute("aria-current"), "page");
       if (route === "/tracker") {
+        // A laptop sees the main columns without scrolling; "All columns" brings back the full sheet and its scroll hint.
         const table = page.getByRole("region", { name: "Parts table" });
+        await table.waitFor();
+        await page.getByRole("link", { name: /spacer tube/i }).first().waitFor();
+        assert.ok(await table.evaluate((el) => el.scrollWidth <= el.clientWidth), "the laptop sheet fits without a sideways scroll");
+        assert.equal(await page.getByText("Scroll sideways for more columns").count(), 0);
+        await page.getByRole("button", { name: "All columns", exact: true }).click();
         await page.getByText("Scroll sideways for more columns").waitFor();
         await table.press("ArrowRight");
         await page.waitForFunction(() => document.querySelector('[aria-label="Parts table"]')?.scrollLeft > 0);

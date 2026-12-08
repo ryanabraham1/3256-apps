@@ -18,18 +18,11 @@ export function TutorialList() {
     // Areas with a single short tutorial sit side by side; a long tutorial (with sections) or a
     // multi-tutorial area takes a full row.
     <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-      <p className="text-[15px] max-w-2xl col-span-full" style={{ color: "var(--muted)" }}>
-        Short walkthroughs that point at the real buttons on each page. They&apos;re optional, nothing changes while you take one, and you can stop any
-        time. Progress is saved on this device.
-        {done > 0 && (
-          <>
-            {" "}
-            <span style={{ color: "var(--ink)" }}>
-              {done} of {TOURS.length} done.
-            </span>
-          </>
-        )}
-      </p>
+      {done > 0 && (
+        <p className="text-[15px] col-span-full -mb-2" style={{ color: "var(--muted)" }}>
+          {done} of {TOURS.length} done
+        </p>
+      )}
       {TOUR_AREAS.map((area, i) => {
         const tours = TOURS.filter((t) => t.area === area);
         if (!tours.length) return null;

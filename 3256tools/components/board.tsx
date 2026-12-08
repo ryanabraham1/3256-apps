@@ -297,9 +297,6 @@ export function Board({ items, settings }: { items: BatteryWithHealth[]; setting
           );
         })}
       </div>
-      <p className="mt-6 text-sm" style={{ color: "var(--muted)" }}>
-        Ready is sorted best-first (health, then longest rested). Rest window {settings.min_rest_after_charge_min}m after charge.
-      </p>
       <BatteryActionSheet
         battery={actions.battery}
         view={actions.view}

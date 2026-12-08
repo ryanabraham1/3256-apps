@@ -80,8 +80,8 @@ export function WorkHome({
     <div className="work-home">
       <div className="work-page-heading">
         <div>
+          <p className="eyebrow">Work</p>
           <h1>{first ? `Welcome back, ${first}` : "Welcome to Work"}</h1>
-          <p>Here&apos;s what&apos;s on your plate and what the team has been up to.</p>
         </div>
         <div className="work-heading-actions">
           <button className="btn btn-primary" disabled={readOnly} onClick={onCreate}>

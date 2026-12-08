@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useCompMode } from "./comp-mode";
 import { Sheet } from "./sheet";
 import { ThemeToggle } from "./theme-toggle";
+import { WORK_COMMAND_EVENT, WORK_NAV_EVENT } from "@/lib/work-events";
 
 /** `short` is the label in the phone tab bar when `label` is too long for it. */
 type NavItem = { href: string; label: string; short?: string; accessibleLabel?: string; icon: React.ReactNode };
@@ -282,6 +283,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
   const trackerApp = isTrackerPath(pathname);
   const pitApp = isPitPath(pathname);
   const workApp = pathname === "/work" || pathname.startsWith("/work/");
+  const workPhoneControls = workApp && pathname !== "/work/login";
   const logsApp = pathname === "/logs" || pathname.startsWith("/logs/");
   const adminApp = pathname === "/admin" || pathname.startsWith("/admin/");
   const learnApp = pathname === "/learn";
@@ -372,6 +374,8 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
 
 
           <div className="col-start-2 row-start-1 ml-auto flex min-w-0 max-w-full justify-end sm:shrink-0 items-center gap-1 sm:gap-2">
+            {/* Competition mode goes first so the search box sits in the same spot (next to Tutorials) on every tool. */}
+            {batteryApp && compPill}
             {canSearch && (
               <form onSubmit={search} className="hidden context:block">
                 <input
@@ -406,7 +410,22 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
                 )}
               </button>
             )}
-            {batteryApp && compPill}
+            {/* Work on a phone: its navigation and search live here instead of in a second bar under the header. */}
+            {workPhoneControls && (
+              <>
+                <button type="button" className="md:hidden flex items-center justify-center w-11 h-11 shrink-0 rounded-full" style={{ color: "var(--muted)" }} aria-label="Open command menu" onClick={() => window.dispatchEvent(new Event(WORK_COMMAND_EVENT))}>
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M20 20l-3.5-3.5" />
+                  </svg>
+                </button>
+                <button type="button" className="md:hidden flex items-center justify-center w-11 h-11 shrink-0 rounded-full" style={{ color: "var(--muted)" }} aria-label="Open navigation" onClick={() => window.dispatchEvent(new Event(WORK_NAV_EVENT))}>
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                    <path d="M4 6h16M4 12h16M4 18h16" />
+                  </svg>
+                </button>
+              </>
+            )}
             {/* Tutorials stay one click away from tablet width up; on phones they're in the account menu. */}
             <span className="hidden context:contents">
               <Link href="/learn" prefetch={false} className="theme-toggle shrink-0" aria-label="Tutorials" title="Tutorials" aria-current={learnApp ? "page" : undefined}>

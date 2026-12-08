@@ -29,8 +29,11 @@ function ProjectEmblemPicker({ icon, color, disabled, onChange }: { icon?: strin
 function healthLabel(health: string) { return ({offTrack:"Off track", atRisk:"At risk", onTrack:"On track"} as Record<string,string>)[health] || health; }
 
 type Tab = "Overview" | "Activity" | "Issues" | "Updates";
-export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, onPatch, onComment, onOpen, onCreate, onArchive, onDelete, milestoneActions, issueActions, preview = false }: {
+export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, onPatch, onComment, onOpen, onCreate, onArchive, onDelete, milestoneActions, issueActions, preview = false, onBack, backLabel = "Back to Projects" }: {
   preview?: boolean;
+  /** Phones: the back button and project name head the view tabs instead of a separate Work bar. */
+  onBack?: () => void;
+  backLabel?: string;
   milestoneActions: MilestoneActions;
   issueActions: IssueActions;
   item: WorkItem; items: WorkItem[]; events: WorkEvent[]; readOnly: boolean; posting: boolean;
@@ -113,13 +116,17 @@ export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, 
   return <div className="work-project-detail" data-preview={preview}>
     {!preview && <nav className="work-project-tabs" aria-label="Project views">
       {(["Overview", "Activity", "Issues", "Updates"] as Tab[]).map(t => <button key={t} aria-current={tab === t ? "page" : undefined} data-active={tab === t} onClick={() => setTab(t)}>{t === "Issues" ? "Tasks" : t}{t === "Issues" && <span>{issues.length}</span>}</button>)}
-      <div className="work-project-tab-actions">
-        <button className="work-text-button" disabled={readOnly} onClick={writeUpdate}><Icon name="updates" size={15} /> Write update</button>
+      <div className="work-project-tab-actions" data-has-back={!!onBack}>
+        {onBack && <>
+          <button type="button" className="work-icon-button work-project-back" aria-label={backLabel} onClick={onBack}><span aria-hidden>←</span></button>
+          <span className="work-project-phone-title">{item.title}</span>
+        </>}
+        <button className="work-text-button" disabled={readOnly} onClick={writeUpdate} aria-label={onBack ? "Write update" : undefined}><Icon name="updates" size={15} /> <span className="work-project-action-text">Write update</span></button>
         <button type="button" className="work-text-button work-project-properties-desktop" aria-expanded={showProperties} aria-controls={propertiesId} onClick={() => setShowProperties(v => !v)}>
           <Icon name="sidebar" size={17} /> Properties
         </button>
-        <button type="button" ref={phonePropertiesButton} className="work-text-button work-project-properties-phone" aria-expanded={showPhoneProperties} aria-controls={propertiesId} onClick={() => showPhoneProperties ? closePhoneProperties() : setShowPhoneProperties(true)}>
-          <Icon name="sidebar" size={17} /> Properties
+        <button type="button" ref={phonePropertiesButton} className="work-text-button work-project-properties-phone" aria-expanded={showPhoneProperties} aria-controls={propertiesId} aria-label={onBack ? "Properties" : undefined} onClick={() => showPhoneProperties ? closePhoneProperties() : setShowPhoneProperties(true)}>
+          <Icon name="sidebar" size={17} /> <span className="work-project-action-text">Properties</span>
         </button>
       </div>
     </nav>}

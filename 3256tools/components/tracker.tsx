@@ -65,6 +65,11 @@ function noStock(j: FabPart, stock: Stock): string | null {
 const NO_SUBSYSTEM = "No subsystem";
 const JUST_ADDED = "__just_added__";
 
+/** The columns a laptop-width sheet keeps; the rest are in each part's ✎ form, or behind "All columns". */
+const COMPACT_COLUMNS = ["pick", "status", "part", "pri", "bot", "sub", "qty", "machine", "fabdri"];
+/** 3D print has no stock line, so it keeps Material and the designer instead. */
+const COMPACT_PRINT_COLUMNS = ["pick", "status", "part", "pri", "bot", "sub", "qty", "mat", "designer"];
+
 /** A screen wide enough for every sheet column without hiding the low-use ones. */
 const WIDE_SHEET = "(min-width: 1440px)";
 function subscribeWideSheet(onChange: () => void) {
@@ -235,6 +240,10 @@ export function TrackerTable({
   const filtersId = useId();
   const toolsId = useId();
   const wideSheet = useSyncExternalStore(subscribeWideSheet, isWideSheet, () => false);
+  // Below 1440px the sheet shows its main columns so it fits a laptop without scrolling sideways; the stock
+  // details ride under the part name. "All columns" brings back the full (scrolling) sheet.
+  const [allColumns, setAllColumns] = useState(false);
+  const compactSheet = !wideSheet && !allColumns;
   const toolsButton = useRef<HTMLButtonElement>(null);
   /** Escape closes "Import & more" and puts focus back on its button. */
   const closeToolsOnEscape = (e: React.KeyboardEvent) => {
@@ -518,10 +527,10 @@ export function TrackerTable({
     {
       key: "part",
       label: "Part # / name",
-      w: 300,
+      w: compactSheet ? 270 : 300,
       pin: PICK_W + 150,
       render: (j) => (
-        <span className="flex items-center gap-1 min-w-0 px-1">
+        <span className="flex flex-wrap items-center gap-x-1 min-w-0 px-1">
           <Link prefetch={false} href={`/tracker/${j.id}`} className="font-medium hover:underline truncate" title={j.name}>
             {j.name}
           </Link>
@@ -540,6 +549,7 @@ export function TrackerTable({
           <button type="button" className="text-xs px-1 py-1 shrink-0 hover:underline" style={{ color: "var(--bad)" }} aria-label={`Delete ${j.name}`} onClick={() => setDeleting(j)}>
             Delete
           </button>
+          {compactSheet && !print && <StockLine job={j} stock={stock} />}
         </span>
       ),
     },
@@ -580,7 +590,7 @@ export function TrackerTable({
             render: (j: FabPart) => (j.kind === "plate" ? <FabablePill part={j} /> : null),
           },
           { key: "tap", label: "Tapped?", w: 100, render: (j: FabPart) => <DropCell part={j} field="tapped" value={j.tapped} choices={lists.tapped} /> },
-          { key: "machine", label: "Machine", w: 160, render: (j: FabPart) => <DropCell part={j} field="machine" value={j.machine} choices={lists.machine} /> },
+          { key: "machine", label: "Machine", w: compactSheet ? 140 : 160, render: (j: FabPart) => <DropCell part={j} field="machine" value={j.machine} choices={lists.machine} /> },
         ]),
     { key: "designer", label: "Design DRI", w: 120, render: (j) => <PersonCell part={j} field="designer" value={j.designer} members={members} label="Design DRI" /> },
     ...(print
@@ -617,7 +627,7 @@ export function TrackerTable({
   ];
   // Below 1440px the rarely edited Spare and Kind columns step aside (they're still in the ✎ form), so Bot,
   // Subsystem and the stock columns get the room.
-  const cols = wideSheet ? allCols : allCols.filter((c) => c.key !== "spare" && c.key !== "kind");
+  const cols = wideSheet || allColumns ? allCols : allCols.filter((c) => (print ? COMPACT_PRINT_COLUMNS : COMPACT_COLUMNS).includes(c.key));
 
 
   /** Add parts by name into a group: they show at once, saved in the background, with the group's bot and subsystem. */
@@ -881,9 +891,11 @@ export function TrackerTable({
       {/* Add parts like typing a row into the sheet. Phones open all of this from Tools; computers only the sheet actions. */}
       <div id={toolsId} className={`${toolsOpen ? "block" : "hidden"} sm:block card p-2 mb-4`} onKeyDown={closeToolsOnEscape}>
         {/* The STL actions on 3D print work on the picked parts, so they stay out on a computer. */}
-        <div className={`${toolsOpen || print ? "flex" : "hidden"} flex-wrap gap-2 mb-2`} data-tour="tracker-actions">
+        {/* Phones: two buttons to a row so every label stays on one line. */}
+        <div className={`${toolsOpen || (print && total > 0) ? "flex max-sm:grid max-sm:grid-cols-2 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 max-sm:[&_button]:whitespace-nowrap" : "hidden"} flex-wrap gap-2 mb-2`} data-tour="tracker-actions">
           {!print && <AutoMatchButton />}
-          {print && (
+          {/* Nothing to save or download until there are parts. */}
+          {print && total > 0 && (
             <StlTools
               parts={jobs.filter((j) => j.status !== "not_needed")}
               picked={pickedParts}
@@ -1008,6 +1020,13 @@ export function TrackerTable({
               </section>
             ))}
           </div>
+          {!wideSheet && (
+            <div className="hidden md:flex justify-end -mt-1 mb-1">
+              <button type="button" className="text-xs font-medium underline min-h-8 px-1" style={{ color: "var(--muted)" }} onClick={() => setAllColumns((v) => !v)}>
+                {allColumns ? "Fewer columns" : "All columns"}
+              </button>
+            </div>
+          )}
           {deskTable(
             groups.flatMap(([name, rows]) => deskRows(name, name, rows, `+ Add a part to ${name}`, (names) => addNames(name, rows, names))),
             true,
@@ -2075,6 +2094,20 @@ function BulkBar({
   );
 }
 
+/** The compact sheet's second line under a part name: material · stock size · length, then what's on the rack. */
+function StockLine({ job, stock }: { job: FabJob; stock: Stock }) {
+  const text = [job.material_text, job.stock_dims, job.length_text].filter((t) => t?.trim()).join(" · ");
+  if (!text && !job.material_id) return null;
+  return (
+    <span className="basis-full min-w-0 flex items-baseline gap-2 text-xs" style={{ color: "var(--muted)" }}>
+      {text && <span className="truncate" title={text}>{text}</span>}
+      <span className="shrink-0 [&>*]:mt-0">
+        <StockNote job={job} stock={stock} />
+      </span>
+    </span>
+  );
+}
+
 function StockNote({ job, stock }: { job: FabJob; stock: Stock }) {
   const s = job.material_id ? stock[job.material_id] : undefined;
   const short = noStock(job, stock);
@@ -2375,6 +2408,8 @@ function ImportForm({ tracker, initial, onDone }: { tracker: Tracker; initial: s
       </p>
       <textarea
         name="text"
+        data-autofocus
+        aria-label="Rows from the team sheet"
         className="input mono text-xs"
         rows={7}
         value={text}

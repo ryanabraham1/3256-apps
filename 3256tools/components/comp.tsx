@@ -72,9 +72,6 @@ export function CompPanel({ items, settings, matches = 6 }: { items: BatteryWith
             onChange={(e) => setMatchLabel(e.target.value)}
           />
         </label>
-        <p className="text-xs basis-full" style={{ color: "var(--muted)" }}>
-          The match label pre-fills usage and incident logs. When comp mode is on, In-Robot cards on the board get a one-tap Brownout button.
-        </p>
       </div>
 
       <div>
@@ -109,9 +106,6 @@ export function CompPanel({ items, settings, matches = 6 }: { items: BatteryWith
             </li>
           ))}
         </ol>
-        <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>
-          Derived from Ready order (health, then longest rested), then charging batteries by health. Recalculates live as states change.
-        </p>
       </div>
     </div>
   );

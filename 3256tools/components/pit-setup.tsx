@@ -127,10 +127,6 @@ export function PitSetup({ events, items, canWrite }: { events: PitEvent[]; item
               </button>
             ))}
           </div>
-          <p className="text-xs" style={{ color: "var(--muted)" }}>
-            Click a check to rename it. Critical checks are listed first on every run and called out in the review. Order here is the order within a section.
-            {canWrite && " Shift-click the boxes to select a range."}
-          </p>
           <ErrorText error={move.error ?? error} />
           {undo && (
             <p className="text-sm flex items-center gap-2" role="status">

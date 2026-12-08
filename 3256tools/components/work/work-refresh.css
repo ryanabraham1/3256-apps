@@ -899,8 +899,9 @@
     padding-block: 14px 12px;
   }
   .work-page-heading[data-task-heading="true"] > div:first-child { display: contents; }
-  .work-page-heading[data-task-heading="true"] > div > p { grid-column: 1 / -1; grid-row: 2; }
-  .work-page-heading[data-task-heading="true"] > .work-heading-actions { grid-column: 2; grid-row: 1; }
+  .work-page-heading[data-task-heading="true"] > div > .eyebrow { grid-column: 1; grid-row: 1; }
+  .work-page-heading[data-task-heading="true"] > div > h1 { grid-column: 1; grid-row: 2; }
+  .work-page-heading[data-task-heading="true"] > .work-heading-actions { grid-column: 2; grid-row: 1 / span 2; align-self: end; }
   .work-heading-actions .work-heading-create-task { display: inline-flex; font-size: 14px; padding-inline: 12px; }
 
   .work-shell .work-project-create { min-height: 44px; }
@@ -1079,4 +1080,46 @@
 @media (min-width: 768px) {
   .work-shell .work-heading-actions .work-heading-create-task,
   .work-shell .work-home .work-heading-actions .btn-primary { display: none; }
+}
+
+/* Phones: no Work bar. A project page's back button, name and icon actions head its view tabs instead,
+   and "Saving…" shows as a small pill at the bottom of the screen. */
+@media (max-width: 767px) {
+  .work-shell .work-project-tab-actions[data-has-back="true"] { order: -1; justify-content: flex-start; gap: 4px; margin-left: 0; }
+  .work-project-tab-actions[data-has-back="true"] .work-project-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; font-size: 18px; margin-left: -10px; }
+  .work-project-tab-actions[data-has-back="true"] .work-project-phone-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .work-project-tab-actions[data-has-back="true"] > .work-text-button { flex: none; width: 44px; justify-content: center; padding: 0; }
+  .work-project-tab-actions[data-has-back="true"] .work-project-action-text {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+}
+/* "Saving…" on pages without a Work bar (list pages, and project pages on a phone). */
+.work-saving-toast {
+  position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60;
+  padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-md); font-size: 13px;
+}
+
+/* Work's page heading matches the other tools: the tool name small above a big title. */
+.work-shell .work-page-heading .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; margin: 0 0 2px; color: var(--muted); }
+@media (min-width: 768px) {
+  .work-shell .work-page-heading,
+  .work-shell .work-page-tabs + .work-page-heading { padding-top: 24px; }
+  .work-shell .work-page-heading h1 { font-size: 34px; letter-spacing: -.8px; line-height: 1.1; }
+}
+/* Sticky bits sit under the Work bar; on list pages (no bar) they stick to the top instead. */
+@media (min-width: 768px) {
+  .work-shell .work-content:not(:has(> .work-topbar)) .work-group-heading { top: 0; }
+  .work-shell .work-content:not(:has(> .work-topbar)) .work-project-preview { top: 0; height: calc(100dvh - var(--work-top, 69px)); }
 }

@@ -192,7 +192,7 @@ export default async function Home() {
 
       {/* The dashboard links to many dynamic pages. Fetch them on navigation. */}
       <div className="grid gap-4 lg:grid-cols-2 items-stretch">
-        <ToolCard href="/work" name="Work" tagline="Tasks and project planning" icon={<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M4 5h16M4 12h16M4 19h16" /></svg>} links={[["/work/issues", "Tasks"], ["/work/projects", "Projects"]]} open="Open workspace">
+        <ToolCard href="/work" name="Work" icon={<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M4 5h16M4 12h16M4 19h16" /></svg>} links={[["/work/issues", "Tasks"], ["/work/projects", "Projects"]]} open="Open workspace">
           {work.state === "ready" && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <Link prefetch={false} href="/work/my-issues" className="rounded-lg hover:bg-[var(--paper)]"><Stat label="My open tasks" value={myIssues.length} tone={myIssues.length ? "info" : undefined} /></Link>
@@ -227,7 +227,6 @@ export default async function Home() {
         <ToolCard
           href="/battery"
           name="Batteries"
-          tagline="Which one to grab next"
           icon={
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <rect x="2" y="7" width="17" height="10" rx="2" />
@@ -259,7 +258,6 @@ export default async function Home() {
         <ToolCard
           href="/stock"
           name="Fab stock"
-          tagline="Tube, bar, hex and sheet on the rack"
           icon={
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <rect x="3" y="4" width="18" height="4" rx="1" />
@@ -314,7 +312,6 @@ export default async function Home() {
         <ToolCard
           href="/tracker"
           name="Tracker"
-          tagline="The machining and 3D printing tracker"
           icon={
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="M9 11l2 2 4-4" />
@@ -366,7 +363,6 @@ export default async function Home() {
         <ToolCard
           href="/pit"
           name="Pit"
-          tagline="Checklists and problems at competition"
           icon={
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <rect x="5" y="4" width="14" height="17" rx="2" />
@@ -416,7 +412,7 @@ export default async function Home() {
       </div>
 
       <div className="mt-4">
-        <Link prefetch={false} href="/logs" className="block rounded-xl border p-4 mb-4" style={{ borderColor: "var(--line)", background: "var(--surface)" }}><strong>Robot logs</strong><span className="ml-3 text-sm" style={{ color: "var(--muted)" }}>Open recordings, replay signals, and inspect power analysis →</span></Link>
+        <Link prefetch={false} href="/logs" className="block rounded-xl border p-4 mb-4" style={{ borderColor: "var(--line)", background: "var(--surface)" }}><strong>Robot logs</strong> <span aria-hidden style={{ color: "var(--muted)" }}>→</span></Link>
         {user && <AccountCard user={user} />}
       </div>
 
@@ -462,7 +458,6 @@ export default async function Home() {
 function ToolCard({
   href,
   name,
-  tagline,
   icon,
   links,
   open,
@@ -470,7 +465,6 @@ function ToolCard({
 }: {
   href: string;
   name: string;
-  tagline: string;
   icon: ReactNode;
   links: [string, string][];
   open: string;
@@ -482,12 +476,7 @@ function ToolCard({
         <span className="w-11 h-11 rounded-lg flex items-center justify-center shrink-0" style={{ background: "var(--plum)", color: "var(--plum-text)" }}>
           {icon}
         </span>
-        <span className="min-w-0">
-          <span className="block text-2xl font-medium tracking-tight leading-tight group-hover:underline">{name}</span>
-          <span className="block text-sm" style={{ color: "var(--muted)" }}>
-            {tagline}
-          </span>
-        </span>
+        <span className="min-w-0 block text-2xl font-medium tracking-tight leading-tight group-hover:underline">{name}</span>
       </Link>
       {children}
       <div className="mt-auto flex gap-2 flex-wrap pt-1">

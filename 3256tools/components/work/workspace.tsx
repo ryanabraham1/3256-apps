@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { addWorkComment, markWorkRead } from "@/app/work-actions";
 import {
   activeWorkItems,
@@ -36,6 +36,7 @@ import { WorkLink } from "./work-link";
 import { useWork } from "./work-provider";
 import type { PitProblem } from "@/lib/pit";
 import { ReportIssueDialog, RobotIssues } from "./robot-issues";
+import { WORK_COMMAND_EVENT, WORK_NAV_EVENT } from "@/lib/work-events";
 const NAV = [
   { heading: "", links: [["home", "Home"]] },
   {
@@ -77,57 +78,57 @@ const PAGE_GROUPS = [
 ];
 /** "G then <key>" jumps to a page, as in Linear. */
 const GO_KEYS: Record<string, string> = { h: "home", m: "my-issues", n: "inbox", t: "issues", r: "robot", p: "projects", i: "initiatives", u: "updates", s: "settings" };
-const SECTIONS: Record<string, { title: string; kind?: WorkKind; blurb?: string }> = {
+const SECTIONS: Record<string, { title: string; kind?: WorkKind }> = {
   home: { title: "Home" },
   issues: {
     title: "Tasks",
     kind: "issue",
-    blurb: "Everything the team is working on. Click a task to see details or change its status.",
   },
   "my-issues": {
     title: "My work",
     kind: "issue",
-    blurb: "Tasks assigned to you, most urgent first.",
   },
   projects: {
     title: "Projects",
     kind: "project",
-    blurb: "Big goals for the season. Each project groups the tasks that get it done.",
   },
   robot: {
     title: "Robot issues",
-    blurb: "Anything wrong with the robot, from the shop or the pit. Report it here so a lead can get it fixed.",
   },
   initiatives: {
     title: "Initiatives",
     kind: "initiative",
-    blurb: "Season-long goals that group projects together.",
   },
   views: {
     title: "Views",
     kind: "view",
-    blurb: "Saved filters you can reuse.",
   },
   // No page of its own any more; kept so project documents still open at /work/documents/<id>.
   documents: {
     title: "Documents",
     kind: "document",
   },
-  inbox: { title: "Notifications", blurb: "Mentions and changes on things you follow." },
+  inbox: { title: "Notifications" },
   updates: {
     title: "Updates",
-    blurb: "Progress updates on projects and initiatives. Post one here or from the project itself.",
   },
   archive: {
     title: "Archive & trash",
-    blurb: "Restore anything that was archived or deleted.",
   },
   settings: {
     title: "Workspace settings",
-    blurb: "People, labels, templates and exports.",
   },
 };
 const route = itemRoute;
+
+/** Phone layout (Work's sidebar becomes a drawer below 768px). */
+const PHONE = "(max-width: 767px)";
+function subscribePhone(onChange: () => void) {
+  const media = window.matchMedia(PHONE);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+const isPhone = () => window.matchMedia(PHONE).matches;
 type Toast = { text: string; tone?: "error"; undo?: () => void; action?: { label: string; run: () => void } };
 export function WorkWorkspace() {
   const { snapshot, user, access, items, save, saving, refresh, problems } = useWork();
@@ -157,6 +158,7 @@ export function WorkWorkspace() {
   const [projectLayout, setProjectLayout] = useState<"cards" | "timeline">("cards");
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
   const [editor, setEditor] = useState<{
     kind: WorkKind;
     item?: WorkItem;
@@ -185,6 +187,21 @@ export function WorkWorkspace() {
     setCommandIndex(0);
     setCommand((open) => !open);
   }
+  // On a phone the app header holds Work's navigation and search buttons.
+  useEffect(() => {
+    const nav = () => setSidebarOpen(true);
+    const search = () => {
+      setCommandQuery("");
+      setCommandIndex(0);
+      setCommand(true);
+    };
+    window.addEventListener(WORK_NAV_EVENT, nav);
+    window.addEventListener(WORK_COMMAND_EVENT, search);
+    return () => {
+      window.removeEventListener(WORK_NAV_EVENT, nav);
+      window.removeEventListener(WORK_COMMAND_EVENT, search);
+    };
+  }, []);
   function commandKeys(e: ReactKeyboardEvent) {
     const buttons = commandResults.current?.querySelectorAll("button") ?? [];
     if (!buttons.length) return;
@@ -679,37 +696,23 @@ export function WorkWorkspace() {
       )}
       {/* "Skip to content" lands here, past the header and the Work sidebar. */}
       <div className="work-content" id="main-content" tabIndex={-1} ref={content}>
-        <header className="work-topbar" data-item-kind={current?.kind}>
-          <button
-            className="work-icon-button work-mobile-only"
-            aria-label="Open navigation"
-            onClick={() => setSidebarOpen(true)}
-          >
-            <Icon name="menu" />
-          </button>
-          {/* On a list page the top bar names the tool (the page title is right below it); inside an item it's the way back to its list. */}
-          <button className="work-breadcrumb" aria-label={current ? `Back to ${info?.title ?? "Work"}` : "Work home"} onClick={() => navigate(current ? section : "home")}>
-            {current?.kind === "project" && <span className="work-project-back-icon" aria-hidden>←</span>}
-            <span className="work-breadcrumb-label">{current ? (info?.title ?? "Work") : "Work"}</span>
-          </button>
-          {current && (
-            <>
-              <span className="work-breadcrumb-divider">/</span>
-              <span className="work-breadcrumb-current">{current.title}</span>
-            </>
-          )}
-          <div className="work-topbar-right">
-            {saving && <span className="work-saving" role="status">Saving…</span>}
-            {/* Phones only: on a computer the sidebar's "Search anything" opens the same menu. */}
-            <button
-              className="work-icon-button work-mobile-only"
-              aria-label="Open command menu"
-              onClick={openCommand}
-            >
-              <Icon name="search" />
+        {/* List pages have no Work bar: the page heading names the tool. On a phone navigation and search are in the
+            app header, and a project page has its own back button. Items keep this bar as their way back. */}
+        {!current || (phone && current.kind === "project") ? (
+          saving && <span className="work-saving work-saving-toast" role="status">Saving…</span>
+        ) : (
+          <header className="work-topbar" data-item-kind={current?.kind}>
+            <button className="work-breadcrumb" aria-label={`Back to ${info?.title ?? "Work"}`} onClick={() => navigate(section)}>
+              {current?.kind === "project" && <span className="work-project-back-icon" aria-hidden>←</span>}
+              <span className="work-breadcrumb-label">{info?.title ?? "Work"}</span>
             </button>
-          </div>
-        </header>
+            <span className="work-breadcrumb-divider">/</span>
+            <span className="work-breadcrumb-current">{current.title}</span>
+            <div className="work-topbar-right">
+              {saving && <span className="work-saving" role="status">Saving…</span>}
+            </div>
+          </header>
+        )}
         {snapshot.error ? (
           <div className="work-load-error">
             <Empty
@@ -766,8 +769,8 @@ export function WorkWorkspace() {
             {!current && section !== "home" && (
               <div className="work-page-heading" data-task-heading={info.kind === "issue"}>
                 <div>
+                  <p className="eyebrow">Work</p>
                   <h1>{info.title}</h1>
-                  {info.blurb && <p>{info.blurb}</p>}
                 </div>
                 <div className="work-heading-actions">
                   {info.kind === "issue" && (
@@ -880,6 +883,8 @@ export function WorkWorkspace() {
                 onDelete={() => trashItem(current)}
                 onNavigate={navigate}
                 onQuickCreate={quickCreate}
+                onBack={phone ? () => navigate(section) : undefined}
+                backLabel={`Back to ${info?.title ?? "Work"}`}
               />
             ) : section === "projects" ? (
               <div className="work-project-browser">

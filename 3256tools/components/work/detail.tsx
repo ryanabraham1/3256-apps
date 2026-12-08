@@ -92,7 +92,12 @@ export function ItemDetail({
   onQuickCreate,
   milestoneActions,
   issueActions,
+  onBack,
+  backLabel,
 }: {
+  /** Phones: a project page shows its own back button (there's no Work bar above it). */
+  onBack?: () => void;
+  backLabel?: string;
   /** Adds an item from a one-line row without opening the composer. */
   onQuickCreate?: (kind: WorkKind, title: string, preset?: WorkData) => Promise<boolean>;
   milestoneActions: MilestoneActions;
@@ -165,7 +170,7 @@ export function ItemDetail({
   const history = events
     .filter((e) => e.item_id === item.id)
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
-  if (item.kind === "project") return <ProjectDetail key={item.id} {...{item, items, events, readOnly, posting, onEdit, onPatch, onComment, onOpen, onCreate, onArchive, onDelete, milestoneActions, issueActions}} />;
+  if (item.kind === "project") return <ProjectDetail key={item.id} {...{item, items, events, readOnly, posting, onEdit, onPatch, onComment, onOpen, onCreate, onArchive, onDelete, milestoneActions, issueActions, onBack, backLabel}} />;
   return (
     <div className="work-detail" data-kind={item.kind}>
       <div className="work-detail-main">

@@ -252,11 +252,6 @@ export function PartsPlan({
             ))}
           </div>
         )}
-        {shown.has("in_progress") && byStatus.has("in_progress") && (
-          <p className="text-xs" style={{ color: "var(--muted)" }}>
-            In progress parts stay here until they&rsquo;re marked cut, then move to Finished.
-          </p>
-        )}
         {shown.has("in_progress") && alreadyCut.length > 0 && <AlreadyCut parts={alreadyCut} />}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <Big label="Parts to cut" value={`${totalCopies}`} sub={`${planned.length} different`} />
