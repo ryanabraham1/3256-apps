@@ -6,7 +6,7 @@ Teammates post a project update to 3256tools without leaving Discord:
   (open ones first). The bot's reply is private; the update goes to the updates webhook
   channel (`DISCORD_WEBHOOK_URL`) like one posted on the site, so the team sees it there.
   Both appear as regular Discord messages with a Markdown heading, byline and the original
-  formatting. Updates that exceed Discord's 2,000-character message limit use an embed.
+  formatting. Longer updates are split into consecutive messages at Discord's 2,000-character limit.
 - **Right-click a message → Apps → Post to 3256tools**: the easiest way. Write a normal message
   (any formatting, images, files), then post it: the form previews it and only asks for the
   project (the 25 most recently changed active projects). The whole message is posted as

@@ -43,7 +43,7 @@ before(async () => {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
-      posted.push([req.url.slice(1), JSON.parse(body || "{}")]);
+      posted.push([new URL(req.url, "http://localhost").pathname.slice(1), JSON.parse(body || "{}")]);
       res.writeHead(204).end();
     });
   });
@@ -334,8 +334,14 @@ test("Discord posts: /update to updates, assignment pings to tasks, robot issues
 
   const longUpdate = "Long update ".repeat(250).trim();
   await discord(updateCommand(PROJECT.id, longUpdate));
-  const [fallback] = await postsTo("updates", (b) => b.embeds?.[0]?.description === longUpdate);
-  assert.equal(fallback.embeds[0].title, "Project update: E2E Drivetrain");
+  const chunks = await postsTo("updates", (b) => b.content?.includes("Long update"), 2);
+  assert.equal(chunks.length, 2);
+  assert.equal(chunks.map((b) => b.content).join(""), `## Project update: E2E Drivetrain\n*By E2E Tester*\n\n${longUpdate}`);
+  for (const chunk of chunks) {
+    assert.ok(chunk.content.length <= 2000);
+    assert.equal(chunk.embeds, undefined);
+    assert.deepEqual(chunk.allowed_mentions, { parse: [] });
+  }
 
   // Giving yourself a task pings no one; giving it to a teammate pings them.
   await discord(command("task", [["title", "E2E self task"], ["assignee", DISCORD_USER.id]]));
