@@ -66,8 +66,8 @@ const NO_SUBSYSTEM = "No subsystem";
 const JUST_ADDED = "__just_added__";
 
 /** The columns a laptop-width sheet keeps; the rest are in Edit or behind "All columns". */
-const COMPACT_COLUMNS = ["pick", "status", "part", "pri", "bot", "sub", "qty", "machine", "fabdri"];
-/** 3D print has no stock line, so it keeps Material and the designer instead. */
+const COMPACT_COLUMNS = ["pick", "status", "part", "pri", "bot", "sub", "qty", "mat", "dims", "len", "machine", "fabdri"];
+/** 3D print has no stock columns, so it keeps Material and the designer instead. */
 const COMPACT_PRINT_COLUMNS = ["pick", "status", "part", "pri", "bot", "sub", "qty", "mat", "designer"];
 
 /** What a part still needs before someone can make it (form field → label). Finished parts need nothing. */
@@ -239,8 +239,8 @@ export function TrackerTable({
   const [toolsOpen, setToolsOpen] = useState(false);
   const filtersId = useId();
   const toolsId = useId();
-  // The sheet shows its main columns so it fits without scrolling sideways; the stock details ride under
-  // the part name. "All columns" brings back the full (scrolling) sheet.
+  // The sheet shows its main columns, stock material, size and length included, like the team sheet.
+  // "All columns" brings back the full sheet.
   const [allColumns, setAllColumns] = useState(false);
   const compactSheet = !allColumns;
   const toolsButton = useRef<HTMLButtonElement>(null);
@@ -557,7 +557,6 @@ export function TrackerTable({
                 {j.cut_qty}/{need(j)}
               </span>
             )}
-            {compactSheet && !print && <StockLine job={j} stock={stock} />}
           </span>
           {/* Their own space at the end of the cell, shown on row hover or keyboard focus, so they never cover the badges. */}
           <span className="tracker-row-actions">
@@ -591,7 +590,7 @@ export function TrackerTable({
           {
             key: "mat",
             label: "Stock Material/Type",
-            w: 250,
+            w: compactSheet ? 200 : 250,
             render: (j: FabPart) => (
               <span className="block">
                 <DropCell part={j} field="material" value={j.material_text} choices={lists.material} missing={lacks(j, "material")} />
@@ -599,8 +598,8 @@ export function TrackerTable({
               </span>
             ),
           },
-          { key: "dims", label: "Stock Dimensions", w: 160, render: (j: FabPart) => <DropCell part={j} field="stock_dims" value={j.stock_dims} choices={lists.stock_dims} missing={lacks(j, "stock_dims")} /> },
-          { key: "len", label: "Length", w: 90, render: (j: FabPart) => <Cell part={j} field="length" value={j.length_text} missing={lacks(j, "length")} /> },
+          { key: "dims", label: "Stock Dimensions", w: compactSheet ? 130 : 160, render: (j: FabPart) => <DropCell part={j} field="stock_dims" value={j.stock_dims} choices={lists.stock_dims} missing={lacks(j, "stock_dims")} /> },
+          { key: "len", label: "Length", w: compactSheet ? 80 : 90, render: (j: FabPart) => <Cell part={j} field="length" value={j.length_text} missing={lacks(j, "length")} /> },
           {
             key: "fab",
             label: "Fab-able?",
@@ -2107,20 +2106,6 @@ function BulkBar({
       )}
       <ErrorText error={said.error ?? null} />
     </div>
-  );
-}
-
-/** The compact sheet's second line under a part name: material · stock size · length, then what's on the rack. */
-function StockLine({ job, stock }: { job: FabJob; stock: Stock }) {
-  const text = [job.material_text, job.stock_dims, job.length_text].filter((t) => t?.trim()).join(" · ");
-  if (!text && !job.material_id) return null;
-  return (
-    <span className="basis-full min-w-0 flex items-baseline gap-2 text-xs" style={{ color: "var(--muted)" }}>
-      {text && <span className="truncate" title={text}>{text}</span>}
-      <span className="shrink-0 [&>*]:mt-0">
-        <StockNote job={job} stock={stock} />
-      </span>
-    </span>
   );
 }
 

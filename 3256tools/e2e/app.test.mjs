@@ -114,7 +114,8 @@ test("Laptop: Batteries and Tracker use the header navigation", async () => {
         assert.ok(Math.abs(apps.y + apps.height / 2 - (tabs.y + tabs.height / 2)) < 2, "Tracker tabs share the app switcher's row at 1210px");
         assert.ok(Math.abs(apps.y + apps.height / 2 - (account.y + account.height / 2)) < 2, "Account controls stay in the same row at 1210px");
         assert.ok(tabs.x + tabs.width <= account.x, "Tracker tabs fit before the account controls");
-        // A laptop sees the main columns without scrolling; "All columns" brings back the full sheet and its scroll hint.
+        // A laptop sees the main columns, stock material, size and length included, like the team sheet;
+        // "All columns" brings back the rest.
         const table = page.getByRole("region", { name: "Parts table" });
         await table.waitFor();
         await page.getByRole("link", { name: /spacer tube/i }).first().waitFor();
@@ -127,10 +128,13 @@ test("Laptop: Batteries and Tracker use the header navigation", async () => {
         }
         await page.keyboard.press("Escape");
         await editor.waitFor({ state: "hidden" });
-        assert.ok(await table.evaluate((el) => el.scrollWidth <= el.clientWidth), "the laptop sheet fits without a sideways scroll");
-        assert.equal(await page.getByText("Scroll sideways for more columns").count(), 0);
-        await page.getByRole("button", { name: "All columns", exact: true }).click();
+        for (const name of ["Stock Material/Type", "Stock Dimensions", "Length"]) {
+          await table.getByRole("columnheader", { name, exact: true }).waitFor();
+        }
+        assert.equal(await table.getByRole("columnheader", { name: "Notes", exact: true }).count(), 0);
         await page.getByText("Scroll sideways for more columns").waitFor();
+        await page.getByRole("button", { name: "All columns", exact: true }).click();
+        await table.getByRole("columnheader", { name: "Notes", exact: true }).waitFor();
         await table.press("ArrowRight");
         await page.waitForFunction(() => document.querySelector('[aria-label="Parts table"]')?.scrollLeft > 0);
       }
