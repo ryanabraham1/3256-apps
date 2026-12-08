@@ -19,7 +19,7 @@ export default async function PitReviewPage(props: PageProps<"/pit/review">) {
   ]);
   return (
     <>
-      <PageHead eyebrow="Post-competition" title="Review" />
+      <PageHead eyebrow="Pit" title="Review" />
       <PitReview events={events} eventId={eventId} items={items} runs={runs} checks={checks} problems={problems} canWrite={user?.role !== "viewer"} />
     </>
   );

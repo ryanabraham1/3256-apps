@@ -414,9 +414,7 @@ export function Collection({
   kind,
   onOpen,
   onCreate,
-  onPreview,
 }: {
-  onPreview?: (item: WorkItem) => void;
   rows: WorkItem[];
   items: WorkItem[];
   kind: WorkKind;
@@ -469,8 +467,7 @@ export function Collection({
             className="work-project-card"
             key={item.id}
             onContextMenu={menuFor(item)}
-            onClick={() => onPreview && item.kind === "project" ? onPreview(item) : onOpen(item)}
-            onDoubleClick={() => { if (onPreview && item.kind === "project") onOpen(item); }}
+            onClick={() => onOpen(item)}
           >
             <div className="work-project-top">
               <span
@@ -480,7 +477,7 @@ export function Collection({
                 <Icon name={kind === "project" && item.data.icon ? item.data.icon : kind + "s"} size={22} />
               </span>
               <span className="work-chip">
-                {item.data.status ||
+                {item.data.status ? statusLabel(item.data.status) :
                   (kind === "document" ? "Document" : "Planned")}
               </span>
               <Icon name="arrow" size={16} />
@@ -496,7 +493,7 @@ export function Collection({
                 <div className="work-card-progress-head">
                   <b>{pct}% complete</b>
                   <span>
-                    {doneCount} of {children.length} tasks done
+                    {doneCount} of {children.length} {children.length === 1 ? "task" : "tasks"} done
                   </span>
                 </div>
                 <div className="work-progress work-progress-split" aria-hidden>

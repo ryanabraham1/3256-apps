@@ -70,3 +70,9 @@ insert into public.batteries (id, name, brand_model, capacity_ah, state) values
 insert into public.fab_parts (id, name, kind, quantity, cots_status, vendor, part_number, unit_price, bot) values
   ('e2e00000-0000-4000-8000-0000000000e1', 'E2E test motor', 'cots', 2, 'needed', 'Test vendor', 'E2E-MOTOR', 10, 'E2E bot'),
   ('e2e00000-0000-4000-8000-0000000000e2', 'E2E test bearing', 'cots', 4, 'have', 'Test vendor', 'E2E-BEARING', 1, 'E2E bot');
+
+-- ── Work project navigation ──────────────────────────────────────────────────
+insert into public.work_items (id, kind, title, data) values
+  ('e2e00000-0000-4000-8000-0000000000a2', 'project', 'E2E intake project', '{"status":"Planned"}'),
+  ('e2e00000-0000-4000-8000-0000000000a3', 'issue', 'E2E check roller clearance',
+   '{"status":"Todo","project":"e2e00000-0000-4000-8000-0000000000a2"}');

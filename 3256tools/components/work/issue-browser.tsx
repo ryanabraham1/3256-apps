@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { assignableMember, filterIssues, isBlocked, type WorkData, type WorkFilter, type WorkItem } from "@/lib/work";
 import { Empty, IssueBoard, IssueList } from "./collections";
 import { IssueFilterFields, type FilterKey } from "./filter-fields";
@@ -11,8 +11,8 @@ export type IssueView = { filter: WorkFilter; layout: "list" | "board"; group: s
 export const DEFAULT_ISSUE_VIEW: IssueView = { filter: {}, layout: "list", group: "status", sort: "priority" };
 
 /** "blocked" is the filter's own value (see filterIssues); the rest are statuses. */
-const STATUS_TABS: [string, string][] = [["In progress", "In progress"], ["Todo", "To do"], ["blocked", "Blocked"], ["Backlog", "Backlog"], ["Done", "Done"]];
-const tabCount = (rows: WorkItem[], value: string) =>
+const STATUS_FILTERS: [string, string][] = [["In progress", "In progress"], ["Todo", "To do"], ["blocked", "Blocked"], ["Backlog", "Backlog"], ["Done", "Done"]];
+const statusCount = (rows: WorkItem[], value: string) =>
   value === "blocked" ? rows.filter(isBlocked).length
       : rows.filter((i) => (i.data.status || "Backlog").toLowerCase() === value.toLowerCase()).length;
 const SORTS: Record<string, string> = { priority: "Priority", created: "Newest", due: "Due date", title: "Title" };
@@ -20,7 +20,7 @@ const GROUPS: Record<string, string> = { status: "Status", project: "Project", n
 const BULK_STATUSES = ["Backlog", "Todo", "In progress", "In review", "Done", "Canceled"];
 
 /**
- * The task browser: status tabs, search, filters, sort, grouping, list/board and bulk actions.
+ * The task browser: status filters, search, filters, sort, grouping, list/board and bulk actions.
  * The Tasks pages and a project's Tasks tab both render this, so a change here shows up in both.
  */
 export function IssueBrowser({
@@ -59,6 +59,8 @@ export function IssueBrowser({
   empty?: { title: string; description: string };
 }) {
   const [filterOpen, setFilterOpen] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false);
+  const viewId = useId();
   const [selected, setSelected] = useState<string[]>([]);
   const readOnly = !!actions.disabled;
   const filter: WorkFilter = { ...scope, ...view.filter };
@@ -107,12 +109,12 @@ export function IssueBrowser({
 
   return (
     <div className="work-issue-browser" data-embedded={embedded}>
-      <div className="work-status-tabs" role="tablist" aria-label="Show tasks by status">
-        {[{ value: "", label: "All", count: statusBase.length }, ...STATUS_TABS.map(([value, label]) => ({ value, label, count: tabCount(statusBase, value) }))].map(({ value, label, count }) => (
+      <div className="work-status-tabs" role="group" aria-label="Filter tasks by status">
+        {[{ value: "", label: "All", count: statusBase.length }, ...STATUS_FILTERS.map(([value, label]) => ({ value, label, count: statusCount(statusBase, value) }))].map(({ value, label, count }) => (
           <button
             key={label}
-            role="tab"
-            aria-selected={(filter.status ?? "").toLowerCase() === value.toLowerCase()}
+            type="button"
+            aria-pressed={(filter.status ?? "").toLowerCase() === value.toLowerCase()}
             onClick={() => updateFilter({ status: value })}
           >
             {label}
@@ -120,7 +122,7 @@ export function IssueBrowser({
           </button>
         ))}
       </div>
-      <div className="work-toolbar">
+      <div className="work-toolbar work-issue-toolbar">
         <button
           className="work-control"
           data-active={filterOpen || activeCount > 0}
@@ -149,7 +151,10 @@ export function IssueBrowser({
         <span className="work-toolbar-count">
           {issues.length} {issues.length === 1 ? "task" : "tasks"}
         </span>
-        <div className="work-toolbar-right">
+        <button type="button" className="work-control work-view-options" aria-label="View options" data-active={viewOpen} aria-expanded={viewOpen} aria-controls={viewId} onClick={() => setViewOpen((open) => !open)}>
+          <Icon name="settings" size={15} /> View
+        </button>
+        <div id={viewId} className="work-toolbar-right work-issue-view-controls" data-open={viewOpen}>
           <PropertyPicker label="Sort by" value={view.sort} onChange={(sort) => onView({ sort })} icon={<Icon name="filter" size={14} />} display={<>Sort: {SORTS[view.sort]}</>} options={Object.entries(SORTS).map(([value, label]) => ({ value, label }))} />
           {view.layout === "list" && (
             <PropertyPicker label="Group by" value={view.group} onChange={(group) => onView({ group })} display={<>Group: {GROUPS[view.group] ?? "Status"}</>} options={Object.entries(GROUPS).filter(([value]) => value !== "project" || !hide.includes("project")).map(([value, label]) => ({ value, label: value === "none" ? "No grouping" : label }))} />

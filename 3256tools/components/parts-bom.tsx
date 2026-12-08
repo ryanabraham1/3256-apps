@@ -213,7 +213,7 @@ export function PartsBom({ lines, subsystems }: { lines: BomLine[]; subsystems: 
         Things the robots need that we buy, not make. Quantities are for every robot the design is for. Not right? Move a line to the tracker with <b>We make this</b>.
       </p>
 
-      <div className="hscroll no-scrollbar flex gap-2 -mx-4 px-4" data-tour="bom-status">
+      <div className="flex flex-wrap gap-2" data-tour="bom-status">
         {(["open", ...COTS_STATUSES, "all"] as Filter[]).map((f) => (
           <button key={f} type="button" className="tile tile-chip text-sm" data-selected={filter === f} onClick={() => setFilter(f)}>
             {f === "open" ? "Not here yet" : f === "all" ? "All" : COTS_LABEL[f]}{" "}
@@ -358,9 +358,10 @@ export function PartsBom({ lines, subsystems }: { lines: BomLine[]; subsystems: 
 
       {shown.length === 0 && <Empty>Nothing here.</Empty>}
       {shown.length > 0 && (
-        <label className="flex items-center gap-2 text-sm self-start px-3">
+        <label className="flex items-center gap-2 text-sm self-start px-3 min-h-11">
           <input
             type="checkbox"
+            className="pick-box"
             checked={shown.every((l) => picked.has(l.id))}
             onChange={(e) => {
               setPicked((p) => pickAll(p, shown.map((l) => l.id), e.target.checked));

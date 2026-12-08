@@ -1,6 +1,7 @@
 "use client";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { addWorkComment, markWorkRead } from "@/app/work-actions";
 import {
   activeWorkItems,
@@ -35,6 +36,8 @@ import { WorkLink } from "./work-link";
 import { useWork } from "./work-provider";
 import type { PitProblem } from "@/lib/pit";
 import { ReportIssueDialog, RobotIssues } from "./robot-issues";
+import { WORK_COMMAND_EVENT, WORK_NAV_EVENT, WORK_NAV_STATE_EVENT } from "@/lib/work-events";
+import { useModalFocus } from "../sheet";
 const NAV = [
   { heading: "", links: [["home", "Home"]] },
   {
@@ -74,57 +77,59 @@ const PAGE_GROUPS = [
     ],
   },
 ];
-const SECTIONS: Record<string, { title: string; kind?: WorkKind; blurb?: string }> = {
+/** "G then <key>" jumps to a page, as in Linear. */
+const GO_KEYS: Record<string, string> = { h: "home", m: "my-issues", n: "inbox", t: "issues", r: "robot", p: "projects", i: "initiatives", u: "updates", s: "settings" };
+const SECTIONS: Record<string, { title: string; kind?: WorkKind }> = {
   home: { title: "Home" },
   issues: {
     title: "Tasks",
     kind: "issue",
-    blurb: "Everything the team is working on. Click a task to see details or change its status.",
   },
   "my-issues": {
     title: "My work",
     kind: "issue",
-    blurb: "Tasks assigned to you, most urgent first.",
   },
   projects: {
     title: "Projects",
     kind: "project",
-    blurb: "Big goals for the season. Each project groups the tasks that get it done.",
   },
   robot: {
     title: "Robot issues",
-    blurb: "Anything wrong with the robot, from the shop or the pit. Report it here so a lead can get it fixed.",
   },
   initiatives: {
     title: "Initiatives",
     kind: "initiative",
-    blurb: "Season-long goals that group projects together.",
   },
   views: {
     title: "Views",
     kind: "view",
-    blurb: "Saved filters you can reuse.",
   },
   // No page of its own any more; kept so project documents still open at /work/documents/<id>.
   documents: {
     title: "Documents",
     kind: "document",
   },
-  inbox: { title: "Notifications", blurb: "Mentions and changes on things you follow." },
+  inbox: { title: "Notifications" },
   updates: {
     title: "Updates",
-    blurb: "Progress updates on projects and initiatives. Post one here or from the project itself.",
   },
   archive: {
     title: "Archive & trash",
-    blurb: "Restore anything that was archived or deleted.",
   },
   settings: {
     title: "Workspace settings",
-    blurb: "People, labels, templates and exports.",
   },
 };
 const route = itemRoute;
+
+/** Phone layout (Work's sidebar becomes a drawer below 768px). */
+const PHONE = "(max-width: 767px)";
+function subscribePhone(onChange: () => void) {
+  const media = window.matchMedia(PHONE);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+const isPhone = () => window.matchMedia(PHONE).matches;
 type Toast = { text: string; tone?: "error"; undo?: () => void; action?: { label: string; run: () => void } };
 export function WorkWorkspace() {
   const { snapshot, user, access, items, save, saving, refresh, problems } = useWork();
@@ -154,6 +159,14 @@ export function WorkWorkspace() {
   const [projectLayout, setProjectLayout] = useState<"cards" | "timeline">("cards");
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
+  // On a phone the sidebar is a drawer: a modal dialog with focus kept inside until it closes.
+  const sidebar = useRef<HTMLElement>(null);
+  const drawerOpen = phone && sidebarOpen;
+  useModalFocus(drawerOpen, sidebar, () => setSidebarOpen(false));
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(WORK_NAV_STATE_EVENT, { detail: drawerOpen }));
+  }, [drawerOpen]);
   const [editor, setEditor] = useState<{
     kind: WorkKind;
     item?: WorkItem;
@@ -167,6 +180,47 @@ export function WorkWorkspace() {
   const [naming, setNaming] = useState<{ kind: WorkKind; preset?: WorkData; anchor: { left: number; top: number } | null } | null>(null);
   const [command, setCommand] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
+  // The search results are driven from the keyboard: arrows move the highlight, Enter runs it.
+  const [commandIndex, setCommandIndex] = useState(0);
+  const commandResults = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!command) return;
+    const buttons = commandResults.current?.querySelectorAll("button") ?? [];
+    buttons.forEach((button, i) => button.toggleAttribute("data-active", i === commandIndex));
+    buttons[commandIndex]?.scrollIntoView({ block: "nearest" });
+  }, [command, commandIndex, commandQuery]);
+  /** Search opens empty every time (and ⌘K closes it if it's already open). */
+  function openCommand() {
+    setCommandQuery("");
+    setCommandIndex(0);
+    setCommand((open) => !open);
+  }
+  // On a phone the app header holds Work's navigation and search buttons.
+  useEffect(() => {
+    const nav = () => setSidebarOpen(true);
+    const search = () => {
+      setCommandQuery("");
+      setCommandIndex(0);
+      setCommand(true);
+    };
+    window.addEventListener(WORK_NAV_EVENT, nav);
+    window.addEventListener(WORK_COMMAND_EVENT, search);
+    return () => {
+      window.removeEventListener(WORK_NAV_EVENT, nav);
+      window.removeEventListener(WORK_COMMAND_EVENT, search);
+    };
+  }, []);
+  function commandKeys(e: ReactKeyboardEvent) {
+    const buttons = commandResults.current?.querySelectorAll("button") ?? [];
+    if (!buttons.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      setCommandIndex((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length);
+    } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+      e.preventDefault();
+      buttons[Math.min(commandIndex, buttons.length - 1)].click();
+    }
+  }
   const [error, setError] = useState("");
   const [toast, setToast] = useState<Toast | null>(null);
   const [dialog, setDialog] = useState<"view" | "import" | "help" | "report" | "update" | null>(null);
@@ -179,6 +233,8 @@ export function WorkWorkspace() {
   // Notifications marked read here disappear at once; the server catches up in the background.
   const [readNow, setReadNow] = useState<string[]>([]);
   const content = useRef<HTMLDivElement>(null);
+  /** When G was last pressed, for the two-key "G then …" page shortcuts. */
+  const goKey = useRef(0);
   const scrolls = useRef(new Map<string, [number, number]>());
   const cameFrom = useRef(new Map<string, string>());
   const live = useMemo(() => activeWorkItems(items), [items]);
@@ -217,7 +273,7 @@ export function WorkWorkspace() {
       );
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setCommand((c) => !c);
+        openCommand();
       } else if (
         !typing &&
         !e.metaKey &&
@@ -233,6 +289,10 @@ export function WorkWorkspace() {
         if (readOnly) setError("Your account has view-only access.");
         else setEditor({ kind: "issue", preset: soleTeamPreset });
       } else if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && !editor && !command && !document.querySelector("dialog[open]")) {
+        const key = e.key.toLowerCase();
+        const menuOpen = !!document.querySelector(":popover-open, .work-context-menu");
+        const jump = Date.now() - goKey.current < 1500 ? GO_KEYS[key] : undefined;
+        goKey.current = 0;
         if (e.key === "/") {
           const box = document.querySelector<HTMLInputElement>(".work-inline-search");
           if (box) {
@@ -242,6 +302,28 @@ export function WorkWorkspace() {
         } else if (e.key === "?") {
           e.preventDefault();
           setDialog("help");
+        } else if (e.shiftKey || menuOpen) {
+          return;
+        } else if (jump) {
+          // G then a letter jumps to a page. The sidebar link does the navigating.
+          e.preventDefault();
+          document.querySelector<HTMLElement>(`.work-sidebar a[href="/work/${jump}"]`)?.click();
+        } else if (key === "g") {
+          goKey.current = Date.now();
+        } else if (key === "j" || key === "k" || key === "x") {
+          // J and K walk the task list; Enter opens the task in focus, X picks it.
+          const rows = [...document.querySelectorAll<HTMLElement>(".work-content .work-row-title")].filter((row) => row.offsetParent);
+          const at = rows.indexOf(document.activeElement as HTMLElement);
+          if (key === "x") {
+            if (at >= 0) rows[at].closest(".work-issue-row")?.querySelector<HTMLElement>("input[type=checkbox]")?.click();
+            return;
+          }
+          const next = rows[at < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, at + (key === "j" ? 1 : -1)))];
+          if (next) {
+            e.preventDefault();
+            next.focus();
+            next.scrollIntoView({ block: "nearest" });
+          }
         }
       }
     }
@@ -426,6 +508,7 @@ export function WorkWorkspace() {
     actor,
     disabled: readOnly,
     onOpen: open,
+    onPreviewProject: !current && section === "projects" ? (item) => setPreviewId(item.id) : undefined,
     onEdit: (item) => { setError(""); setEditor({ kind: item.kind, item }); },
     onPatch: patch,
     onArchive: archiveItem,
@@ -440,7 +523,7 @@ export function WorkWorkspace() {
   const pageMenu = usePageMenu({
     disabled: readOnly,
     onCreate: (kind) => create(kind),
-    onSearch: () => setCommand(true),
+    onSearch: openCommand,
     onHelp: () => setDialog("help"),
     onNavigate: navigate,
     onExport: exportData,
@@ -498,7 +581,11 @@ export function WorkWorkspace() {
       {issueMenu.element}
       {milestoneMenu.element}
       <aside
+        ref={sidebar}
         className={`work-sidebar ${sidebarOpen ? "work-sidebar-open" : ""}`}
+        role={drawerOpen ? "dialog" : undefined}
+        aria-modal={drawerOpen || undefined}
+        aria-label={drawerOpen ? "Work menu" : undefined}
       >
         <div className="work-brand">
           <span className="work-brand-symbol">
@@ -516,7 +603,7 @@ export function WorkWorkspace() {
             <Icon name="close" />
           </button>
         </div>
-        <button className="work-search-button" onClick={() => setCommand(true)}>
+        <button className="work-search-button" onClick={openCommand}>
           <Icon name="search" size={16} />
           <span>Search anything</span>
           <kbd>⌘ K</kbd>
@@ -541,8 +628,9 @@ export function WorkWorkspace() {
                   <Icon name={path === "inbox" ? "bell" : path} size={17} />
                   <span>{title}</span>
                   {path === "issues" && (
-                    <span className="work-nav-count">
-                      {activeIssues.length}
+                    // Open tasks only; the Tasks page's "All" also counts finished ones.
+                    <span className="work-nav-count" title={`${activeIssues.length} open ${activeIssues.length === 1 ? "task" : "tasks"}`}>
+                      {activeIssues.length} open
                     </span>
                   )}
                   {path === "inbox" && inbox.length > 0 && (
@@ -579,6 +667,10 @@ export function WorkWorkspace() {
             <Icon name="help" />
             <span>Help & shortcuts</span>
           </button>
+          <Link className="work-nav-link" href="/learn" prefetch={false}>
+            <Icon name="documents" />
+            <span>Tutorials</span>
+          </Link>
           <WorkLink
             className="work-nav-link"
             href="/work/settings"
@@ -607,43 +699,26 @@ export function WorkWorkspace() {
           </div>
         </div>
       </aside>
-      {sidebarOpen && (
-        <button
-          className="work-sidebar-scrim"
-          aria-label="Close navigation"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-      <div className="work-content" ref={content}>
-        <header className="work-topbar">
-          <button
-            className="work-icon-button work-mobile-only"
-            aria-label="Open navigation"
-            onClick={() => setSidebarOpen(true)}
-          >
-            <Icon name="menu" />
-          </button>
-          <button className="work-breadcrumb" onClick={() => navigate(section)}>
-            {info?.title ?? "Work"}
-          </button>
-          {current && (
-            <>
-              <span className="work-breadcrumb-divider">/</span>
-              <span className="work-breadcrumb-current">{current.title}</span>
-            </>
-          )}
-          <div className="work-topbar-right">
-            {saving && <span className="work-saving" role="status">Saving…</span>}
-            {!current && section === "projects" && projectLayout === "timeline" && <button className="work-text-button" onClick={() => create("project")} disabled={readOnly}><Icon name="plus" size={15}/> New project</button>}
-            <button
-              className="work-icon-button"
-              aria-label="Open command menu"
-              onClick={() => setCommand(true)}
-            >
-              <Icon name="search" />
+      {sidebarOpen && <div className="work-sidebar-scrim" aria-hidden onClick={() => setSidebarOpen(false)} />}
+      {/* "Skip to content" lands here, past the header and the Work sidebar. */}
+      <div className="work-content" id="main-content" tabIndex={-1} ref={content}>
+        {/* List pages have no Work bar: the page heading names the tool. On a phone navigation and search are in the
+            app header, and a project page has its own back button. Items keep this bar as their way back. */}
+        {!current || (phone && current.kind === "project") ? (
+          saving && <span className="work-saving work-saving-toast" role="status">Saving…</span>
+        ) : (
+          <header className="work-topbar" data-item-kind={current?.kind}>
+            <button className="work-breadcrumb" aria-label={`Back to ${info?.title ?? "Work"}`} onClick={() => navigate(section)}>
+              {current?.kind === "project" && <span className="work-project-back-icon" aria-hidden>←</span>}
+              <span className="work-breadcrumb-label">{info?.title ?? "Work"}</span>
             </button>
-          </div>
-        </header>
+            <span className="work-breadcrumb-divider" aria-hidden>/</span>
+            <span className="work-breadcrumb-current">{current.title}</span>
+            <div className="work-topbar-right">
+              {saving && <span className="work-saving" role="status">Saving…</span>}
+            </div>
+          </header>
+        )}
         {snapshot.error ? (
           <div className="work-load-error">
             <Empty
@@ -685,7 +760,12 @@ export function WorkWorkspace() {
                   <PropertyPicker
                     label="More task pages"
                     value={pageGroup.more.some(([path]) => path === section) ? section : ""}
-                    display={pageGroup.more.find(([path]) => path === section)?.[1] ?? "More"}
+                    display={(
+                      <>
+                        <span className="work-task-pages-label">{pageGroup.more.find(([path]) => path === section)?.[1] ?? "More"}</span>
+                        <span className="work-task-pages-compact">More</span>
+                      </>
+                    )}
                     onChange={navigate}
                     options={pageGroup.more.map(([value, label]) => ({ value, label }))}
                   />
@@ -693,14 +773,17 @@ export function WorkWorkspace() {
               </nav>
             )}
             {!current && section !== "home" && (
-              <div className="work-page-heading">
+              <div className="work-page-heading" data-task-heading={info.kind === "issue"}>
                 <div>
+                  <p className="eyebrow">Work</p>
                   <h1>{info.title}</h1>
-                  {info.blurb && <p>{info.blurb}</p>}
                 </div>
                 <div className="work-heading-actions">
                   {info.kind === "issue" && (
-                    <button className="btn btn-primary" disabled={readOnly} onClick={() => create("issue")}>
+                    <button className="btn btn-primary work-heading-create-task" disabled={readOnly} onClick={(e) => {
+                      e.currentTarget.focus({ preventScroll: true });
+                      create("issue");
+                    }}>
                       <Icon name="plus" size={16} /> New task
                     </button>
                   )}
@@ -713,7 +796,7 @@ export function WorkWorkspace() {
                       Import
                     </button>
                   )}
-                  {info.kind && info.kind !== "issue" && section !== "views" && (
+                  {info.kind && info.kind !== "issue" && info.kind !== "project" && section !== "views" && (
                     <button
                       className="btn btn-primary"
                       onClick={() => create()}
@@ -806,6 +889,8 @@ export function WorkWorkspace() {
                 onDelete={() => trashItem(current)}
                 onNavigate={navigate}
                 onQuickCreate={quickCreate}
+                onBack={phone ? () => navigate(section) : undefined}
+                backLabel={`Back to ${info?.title ?? "Work"}`}
               />
             ) : section === "projects" ? (
               <div className="work-project-browser">
@@ -830,6 +915,7 @@ export function WorkWorkspace() {
                       Timeline
                     </button>
                   </div>
+                  <button type="button" className="btn btn-primary work-project-create" disabled={readOnly} onClick={() => create("project")}><Icon name="plus" size={15}/> New project</button>
                 </div>
                 {projectLayout === "timeline" ? (
                   <Timeline
@@ -845,7 +931,6 @@ export function WorkWorkspace() {
                     items={items}
                     kind="project"
                     onOpen={open}
-                    onPreview={item => setPreviewId(item.id)}
                     onCreate={() => create("project")}
                   />
                 )}
@@ -1239,16 +1324,16 @@ export function WorkWorkspace() {
       )}
       {command && (
         <Modal title="Search & commands" onClose={() => setCommand(false)}>
-          <div className="work-command">
+          <div className="work-command" onKeyDown={commandKeys}>
             <input
               className="input"
               data-autofocus
               aria-label="Search workspace"
               placeholder="Search tasks, projects, documents…"
               value={commandQuery}
-              onChange={(e) => setCommandQuery(e.target.value)}
+              onChange={(e) => { setCommandQuery(e.target.value); setCommandIndex(0); }}
             />
-            <div className="work-command-results">
+            <div className="work-command-results" ref={commandResults}>
               {!commandQuery && (
                 <button
                   onClick={() => {
@@ -1309,7 +1394,7 @@ export function WorkWorkspace() {
                 ))}
             </div>
             <p className="work-muted">
-              ⌘ / Ctrl K to search · C to create a task · Esc to close
+              ↑ ↓ to move · Enter to open · Esc to close
             </p>
           </div>
         </Modal>
@@ -1377,7 +1462,7 @@ export function WorkWorkspace() {
           </form>
         </Modal>
       )}
-      {!readOnly && !editor && !command && !dialog && !current && info?.kind && ["issue", "project", "initiative", "document"].includes(info.kind) && (
+      {!readOnly && !editor && !command && !dialog && !current && info?.kind && ["initiative", "document"].includes(info.kind) && (
         <button className="work-fab" onClick={() => create()}>
           <Icon name="plus" size={20} />
           <span>New {KIND_NAMES[info.kind].toLowerCase()}</span>

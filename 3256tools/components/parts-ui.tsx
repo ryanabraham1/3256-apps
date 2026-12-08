@@ -10,7 +10,7 @@ export function PersonChip({ name, size = 26, title }: { name: string; size?: nu
   return (
     <span
       className="inline-flex items-center justify-center rounded-full mono font-semibold shrink-0"
-      style={{ width: size, height: size, fontSize: size * 0.4, background: `hsl(${h} 70% 90%)`, color: `hsl(${h} 55% 28%)`, border: `1px solid hsl(${h} 50% 78%)` }}
+      style={{ width: size, height: size, fontSize: Math.max(10, size * 0.4), letterSpacing: size < 24 ? "-0.04em" : undefined, background: `hsl(${h} 70% 90%)`, color: `hsl(${h} 55% 28%)`, border: `1px solid hsl(${h} 50% 78%)` }}
       title={title ?? name}
       aria-label={title ?? name}
     >

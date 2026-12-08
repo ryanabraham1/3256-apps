@@ -23,7 +23,7 @@
   border-right: 1px solid var(--line);
 }
 .work-brand { padding: 4px 8px 16px; gap: 12px; }
-.work-brand-symbol { width: 38px; height: 38px; border-radius: 10px; background: var(--purple); color: #fff; }
+.work-brand-symbol { width: 38px; height: 38px; border-radius: 10px; background: var(--purple-fill); color: #fff; }
 .work-brand b { font-size: 16px; font-weight: 700; letter-spacing: -.2px; }
 .work-brand div span { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .work-shell .work-search-button {
@@ -42,13 +42,13 @@
   border-radius: 10px;
   padding: 0 14px;
   margin: 4px 0 6px;
-  background: var(--purple);
+  background: var(--purple-fill);
   color: #fff;
   font-size: 15px;
   font-weight: 600;
   box-shadow: var(--shadow-sm);
 }
-.work-shell .work-new-button:hover { background: color-mix(in srgb, var(--purple), #000 12%); }
+.work-shell .work-new-button:hover { background: var(--purple-fill-hover); }
 .work-new-button kbd { color: #fff; border-color: #ffffff60; }
 .work-shell .work-nav-group { margin-top: 18px; }
 .work-shell .work-nav-group > p { font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); margin: 0 12px 6px; }
@@ -337,9 +337,9 @@
 .work-status-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; margin: 0 32px 14px; background: var(--neutral-soft); border-radius: 12px; align-self: flex-start; width: fit-content; max-width: calc(100% - 64px); }
 .work-status-tabs > button { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--muted); }
 .work-status-tabs > button:hover { color: var(--ink); }
-.work-status-tabs > button[aria-selected="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-sm); }
+.work-status-tabs > button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-sm); }
 .work-status-tabs > button > span { font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--ink); }
-.work-status-tabs > button[aria-selected="true"] > span { background: var(--purple-soft); color: var(--purple-dark); }
+.work-status-tabs > button[aria-pressed="true"] > span { background: var(--purple-soft); color: var(--purple-dark); }
 .work-status-pill { flex: none; min-width: 92px; justify-content: center; }
 
 /* ---- Home ---- */
@@ -385,12 +385,13 @@
 .work-card-progress-head span { color: var(--muted); }
 .work-shell .work-progress-split { display: flex; overflow: hidden; }
 .work-shell .work-progress-split > span { border-radius: 0; }
-.work-shell .work-progress-split > span[data-doing] { background: color-mix(in srgb, var(--warn) 40%, transparent); }
+/* Only finished work is solid; in-progress is a faint stripe, so a project at 0% never looks full. */
+.work-shell .work-progress-split > span[data-doing] { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--warn) 16%, transparent) 0 3px, transparent 3px 8px); }
 .work-card-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
 .work-card-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .work-card-legend span::before { content: ""; width: 9px; height: 9px; border-radius: 5px; background: var(--line); }
 .work-card-legend [data-tone="good"]::before { background: var(--good); }
-.work-card-legend [data-tone="warn"]::before { background: var(--warn); }
+.work-card-legend [data-tone="warn"]::before { background: color-mix(in srgb, var(--warn) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 55%, transparent); }
 .work-card-meta { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); text-align: left; }
 .work-card-meta > span { white-space: nowrap; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .work-card-meta b { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -481,7 +482,7 @@
   .work-shell .work-content { overflow: visible; }
   .work-shell .work-detail[data-kind="issue"],
   .work-shell .work-project-columns { height: auto; }
-  .work-shell .work-project-tabs { top: 56px; padding-inline: 12px; }
+
   .work-shell .work-toolbar-right { flex-wrap: wrap; gap: 8px; }
   .work-shell .work-toolbar-right > .work-picker { flex: 1 1 120px; }
   .work-shell .work-toolbar-right .work-property-button { width: 100%; min-width: 0; }
@@ -585,4 +586,555 @@
   .work-robot-list > li { padding: 12px 14px; }
   .work-robot-details, .work-robot-foot { margin-left: 0; }
   .work-report-severity { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- Feel: nothing waits ----
+   Hover and press states change at once (a fade on every row makes a list feel slow to follow
+   the pointer); only overlays animate, and briefly. */
+.work-shell button,
+.work-shell a,
+.work-shell input,
+.work-shell select,
+.work-shell .work-issue-row { transition: none; }
+.work-shell button:active:not(:disabled) { opacity: .8; }
+.work-picker-menu, .work-context-menu { animation: work-pop 90ms cubic-bezier(.2, .8, .2, 1); transform-origin: top left; }
+.work-dialog[open] { animation: work-pop 120ms cubic-bezier(.2, .8, .2, 1); }
+@keyframes work-pop { from { opacity: 0; transform: scale(.97); } }
+/* Moving through a list with J / K (or Tab) lights the whole row, not just the title. */
+.work-shell .work-issue-row:has(.work-row-title:focus-visible) { background: var(--work-hover); box-shadow: inset 2px 0 0 var(--purple); }
+.work-shell .work-issue-row .work-row-title:focus-visible { outline: none; }
+.work-command-results > button[data-active] { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+
+/* ---- Compact on a computer ----
+   With a mouse and keyboard the workspace is dense and flat: 13px type, 44px rows, hairlines
+   in place of cards, and it fills the window under the header. Phones keep the big type and
+   44px touch targets above. */
+@media (min-width: 768px) {
+  .work-shell {
+    --work-sidebar: 236px;
+    --work-hover: color-mix(in srgb, var(--ink) 4%, transparent);
+    --work-row-line: color-mix(in srgb, var(--line) 55%, transparent);
+    --work-pad: 24px;
+    font-size: 13px;
+    margin: -20px -16px -48px;
+    height: calc(100dvh - var(--work-top, 69px));
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--surface);
+  }
+  .work-shell :focus-visible { outline-width: 2px; outline-offset: 2px; }
+
+  /* Sidebar */
+  .work-shell .work-sidebar { padding: 12px 10px 10px; gap: 4px; background: var(--paper); }
+  .work-shell .work-brand { padding: 2px 6px 10px; gap: 9px; }
+  .work-shell .work-brand-symbol { width: 24px; height: 24px; border-radius: 6px; }
+  .work-shell .work-brand-symbol svg { width: 14px; height: 14px; }
+  .work-shell .work-brand b { font-size: 13.5px; font-weight: 600; letter-spacing: 0; }
+  .work-shell .work-brand div span { display: none; }
+  .work-shell .work-search-button { min-height: 30px; border-radius: 7px; padding: 0 8px; font-size: 13px; background: transparent; }
+  .work-shell .work-search-button:hover { background: var(--work-hover); border-color: var(--line); }
+  .work-shell kbd { font-size: 12px; padding: 0 5px; border-radius: 4px; }
+  .work-shell .work-new-button { min-height: 30px; border-radius: 7px; padding: 0 10px; margin: 4px 0 2px; font-size: 13px; font-weight: 500; box-shadow: none; }
+  .work-shell .work-nav-group { margin-top: 14px; }
+  .work-shell .work-nav-group > span, .work-shell .work-nav-heading { font-size: 12px; }
+  .work-shell .work-nav-link { min-height: 28px; font-size: 13px; border-radius: 6px; gap: 9px; padding: 0 8px; margin-block: 1px; }
+  .work-shell .work-nav-link > svg { width: 15px; height: 15px; opacity: .8; }
+  .work-shell .work-nav-link:hover { background: var(--work-hover); }
+  .work-shell .work-nav-link[data-active="true"] { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); font-weight: 500; }
+  .work-shell .work-nav-link[data-active="true"] .work-nav-count { color: var(--muted); }
+  .work-shell .work-nav-count { font-size: 12px; font-weight: 500; min-width: 0; padding: 0 2px; }
+  .work-shell .work-profile { padding: 10px 6px 0; margin-top: 6px; gap: 9px; }
+  .work-shell .work-signed-in b { font-size: 13px; font-weight: 500; }
+  .work-shell .work-signed-in span { font-size: 12px; }
+
+  /* Top bar, tabs, heading */
+  .work-shell .work-content { background: var(--surface); }
+  .work-shell .work-topbar { height: 44px; padding-inline: var(--work-pad); font-size: 13px; background: var(--surface); }
+  .work-shell .work-breadcrumb, .work-shell .work-breadcrumb-current { font-size: 13px; font-weight: 500; }
+  .work-shell .work-page-tabs { padding-inline: var(--work-pad); gap: 18px; min-height: 38px; background: var(--surface); }
+  .work-shell .work-page-tabs > button { font-size: 13px; padding: 8px 1px; min-height: 38px; }
+  .work-shell .work-page-heading,
+  .work-shell .work-page-tabs + .work-page-heading { padding: 18px var(--work-pad) 12px; background: var(--surface); }
+  .work-shell .work-page-heading h1 { font-size: 28px; letter-spacing: -.5px; font-weight: 700; line-height: 1.2; }
+  .work-shell .work-page-heading div > p:last-child { font-size: 13px; margin-top: 2px; }
+  .work-shell .btn { border-radius: 7px; min-height: 30px; padding: 0 11px; font-size: 13px; font-weight: 500; box-shadow: none; }
+  .work-shell .btn svg { width: 14px; height: 14px; }
+  /* Page-level actions (a heading's New / Import, New project) keep the app's full button size; list rows stay dense. */
+  .work-shell .work-heading-actions .btn,
+  .work-shell .work-project-create { min-height: 44px; padding: 0 18px; font-size: 15px; font-weight: 600; border-radius: 10px; }
+  .work-shell .work-heading-actions .btn-ghost { font-weight: 500; }
+  .work-shell .work-heading-actions .btn svg,
+  .work-shell .work-project-create svg { width: 16px; height: 16px; }
+  .work-shell .work-text-button { font-size: 13px; font-weight: 500; }
+
+  /* Toolbar */
+  .work-shell .work-status-tabs { margin: 0 var(--work-pad) 10px; padding: 2px; gap: 2px; border-radius: 8px; max-width: calc(100% - 2 * var(--work-pad)); }
+  .work-shell .work-status-tabs > button { min-height: 26px; padding: 0 9px; border-radius: 6px; font-size: 13px; gap: 6px; }
+  .work-shell .work-status-tabs > button[aria-pressed="true"] { font-weight: 500; }
+  .work-shell .work-status-tabs > button > span { font-size: 12px; font-weight: 500; padding: 0 5px; background: transparent; color: var(--muted); }
+  .work-shell .work-status-tabs > button[aria-pressed="true"] > span { background: transparent; color: var(--muted); }
+  .work-shell .work-toolbar { padding: 0 var(--work-pad) 10px; gap: 6px; background: var(--surface); }
+  .work-shell .work-control,
+  .work-shell .work-toolbar-right .work-property-button { min-height: 28px; border-radius: 7px; font-size: 13px; padding: 0 9px; background: transparent; }
+  .work-shell .work-control:hover,
+  .work-shell .work-toolbar-right .work-property-button:hover { background: var(--work-hover); border-color: var(--line); }
+  .work-shell .work-search-field { border-radius: 7px; padding: 0 9px; background: transparent; gap: 6px; }
+  .work-shell .work-search-field:focus-within { box-shadow: none; }
+  .work-shell .work-search-field .work-inline-search { height: 28px; font-size: 13px; }
+  .work-shell .work-toolbar-count { font-size: 12px; margin-left: 4px; }
+  .work-shell .work-layout-toggle { border-radius: 7px; padding: 2px; }
+  .work-shell .work-layout-toggle button { border-radius: 5px; min-width: 28px; min-height: 24px; padding: 3px 9px; font-size: 13px; box-shadow: none; }
+  .work-shell .work-layout-toggle button[aria-label] { width: 28px; padding: 3px; }
+  .work-shell .work-filter-panel { margin: 0 var(--work-pad) 10px; border-radius: 8px; }
+  .work-shell .work-bulk { margin: 0 var(--work-pad) 8px; border-radius: 8px; top: 48px; }
+
+  /* Task list: one flat sheet, group headings as bands */
+  .work-shell .work-list { padding: 0 0 32px; gap: 0; border-top: 1px solid var(--line); }
+  .work-shell .work-list > section { background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
+  .work-shell .work-group-heading { position: sticky; top: 44px; z-index: 2; min-height: 38px; padding: 0 var(--work-pad); gap: 8px; font-size: 13px; background: color-mix(in srgb, var(--ink) 3%, var(--surface)); border-bottom: 1px solid var(--work-row-line); }
+  .work-shell .work-group-heading h3 { font-size: 13px; font-weight: 500; }
+  .work-shell .work-group-toggle { min-height: 28px; gap: 8px; }
+  .work-shell .work-group-count, .work-shell .work-group-heading > span:last-of-type { font-size: 12px; font-weight: 400; }
+  .work-shell .work-issue-row { min-height: 44px; padding: 0 var(--work-pad); gap: 10px; border-top: 0; border-bottom: 1px solid var(--work-row-line); }
+  .work-shell .work-row-title { font-size: 13.5px; font-weight: 500; line-height: 44px; }
+  .work-shell .work-row-title:hover { color: var(--ink); }
+  .work-shell .work-code { font-size: 12.5px; min-width: 56px; }
+  .work-shell .work-row-project, .work-shell .work-row-date { font-size: 12.5px; }
+  .work-shell .work-chip { font-size: 12px; padding: 2px 9px; background: transparent; }
+  .work-shell .work-avatar-small { width: 22px; height: 22px; font-size: 10px; font-weight: 600; }
+  .work-shell .work-row-status-picker, .work-shell .work-row-status-picker .work-property-button { width: 24px; }
+  .work-shell .work-row-status-picker .work-property-button,
+  .work-shell .work-row-prop .work-property-button { min-height: 26px; border-radius: 6px; }
+  .work-shell .work-issue-row input[type="checkbox"], .work-shell .work-group-select { width: 14px; height: 14px; }
+  /* The pick box only shows when it's wanted, so resting rows stay clean. */
+  .work-shell .work-list .work-issue-row > input[type="checkbox"] { opacity: 0; }
+  .work-shell .work-list .work-issue-row:hover > input[type="checkbox"],
+  .work-shell .work-list .work-issue-row > input[type="checkbox"]:checked,
+  .work-shell .work-list .work-issue-row > input[type="checkbox"]:focus-visible,
+  .work-shell .work-list:has(input[type="checkbox"]:checked) .work-issue-row > input[type="checkbox"] { opacity: 1; }
+  .work-shell .work-issue-rows > .work-issue-row { padding-inline: 4px; }
+  .work-shell .work-issue-browser[data-embedded="true"] .work-list { padding: 0 0 16px; }
+  .work-shell .work-issue-browser[data-embedded="true"] .work-group-heading { top: 0; padding-inline: 8px; }
+  .work-shell .work-issue-browser[data-embedded="true"] .work-issue-row { padding-inline: 8px; }
+  .work-shell .work-blocked-badge { font-size: 12px; padding: 0 7px; }
+
+  /* Board */
+  .work-shell .work-board { gap: 10px; padding: 4px var(--work-pad) 24px; background: var(--surface); }
+  .work-shell .work-board-column { width: 280px; }
+  .work-shell .work-board-column .work-group-heading { position: static; padding: 2px 4px 8px; border: 0; background: transparent; }
+  .work-shell .work-board-cards { gap: 6px; }
+  .work-shell .work-issue-card { border-radius: 8px; padding: 10px 12px; box-shadow: none; background: var(--paper); }
+  .work-shell .work-issue-card:hover { box-shadow: none; background: var(--paper); border-color: color-mix(in srgb, var(--ink) 22%, var(--line)); }
+  .work-shell .work-issue-card h3 { font-size: 13px; font-weight: 500; margin: 4px 0 10px; }
+  .work-shell .work-card-foot { font-size: 12px; }
+
+  /* Cards, panels and lists on the other pages */
+  .work-shell .work-collection { gap: 12px; padding: 4px var(--work-pad) 24px; background: var(--surface); }
+  .work-shell .work-project-card { border-radius: 10px; padding: 16px; box-shadow: none; background: var(--paper); }
+  .work-shell .work-project-card:hover { box-shadow: none; border-color: color-mix(in srgb, var(--ink) 22%, var(--line)); }
+  .work-shell .work-project-card h3 { font-size: 15px; font-weight: 600; letter-spacing: -.1px; }
+  .work-shell .work-project-card > p, .work-shell .work-project-card .work-muted { font-size: 13px; }
+  .work-shell .work-project-top { margin-bottom: 12px; }
+  .work-shell .work-project-icon { width: 28px; height: 28px; border-radius: 7px; }
+  .work-shell .work-project-icon svg { width: 15px; height: 15px; }
+  .work-shell .work-progress { height: 4px; border-radius: 2px; }
+  .work-shell .work-card-progress { gap: 6px; margin-top: 12px; }
+  .work-shell .work-card-progress-head, .work-shell .work-card-meta { font-size: 12.5px; }
+  .work-shell .work-card-legend { font-size: 12px; }
+  .work-shell .work-card-legend span::before { width: 7px; height: 7px; }
+  .work-shell .work-card-meta { gap: 6px; margin-top: 12px; padding-top: 10px; }
+  .work-shell .work-tips { margin: 0 var(--work-pad) 16px; padding: 14px 16px; border-radius: 10px; box-shadow: none; background: var(--paper); }
+  .work-shell .work-tips-head { margin-bottom: 10px; }
+  .work-shell .work-tips-head h2 { font-size: 14px; font-weight: 600; }
+  .work-shell .work-tips-head p, .work-shell .work-tips-steps p { font-size: 13px; }
+  .work-shell .work-tips-steps { gap: 8px; }
+  .work-shell .work-tips-steps > li { padding: 10px 12px; gap: 10px; border-radius: 8px; background: var(--surface); }
+  .work-shell .work-tips-steps > li > span { width: 20px; height: 20px; font-size: 11px; font-weight: 600; }
+  .work-shell .work-tips-steps li > div > b { font-size: 13px; margin-bottom: 2px; }
+  .work-shell .work-home-grid { gap: 12px; padding: 0 var(--work-pad); }
+  .work-shell .work-home-main, .work-shell .work-home-side { gap: 12px; }
+  .work-shell .work-home-card { border-radius: 10px; box-shadow: none; background: var(--paper); }
+  .work-shell .work-home-card-head { padding: 12px 14px 10px; }
+  .work-shell .work-home-card-head h2 { font-size: 14px; font-weight: 600; }
+  .work-shell .work-home-card-head > span, .work-shell .work-home-card-head > a { font-size: 12.5px; font-weight: 500; }
+  .work-shell .work-home-row { min-height: 38px; padding: 4px 14px; gap: 10px; }
+  .work-shell .work-home-row-main b { font-size: 13px; }
+  .work-shell .work-home-row-main span, .work-shell .work-home-due { font-size: 12px; }
+  .work-shell .work-home-empty { padding: 0 14px 14px; font-size: 13px; }
+  .work-shell .work-home-stats { gap: 6px; padding: 0 14px 14px; }
+  .work-shell .work-home-stat { padding: 10px 12px; border-radius: 8px; }
+  .work-shell .work-home-stat b { font-size: 20px; font-weight: 600; }
+  .work-shell .work-home-stat span { font-size: 12.5px; }
+  .work-shell .work-home-activity { gap: 10px; padding: 0 14px 14px; }
+  .work-shell .work-home-activity p { font-size: 13px; }
+  .work-shell .work-home-activity small { font-size: 12px; }
+  .work-shell .work-home-card-foot { padding: 8px 14px 10px; }
+  .work-shell .work-home-blocked li > button { padding: 8px 14px; }
+  .work-shell .work-home-blocked b { font-size: 13px; font-weight: 500; }
+  .work-shell .work-inbox, .work-shell .work-settings-list, .work-shell .work-robot-list { margin: 0 var(--work-pad) 24px; border-radius: 10px; background: var(--paper); }
+  .work-shell .work-updates { margin: 0 var(--work-pad) 24px; gap: 8px; }
+  .work-shell .work-updates article { padding: 14px 16px; border-radius: 10px; background: var(--paper); }
+  .work-shell .work-settings-tabs { padding: 0 var(--work-pad) 12px; }
+  .work-shell .work-access { margin: 0 var(--work-pad) 24px; padding: 16px; border-radius: 10px; background: var(--paper); }
+  .work-shell .work-robot-list > li { padding: 10px 14px; }
+  .work-shell .work-robot-title b { font-size: 13px; font-weight: 500; }
+  .work-shell .work-robot-details, .work-shell .work-robot-foot, .work-shell .work-robot-task { font-size: 13px; }
+  .work-shell .work-empty h2 { font-size: 15px; font-weight: 600; letter-spacing: 0; }
+  .work-shell .work-empty p { font-size: 13px; }
+
+  /* Project and task pages: content on the sheet, properties in a quiet side column */
+  .work-shell .work-project-browser, .work-shell .work-project-columns, .work-shell .work-detail { background: var(--surface); }
+  /* Heights: the header (--work-top), the 44px top bar and, on a project, its 45px tab bar. */
+  .work-shell .work-project-columns { height: calc(100dvh - var(--work-top, 69px) - 89px); }
+  .work-shell .work-project-columns[data-sidebar="true"] { grid-template-columns: minmax(0, 1fr) clamp(248px, 25cqi, 300px); }
+  .work-shell .work-project-content[data-tab="Issues"] { padding: 24px clamp(18px, 2.5cqi, 32px); }
+  .work-shell .work-project-content .work-search-field { flex: 1 1 152px; max-width: 240px; }
+  .work-shell .work-project-content .work-search-field .work-inline-search { flex: 1; width: 100%; min-width: 0; }
+  .work-shell .work-detail, .work-shell .work-detail[data-kind="issue"] { grid-template-columns: minmax(0, 1fr) 300px; }
+  .work-shell .work-detail[data-kind="issue"] { height: calc(100dvh - var(--work-top, 69px) - 44px); }
+  .work-shell .work-project-preview { top: 44px; height: calc(100dvh - var(--work-top, 69px) - 44px); background: var(--surface); }
+  .work-shell .work-project-tabs { top: 44px; height: 45px; padding: 0 var(--work-pad); gap: 2px; background: var(--surface); flex-wrap: nowrap; }
+  .work-shell .work-project-tabs > button { font-size: 13px; min-height: 28px; padding: 0 10px; border-radius: 6px; }
+  .work-shell .work-project-tabs > button > span { font-size: 12px; }
+  .work-shell .work-project-content, .work-shell .work-detail-main { padding: 28px clamp(24px, 5vw, 64px); }
+  .work-shell .work-project-content h1, .work-shell .work-detail-main h1 { font-size: 26px; font-weight: 700; letter-spacing: -.4px; line-height: 1.25; margin-bottom: 10px; }
+  .work-shell .work-detail-kicker { font-size: 12.5px; }
+  .work-shell .work-detail-section { margin-top: 20px; padding: 16px 0 0; background: transparent; border: 0; border-top: 1px solid var(--work-row-line); border-radius: 0; }
+  .work-shell .work-section-title h2 { font-size: 13px; font-weight: 600; }
+  .work-shell .work-section-title h2 > span { font-size: 12px; margin-left: 6px; }
+  .work-shell .work-rich-text { font-size: 14px; line-height: 1.6; }
+  .work-shell .work-comment { font-size: 13.5px; }
+  .work-shell .work-activity-item, .work-shell .work-activity-meta { font-size: 12.5px; }
+  .work-shell .work-status-choice { gap: 6px; margin: 12px 0 6px; max-width: 520px; }
+  .work-shell .work-status-choice > button { min-height: 30px; border-radius: 7px; font-size: 13px; }
+  .work-shell .work-status-choice > button[aria-checked="true"] { font-weight: 500; border-width: 1px; }
+  .work-shell .work-task-owner, .work-shell .work-blocked-banner b, .work-shell .work-blocked-banner p, .work-shell .work-block-form > label { font-size: 13px; }
+  .work-shell .work-blocked-banner, .work-shell .work-block-form { border-radius: 8px; padding: 10px 12px; }
+  .work-shell .work-project-sidebar { background: var(--surface); padding: 0; border-left: 1px solid var(--line); }
+  .work-shell .work-project-property-card { padding: 14px 16px; border: 0; border-bottom: 1px solid var(--work-row-line); border-radius: 0; box-shadow: none; background: transparent; }
+  .work-shell .work-detail[data-kind="issue"] .work-properties,
+  .work-shell .work-properties { margin: 0; padding: 16px; gap: 2px; background: transparent; border: 0; border-left: 1px solid var(--line); border-radius: 0; align-self: stretch; }
+  .work-shell .work-properties > h2,
+  .work-shell .work-properties .work-detail-section > h2,
+  .work-shell .work-project-property-card > h2,
+  .work-shell .work-project-property-card .work-section-title h2 { font-size: 12px; font-weight: 500; color: var(--muted); }
+  .work-shell .work-properties .work-detail-section { border-top: 0; }
+  .work-shell .work-properties .work-field,
+  .work-shell .work-project-property-card .work-field { grid-template-columns: 80px minmax(0, 1fr); min-height: 30px; gap: 6px; }
+  .work-shell .work-project-property-card .work-field { grid-template-columns: 62px minmax(0, 1fr); }
+  .work-shell .work-properties .work-field > span { padding-top: 7px; }
+  .work-shell .work-properties .work-field > span,
+  .work-shell .work-project-property-card .work-field > span { font-size: 12.5px; }
+  .work-shell .work-properties .work-property-button,
+  .work-shell .work-project-property-card .work-property-button { font-size: 13px; min-height: 28px; border-radius: 6px; }
+  .work-shell .work-properties .input { min-height: 28px; font-size: 13px; padding: 4px 8px; border-radius: 6px; }
+  .work-shell .work-project-dates .work-inline-date { font-size: 13px; }
+  .work-shell .work-milestone-name, .work-shell .work-milestone-date { font-size: 13px; }
+  .work-shell .work-milestone-name small { font-size: 12px; }
+  .work-shell .input { min-height: 30px; font-size: 13px; border-radius: 7px; }
+  .work-shell .work-property-button, .work-shell .work-picker-chevron { font-size: 13px; }
+  .work-shell .work-description-placeholder { font-size: 14px; }
+  .work-shell .work-quick-add input, .work-shell summary, .work-shell .work-inline-date, .work-shell .work-project-sidebar { font-size: 13px; }
+  .work-shell .work-page-tabs > .work-picker .work-property-button { font-size: 13px; }
+  .work-shell .work-row-more { font-size: 15px; }
+  .work-shell .work-project-preview-header h2 { font-size: 14px; font-weight: 600; }
+}
+@media (min-width: 768px) and (max-width: 1100px) {
+  .work-shell .work-project-preview { inset: calc(var(--work-top, 69px) + 44px) 0 0 auto; height: auto; }
+}
+/* Overlays sit outside the shell's own rules, so they're sized here for every page. */
+@media (min-width: 768px) {
+  .work-dialog { border-radius: 12px; box-shadow: 0 16px 70px #0000004d, 0 0 0 1px var(--line); }
+  .work-dialog .work-title-input { font-size: 18px; font-weight: 600; }
+  .work-dialog .work-description-input { font-size: 14px; }
+  .work-picker-menu, .work-context-menu { border-radius: 8px; font-size: 13px; box-shadow: 0 8px 30px #00000033, 0 0 0 1px var(--line); }
+  .work-toast { border-radius: 8px; font-size: 13px; }
+  .work-dialog { font-size: 13px; }
+  .work-dialog-head, .work-dialog .work-compose-chip, .work-dialog .work-compose-chip :is(input, select), .work-dialog summary, .work-dialog .work-compose-repeat { font-size: 13px; }
+  /* Search and commands: one wide field, results you can arrow through. */
+  .work-dialog:has(.work-command) { width: min(640px, calc(100vw - 28px)); margin-top: 14vh; }
+  .work-dialog:has(.work-command) .work-dialog-head { display: none; }
+  .work-command { padding: 0; }
+  .work-command > .input { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; min-height: 48px; padding: 0 16px; font-size: 15px; background: transparent; box-shadow: none; outline: none; }
+  .work-command-results { margin: 0; padding: 6px; max-height: min(420px, 60dvh); overflow-y: auto; }
+  .work-command-results > button { font-size: 13.5px; min-height: 34px; padding: 0 10px; border-radius: 6px; }
+  .work-command > .work-muted { padding: 8px 16px; border-top: 1px solid var(--line); font-size: 12px; }
+  /* Dim, don't blur: a blurred backdrop repaints the whole page on open. */
+  .work-dialog::backdrop { backdrop-filter: none; background: #0000004d; }
+}
+
+.work-project-detail { container: work-project / inline-size; }
+@container work-project (max-width: 760px) {
+  .work-shell .work-project-columns[data-sidebar] {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .work-shell :is(.work-project-content, .work-project-sidebar) { overflow: visible; }
+  .work-shell .work-project-sidebar {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+.work-view-options,
+.work-task-pages-compact,
+.work-shell .work-project-properties-phone { display: none; }
+
+@media (min-width: 768px) {
+  .work-shell .work-project-sidebar[data-shown="false"] { display: none; }
+}
+
+@media (max-width: 767px) {
+  .work-shell .work-page-tabs {
+    gap: clamp(10px, 4vw, 20px);
+    padding-inline: 16px;
+  }
+  .work-shell .work-page-tabs > .work-picker { flex: none; }
+  .work-shell .work-page-tabs > button,
+  .work-shell .work-page-tabs > .work-picker .work-property-button { font-size: 14px; }
+  .work-page-tabs .work-task-pages-label { display: none; }
+  .work-page-tabs .work-task-pages-compact { display: inline; }
+
+  .work-shell .work-page-heading[data-task-heading="true"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 12px;
+    padding-block: 14px 12px;
+  }
+  .work-page-heading[data-task-heading="true"] > div:first-child { display: contents; }
+  .work-page-heading[data-task-heading="true"] > div > .eyebrow { grid-column: 1; grid-row: 1; }
+  .work-page-heading[data-task-heading="true"] > div > h1 { grid-column: 1; grid-row: 2; }
+  .work-page-heading[data-task-heading="true"] > .work-heading-actions { grid-column: 2; grid-row: 1 / span 2; align-self: end; }
+  .work-heading-actions .work-heading-create-task { display: inline-flex; font-size: 14px; padding-inline: 12px; }
+
+  .work-shell .work-project-create { min-height: 44px; }
+  .work-shell .work-project-tabs {
+    position: static;
+    padding: 4px 12px;
+    gap: 0 2px;
+  }
+  .work-shell .work-project-tabs > button {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 44px;
+    padding-inline: 4px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .work-shell .work-project-tab-actions { gap: 8px; }
+  .work-shell .work-project-tab-actions > button { min-height: 44px; }
+  .work-shell .work-project-properties-desktop,
+  .work-shell .work-project-sidebar[data-phone-shown="false"] { display: none; }
+  .work-shell .work-project-properties-phone { display: inline-flex; }
+  .work-project-properties-heading h2 {
+    scroll-margin-top: calc(var(--app-header-height, 123px) + 16px);
+  }
+  .work-shell .work-project-property-card .work-field {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .work-shell .work-project-property-card .work-property-button { padding-inline: 4px; }
+  .work-shell .work-project-content[data-tab="Issues"] { padding-top: 12px; }
+  .work-project-content[data-tab="Issues"] > .work-section-title { margin-bottom: 8px; }
+  .work-project-content[data-tab="Issues"] > .work-section-title > button { min-height: 44px; }
+
+  .work-shell .work-status-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+    width: auto;
+    margin-bottom: 10px;
+  }
+  .work-shell .work-status-tabs > button {
+    justify-content: center;
+    gap: 3px;
+    padding: 0 2px;
+    font-size: 13px;
+    text-align: center;
+  }
+  .work-shell .work-status-tabs > button > span { padding: 0 4px; font-size: 12px; }
+
+  .work-shell .work-issue-toolbar { column-gap: 6px; }
+  .work-issue-toolbar > .work-toolbar-count { display: none; }
+  .work-issue-toolbar > .work-text-button { order: 1; }
+  .work-issue-toolbar .work-view-options { display: inline-flex; }
+  .work-shell .work-issue-toolbar .work-issue-view-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    order: 2;
+  }
+  .work-shell .work-issue-view-controls .work-property-button { gap: 4px; padding-inline: 8px; }
+  .work-shell .work-issue-view-controls .work-property-button > svg { display: none; }
+  .work-shell .work-issue-view-controls .work-picker-chevron { opacity: 1; }
+  .work-shell .work-issue-view-controls .work-property-button > span:first-of-type { white-space: normal; text-align: left; }
+  .work-shell .work-issue-view-controls .work-layout-toggle { grid-column: 1 / -1; }
+  .work-shell .work-issue-toolbar .work-issue-view-controls[data-open="false"] { display: none; }
+}
+
+@media (max-width: 359px) {
+  .work-issue-toolbar > .work-control > svg,
+  .work-issue-toolbar > .work-search-field > svg { display: none; }
+  .work-issue-toolbar > .work-search-field { padding-inline: 8px; }
+}
+
+
+.work-project-back-icon { display: none; }
+
+@container work-project (min-width: 761px) and (max-width: 875px) {
+  .work-shell .work-project-content .work-status-tabs > button { padding-inline: 6px; gap: 3px; }
+  .work-shell .work-project-content .work-issue-view-controls {
+    flex-basis: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 767px) {
+  .work-shell .work-topbar[data-item-kind="project"] { gap: 4px; }
+  .work-topbar[data-item-kind="project"] :is(.work-breadcrumb-label, .work-breadcrumb-divider) { display: none; }
+  .work-topbar[data-item-kind="project"] .work-breadcrumb {
+    display: grid;
+    min-width: 44px;
+    min-height: 44px;
+    place-items: center;
+  }
+  .work-topbar[data-item-kind="project"] .work-breadcrumb-current {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .work-project-back-icon { display: inline; font-size: 18px; }
+}
+
+/* Task rows on a phone: every control in the row is a full 44px tap target, laid out in two lines
+   (status + title + more, then priority + code/date + assignee) so the row stays compact. */
+@media (max-width: 767px) {
+  .work-shell .work-issue-toolbar > .work-control { min-height: 44px; }
+  .work-shell .work-group-toggle { min-height: 44px; }
+  .work-shell .work-list .work-group-heading { min-height: 52px; padding-block: 4px; }
+  .work-shell .work-issue-row {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 0 6px;
+    min-height: 0;
+    padding: 4px 6px;
+  }
+  .work-shell .work-issue-rows > .work-issue-row,
+  .work-shell .work-issue-browser[data-embedded="true"] .work-issue-row { padding-inline: 0; }
+  .work-shell .work-issue-row > .work-row-status-picker { grid-column: 1; grid-row: 1; width: 44px; }
+  .work-shell .work-issue-row > .work-row-priority { grid-column: 1; grid-row: 2; }
+  .work-shell .work-issue-row > .work-row-title { grid-column: 2; grid-row: 1; min-height: 44px; }
+  .work-shell .work-issue-row > .work-code { grid-column: 2; grid-row: 2; min-width: 0; }
+  .work-shell .work-issue-row > .work-row-date { grid-column: 2; grid-row: 2; justify-self: end; }
+  .work-shell .work-issue-row > :is(.work-row-project, .work-labels, .work-blocked-badge) { grid-column: 2; }
+  .work-shell .work-issue-row > .work-row-more { grid-column: 3; grid-row: 1; width: 44px; min-height: 44px; }
+  .work-shell .work-issue-row > .work-row-assignee { grid-column: 3; grid-row: 2; justify-self: stretch; }
+  .work-shell .work-issue-row :is(.work-row-status-picker, .work-row-prop) .work-property-button {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .work-shell .work-issue-row .work-row-prop .work-picker-chevron { display: none; }
+}
+
+/* Project properties: section headings line up with the field labels below them. */
+.work-shell .work-project-property-card > h2,
+.work-shell .work-project-property-card .work-section-title h2 { margin-left: 0; }
+/* An empty date reads "Not set" instead of the browser's mm/dd/yyyy until it is picked. */
+.work-date-field { position: relative; display: block; min-width: 0; }
+.work-date-field[data-empty="true"]:not(:focus-within) input[type="date"] { color: transparent; }
+.work-date-field[data-empty="true"]:not(:focus-within)::after {
+  content: "Not set";
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+/* Status filters on the narrowest phones: "In progress" stays on one line. */
+@media (max-width: 379px) {
+  .work-shell .work-status-tabs > button { white-space: nowrap; font-size: 12.5px; gap: 2px; padding-inline: 1px; }
+  .work-shell .work-status-tabs > button > span { padding: 0 3px; }
+}
+
+/* On a phone Work fills the width like the other tools, not an inset card. */
+@media (max-width: 767px) {
+  .work-shell { margin: -16px -16px -48px; border: 0; border-radius: 0; box-shadow: none; min-height: calc(100dvh - var(--app-header-height, 120px)); }
+}
+/* "Skip to content" focuses the content pane; it doesn't need a ring around the whole page. */
+.work-shell .work-content:focus { outline: none; }
+
+/* Phones: less chrome above the list, so the first task shows without scrolling.
+   The page blurb is help text for a computer; on a phone the title and tabs say enough. */
+@media (max-width: 767px) {
+  .work-shell .work-page-heading,
+  .work-shell .work-page-tabs + .work-page-heading { padding: 14px 16px 10px; align-items: center; }
+  .work-shell .work-page-heading div > p:last-child:not(:first-child) { display: none; }
+  .work-shell .work-status-tabs { margin-bottom: 8px; }
+}
+
+/* A computer has one "New task": the sidebar's (with its C shortcut). The heading copy is for phones. */
+@media (min-width: 768px) {
+  .work-shell .work-heading-actions .work-heading-create-task,
+  .work-shell .work-home .work-heading-actions .btn-primary { display: none; }
+}
+
+/* Phones: no Work bar. A project page's back button, name and icon actions head its view tabs instead,
+   and "Saving…" shows as a small pill at the bottom of the screen. */
+@media (max-width: 767px) {
+  .work-shell .work-project-tab-actions[data-has-back="true"] { justify-content: flex-start; gap: 4px; margin-left: 0; }
+  .work-project-tab-actions[data-has-back="true"] .work-project-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; font-size: 18px; margin-left: -10px; }
+  .work-project-tab-actions[data-has-back="true"] .work-project-phone-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .work-project-tab-actions[data-has-back="true"] > .work-text-button { flex: none; width: 44px; justify-content: center; padding: 0; }
+  .work-project-tab-actions[data-has-back="true"] .work-project-action-text {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  /* The tab bar shares the page colour, so the open view gets an underline instead of a pill. */
+  .work-shell .work-project-tabs > button { border-radius: 0; border-bottom: 2px solid transparent; }
+  .work-shell .work-project-tabs > button[data-active=true] { background: transparent; color: var(--ink); font-weight: 600; border-bottom-color: var(--purple-fill); }
+}
+/* Phones: the Work drawer has full-size touch targets, no keyboard hints, and dims the page behind it. */
+@media (max-width: 767px) {
+  .work-shell .work-sidebar .work-nav-link { min-height: 44px; }
+  .work-shell .work-sidebar kbd { display: none; }
+  .work-shell .work-sidebar-scrim { background: rgb(10 8 16 / 0.5); }
+}
+/* "Saving…" on pages without a Work bar (list pages, and project pages on a phone). */
+.work-saving-toast {
+  position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60;
+  padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-md); font-size: 13px;
+}
+
+/* Work's page heading matches the other tools: the tool name small above a big title. */
+.work-shell .work-page-heading .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; margin: 0 0 2px; color: var(--muted); }
+@media (min-width: 768px) {
+  .work-shell .work-page-heading,
+  .work-shell .work-page-tabs + .work-page-heading { padding-top: 24px; }
+  .work-shell .work-page-heading h1 { font-size: 34px; letter-spacing: -.8px; line-height: 1.1; }
+}
+/* Sticky bits sit under the Work bar; on list pages (no bar) they stick to the top instead. */
+@media (min-width: 768px) {
+  .work-shell .work-content:not(:has(> .work-topbar)) .work-group-heading { top: 0; }
+  .work-shell .work-content:not(:has(> .work-topbar)) .work-project-preview { top: 0; height: calc(100dvh - var(--work-top, 69px)); }
 }

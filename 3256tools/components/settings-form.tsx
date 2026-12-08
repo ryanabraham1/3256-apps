@@ -79,10 +79,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
         </div>
 
         <form action="/api/logout" method="post" className="card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <p className="eyebrow" style={{ color: "var(--muted)" }}>This device</p>
-            <p className="text-sm">Sign out of all team tools on this device.</p>
-          </div>
+          <p className="eyebrow" style={{ color: "var(--muted)" }}>This device</p>
           <button type="submit" className="btn btn-ghost text-sm shrink-0">Sign out</button>
         </form>
       </div>

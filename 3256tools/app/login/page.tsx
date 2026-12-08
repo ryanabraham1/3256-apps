@@ -8,7 +8,7 @@ import "./login.css";
 export const metadata = { title: "Sign in — 3256 Tools" };
 
 // The sign-in page is drawn as an engineering drawing sheet: zone border, title block, parts list.
-const TOOLS = ["Work", "Batteries", "Fab stock", "Parts", "Pit", "Robot logs"];
+const TOOLS = ["Work", "Batteries", "Fab stock", "Tracker", "Pit", "Robot logs"];
 const COLUMNS = ["1", "2", "3", "4", "5", "6"];
 const ROWS = ["A", "B", "C", "D"];
 

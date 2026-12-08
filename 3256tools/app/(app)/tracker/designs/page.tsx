@@ -23,7 +23,7 @@ export default async function DesignsPage() {
   }
   return (
     <>
-      <PageHead eyebrow="Fab tracker" title="Designs" />
+      <PageHead eyebrow="Tracker" title="Designs" />
       <PartsDesigns designs={designs} counts={Object.fromEntries(counts)} connected={!!keys} accessKey={keys ? `${keys.access.slice(0, 4)}…${keys.access.slice(-4)}` : null} processProp={settings.onshape_process_prop} requireProp={settings.onshape_require_prop} />
     </>
   );

@@ -9,7 +9,7 @@ export default async function MachinesPage() {
   const [machines, settings, units] = await Promise.all([getMachines(), getPartsSettings(), getUnits()]);
   return (
     <>
-      <PageHead eyebrow="Fab tracker" title="Machines">
+      <PageHead eyebrow="Tracker" title="Machines">
         <UnitsToggle units={units} />
       </PageHead>
       <PartsMachines machines={machines} settings={settings} units={units} />

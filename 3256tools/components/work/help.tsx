@@ -85,6 +85,8 @@ const KEYS: [string, string][] = [
   ["C", "Create a task"],
   ["/", "Jump to the search box"],
   ["⌘ / Ctrl + K", "Search everything and jump anywhere"],
+  ["G then T", "Go to Tasks (H Home, M My work, N Notifications, P Projects, R Robot issues)"],
+  ["J / K", "Move down / up a task list; Enter opens the task, X picks it"],
   ["?", "Open this guide"],
   ["Esc", "Close any open window"],
 ];

@@ -13,6 +13,7 @@ export type ItemActions = {
   actor?: string;
   disabled?: boolean;
   onOpen: (item: WorkItem) => void;
+  onPreviewProject?: (item: WorkItem) => void;
   onEdit: (item: WorkItem) => void;
   onPatch: (item: WorkItem, data: WorkData) => void;
   onArchive: (item: WorkItem) => void;
@@ -58,6 +59,11 @@ export function useItemMenu(items: WorkItem[], a: ItemActions) {
       { label: "Open in new tab", icon: "↗", onSelect: () => window.open(itemRoute(item), "_blank", "noopener") },
       { label: "Edit…", icon: "✎", disabled: readOnly, onSelect: () => a.onEdit(item) },
     ];
+
+    const previewProject = a.onPreviewProject;
+    if (item.kind === "project" && previewProject) {
+      out.splice(1, 0, { label: "Preview project", icon: "◫", onSelect: () => previewProject(item) });
+    }
 
     if (planned) {
       const status = item.data.status ?? "Planned";

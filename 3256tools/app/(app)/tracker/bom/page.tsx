@@ -37,7 +37,7 @@ export default async function BomPage() {
     });
   return (
     <>
-      <PageHead eyebrow="Fab tracker" title="COTS BOM" />
+      <PageHead eyebrow="Tracker" title="COTS BOM" />
       <PartsBom lines={lines} subsystems={subsystems} />
     </>
   );

@@ -81,7 +81,7 @@ export default async function PlanPage() {
 
   return (
     <>
-      <PageHead eyebrow="Fab tracker" title="Cut plan">
+      <PageHead eyebrow="Tracker" title="Cut plan">
         <UnitsToggle units={units} />
       </PageHead>
       <PartsPlan

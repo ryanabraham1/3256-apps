@@ -15,14 +15,17 @@ export default function BinderPage() {
   return (
     <div className="binder">
       <header className="b-nav">
-        <a href="#robot" className="b-brand">
+        <a href="#robot" className="b-brand" aria-label={`${ROBOT.number} · ${ROBOT.season} Binder`}>
           <b>WB</b>
           <span>{ROBOT.number}</span>
           <em>{ROBOT.season} Binder</em>
         </a>
-        <nav>
+        <nav aria-label="Binder sections">
           <a href="#contents">Contents</a>
-          <a href={`#${SUBSYSTEMS[0]?.id}`}>Mechanical</a>
+          <a href={`#${SUBSYSTEMS[0]?.id}`} aria-label="Mechanical">
+            <span className="b-nav-full">Mechanical</span>
+            <span className="b-nav-short">Mech.</span>
+          </a>
           <a href="#software">Software</a>
           <ThemeToggle />
         </nav>

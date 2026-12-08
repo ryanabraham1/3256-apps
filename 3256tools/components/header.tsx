@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useCompMode } from "./comp-mode";
 import { Sheet } from "./sheet";
 import { ThemeToggle } from "./theme-toggle";
+import { WORK_COMMAND_EVENT, WORK_NAV_EVENT, WORK_NAV_STATE_EVENT } from "@/lib/work-events";
 
-type NavItem = { href: string; label: string; icon: React.ReactNode };
+/** `short` is the label in the phone tab bar when `label` is too long for it. */
+type NavItem = { href: string; label: string; short?: string; accessibleLabel?: string; icon: React.ReactNode };
 
 const SETTINGS_ICON = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -38,7 +40,8 @@ const BATTERY_NAV: NavItem[] = [
   },
   {
     href: "/battery/batteries",
-    label: "Batteries",
+    label: "All batteries",
+    short: "All",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <rect x="2" y="7" width="17" height="10" rx="2" />
@@ -49,6 +52,7 @@ const BATTERY_NAV: NavItem[] = [
   {
     href: "/battery/comp",
     label: "Comp",
+    accessibleLabel: "Competition dashboard",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" />
@@ -213,7 +217,7 @@ const PIT_NAV: NavItem[] = [
   { href: "/pit/setup", label: "Setup", icon: SETTINGS_ICON },
 ];
 
-const SEARCHABLE = ["/battery", "/battery/batteries", "/stock", "/tracker/board"];
+const SEARCHABLE = ["/stock", "/tracker/board"];
 
 /** The first tab of each app (board / rack) is exact, so it doesn't light up for the other tabs. */
 const SUBPAGES: Record<string, RegExp> = {
@@ -256,6 +260,8 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const mobileInput = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
+  const accountId = useId();
+  const account = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const header = headerRef.current;
     if (!header) return;
@@ -277,12 +283,19 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
   const trackerApp = isTrackerPath(pathname);
   const pitApp = isPitPath(pathname);
   const workApp = pathname === "/work" || pathname.startsWith("/work/");
+  const workPhoneControls = workApp && pathname !== "/work/login";
+  const [workNavOpen, setWorkNavOpen] = useState(false);
+  useEffect(() => {
+    const onState = (e: Event) => setWorkNavOpen(!!(e as CustomEvent<boolean>).detail);
+    window.addEventListener(WORK_NAV_STATE_EVENT, onState);
+    return () => window.removeEventListener(WORK_NAV_STATE_EVENT, onState);
+  }, []);
   const logsApp = pathname === "/logs" || pathname.startsWith("/logs/");
   const adminApp = pathname === "/admin" || pathname.startsWith("/admin/");
   const learnApp = pathname === "/learn";
-  const batteryApp = !adminApp && !learnApp && !home && !stockApp && !trackerApp && !pitApp && !workApp && !logsApp;
+  const batteryApp = pathname === "/battery" || pathname.startsWith("/battery/");
   const NAV = home || workApp || logsApp || adminApp || learnApp ? [] : stockApp ? STOCK_NAV : trackerApp ? TRACKER_NAV : pitApp ? PIT_NAV : BATTERY_NAV;
-  const canSearch = SEARCHABLE.includes(pathname) || pathname.startsWith("/battery/batteries/");
+  const canSearch = batteryApp || SEARCHABLE.includes(pathname);
   const searchTarget = stockApp ? "/stock" : trackerApp ? "/tracker/board" : pathname.startsWith("/battery/batteries") ? "/battery/batteries" : "/battery";
   const searchWhat = stockApp ? "stock" : trackerApp ? "parts" : "batteries";
 
@@ -301,19 +314,19 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
     <button
       type="button"
       onClick={() => setCompMode(!compMode)}
-      className="pill max-w-[190px] overflow-hidden text-ellipsis"
+      className="pill h-11 max-w-[160px] sm:max-w-[280px] overflow-hidden text-ellipsis whitespace-nowrap rounded-[10px] px-2 sm:px-3"
       style={{
-        minHeight: 44,
-        padding: "0 0.9rem",
-        borderRadius: 10,
         ...(compMode
           ? { background: "var(--warn-soft)", color: "var(--warn)", border: "1px solid color-mix(in srgb, var(--warn) 40%, transparent)" }
           : { background: "var(--surface)", color: "var(--muted)", border: "1px solid var(--line)" }),
       }}
-      title="Competition mode"
+      title={compMode && matchLabel ? `Competition mode · ${matchLabel}` : "Competition mode"}
+      aria-label="Competition mode"
+      data-tour="battery-comp-mode"
       aria-pressed={compMode}
     >
-      {compMode ? `Comp mode on${matchLabel ? ` · ${matchLabel}` : ""}` : "Comp mode off"}
+      <span className="sm:hidden">Comp:</span><span className="hidden sm:inline xl:hidden">Comp mode:</span><span className="hidden xl:inline">Competition mode:</span>&nbsp;{compMode ? "on" : "off"}
+      {compMode && matchLabel && <span className="hidden min-w-0 truncate sm:inline">· {matchLabel}</span>}
     </button>
   );
 
@@ -324,22 +337,26 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
         className="sticky top-0 z-30 border-b pt-safe"
         style={{ background: "var(--surface)", borderColor: "var(--line)" }}
       >
-        <div className="mx-auto max-w-[1400px] px-4 sm:px-6 py-2.5 grid grid-cols-[auto_minmax(0,1fr)] sm:flex sm:flex-wrap items-center gap-x-3 gap-y-1.5 min-h-[56px]">
+        <a href="#main-content" className="skip-link">
+          Skip to content
+        </a>
+        <div className="mx-auto max-w-[1400px] px-4 sm:px-6 py-2.5 grid grid-cols-[auto_minmax(0,1fr)] sm:flex sm:flex-wrap items-center gap-x-2 sm:gap-x-3 gap-y-1.5 min-h-[56px]">
           <div className="contents sm:flex sm:items-center sm:gap-2 min-w-0 sm:min-h-[44px]">
             {/* Home: the 3256 Tools dashboard */}
             <Link href="/" prefetch={false} className="flex items-center gap-2 min-h-[44px]" aria-label="3256 Tools home" aria-current={home ? "page" : undefined}>
-              <span className="px-2 py-1 rounded-[9px] text-sm font-bold" style={{ background: "var(--purple)", color: "#fff" }}>
+              <span className="px-2 py-1 rounded-[9px] text-sm font-bold" style={{ background: "var(--purple-fill)", color: "#fff" }}>
                 3256
               </span>
-              <span className={`text-[17px] font-bold tracking-tight ${home ? "" : "sm:hidden lg:inline"}`}>Tools</span>
+              {/* Same on every page: dropped only where the tablet header needs the room, so the nav never jumps. */}
+              <span className="text-[17px] font-bold tracking-tight hidden max-sm:inline min-[1150px]:inline">Tools</span>
             </Link>
             {/* App switcher: batteries ↔ fab stock */}
-            <nav className="col-span-full row-start-2 grid grid-cols-6 sm:inline-flex gap-1 rounded-xl p-1 sm:overflow-x-auto min-w-0" style={{ background: "var(--neutral-soft)" }} aria-label="App">
+            <nav className="col-span-full row-start-2 flex sm:inline-flex gap-0.5 sm:gap-1 rounded-xl p-1 sm:overflow-x-auto min-w-0" style={{ background: "var(--neutral-soft)" }} aria-label="App">
               {(
                 [
-                  ["/battery", "Batteries", "Batt", batteryApp],
+                  ["/battery", "Batteries", "Batteries", batteryApp],
                   ["/stock", "Fab stock", "Stock", stockApp],
-                  ["/tracker", "Tracker", "Track", trackerApp],
+                  ["/tracker", "Tracker", "Tracker", trackerApp],
                   ["/pit", "Pit", "Pit", pitApp],
                   ["/work", "Work", "Work", workApp],
                   ["/logs", "Robot logs", "Logs", logsApp],
@@ -349,8 +366,9 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
                   key={href}
                   href={href}
                   prefetch={false}
-                  className={`rounded-[9px] px-1 sm:px-3.5 flex items-center justify-center text-[14px] sm:text-[15px] whitespace-nowrap min-h-11 sm:min-h-10 ${on ? "font-semibold" : "font-medium"}`}
+                  className={`flex-auto sm:flex-none min-w-9 rounded-[9px] px-0.5 min-[380px]:px-1 sm:px-3.5 flex items-center justify-center text-[13px] min-[380px]:text-[14px] sm:text-[15px] whitespace-nowrap min-h-11 sm:min-h-10 ${on ? "font-semibold" : "font-medium"}`}
                   style={{ background: on ? "var(--surface)" : "transparent", color: on ? "var(--ink)" : "var(--muted)", boxShadow: on ? "var(--shadow-sm)" : undefined }}
+                  aria-label={label}
                   aria-current={on ? "page" : undefined}
                 >
                   <span className="hidden sm:inline">{label}</span>
@@ -360,32 +378,14 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
             </nav>
           </div>
 
-          {/* Desktop nav */}
-          <nav className="hidden xl:flex items-center gap-1" data-tour={NAV.length ? "tabs" : undefined}>
-            {NAV.map((n) => {
-              const active = isActive(n.href, pathname);
-              return (
-                <Link
-                  key={n.href}
-                  href={n.href}
-                  className={`text-[15px] px-3 py-2 min-h-10 inline-flex items-center rounded-[9px] whitespace-nowrap ${active ? "font-semibold" : "font-medium"}`}
-                  aria-current={active ? "page" : undefined}
-                  style={{
-                    color: active ? "var(--purple-dark)" : "var(--muted)",
-                    background: active ? "var(--purple-soft)" : "transparent",
-                  }}
-                >
-                  {n.label}
-                </Link>
-              );
-            })}
-          </nav>
 
-          <div className="col-start-2 row-start-1 ml-auto flex min-w-0 max-w-full flex-wrap justify-end sm:shrink-0 items-center gap-2">
+          <div className="col-start-2 row-start-1 ml-auto flex min-w-0 max-w-full justify-end sm:shrink-0 items-center gap-1 sm:gap-2">
+            {/* Competition mode goes first so the search box sits in the same spot (next to Tutorials) on every tool. */}
+            {batteryApp && compPill}
             {canSearch && (
-              <form onSubmit={search} className="hidden xl:block">
+              <form onSubmit={search} className="hidden context:block">
                 <input
-                  className="input py-1.5 w-52"
+                  className="input py-1.5 w-32 min-[1100px]:w-40 min-[1280px]:w-52"
                   style={{ minHeight: 40, fontSize: 15 }}
                   placeholder="Search…"
                   value={q}
@@ -398,7 +398,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
             {canSearch && (
               <button
                 type="button"
-                className="xl:hidden flex items-center justify-center w-11 h-11 -mr-1 rounded-full"
+                className="context:hidden flex items-center justify-center w-11 h-11 shrink-0 rounded-full"
                 style={{ color: searchOpen || urlQ ? "var(--purple-dark)" : "var(--muted)", background: searchOpen || urlQ ? "var(--purple-soft)" : "transparent" }}
                 onClick={() => (searchOpen ? clearSearch() : setSearchOpen(true))}
                 aria-label={searchOpen ? "Close search" : `Search ${searchWhat}`}
@@ -416,32 +416,87 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
                 )}
               </button>
             )}
-            {batteryApp && compPill}
-            {isAdmin && (
-              <Link href="/admin" className="btn btn-ghost text-sm min-h-11 px-3" aria-current={adminApp ? "page" : undefined}>
-                Admin
-              </Link>
+            {/* Work on a phone: its navigation and search live here instead of in a second bar under the header. */}
+            {workPhoneControls && (
+              <>
+                <button type="button" className="md:hidden flex items-center justify-center w-11 h-11 shrink-0 rounded-full" style={{ color: "var(--muted)" }} aria-label="Open command menu" onClick={() => window.dispatchEvent(new Event(WORK_COMMAND_EVENT))}>
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M20 20l-3.5-3.5" />
+                  </svg>
+                </button>
+                <button type="button" className="md:hidden flex items-center justify-center w-11 h-11 shrink-0 rounded-full" style={{ color: "var(--muted)" }} aria-label="Open navigation" aria-expanded={workNavOpen} onClick={() => window.dispatchEvent(new Event(WORK_NAV_EVENT))}>
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                    <path d="M4 6h16M4 12h16M4 18h16" />
+                  </svg>
+                </button>
+              </>
             )}
-            <Link href="/learn" prefetch={false} className="theme-toggle" aria-label="Tutorials" title="Tutorials" aria-current={learnApp ? "page" : undefined}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9.5" />
-                <path d="M9.4 9.2a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.4-2.6 4M12 17.5h.01" />
+            {/* Tutorials stay one click away from tablet width up; on phones they're in the account menu. */}
+            <span className="hidden context:contents">
+              <Link href="/learn" prefetch={false} className="theme-toggle shrink-0" aria-label="Tutorials" title="Tutorials" aria-current={learnApp ? "page" : undefined}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M12 7v13M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
+                </svg>
+              </Link>
+            </span>
+            <button
+              type="button"
+              className="theme-toggle shrink-0"
+              popoverTarget={accountId}
+              aria-label="Account menu"
+              title="Account menu"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                account.current?.style.setProperty("inset", `${rect.bottom + 6}px ${window.innerWidth - rect.right}px auto auto`);
+              }}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+                <circle cx="12" cy="8" r="3.5" /><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1" />
               </svg>
-            </Link>
-            <ThemeToggle />
-            <form action="/auth/work/sign-out" method="post" className="shrink-0">
-              <button
-                type="submit"
-                className="btn btn-ghost text-sm min-h-11 px-3 whitespace-nowrap"
-                title="Sign out of all team tools on this device"
-              >
-                Sign out
-              </button>
-            </form>
+            </button>
+            <div ref={account} id={accountId} popover="auto" className="account-popover card p-2 w-48">
+              <Link href="/learn" prefetch={false} className="account-action" onClick={() => account.current?.hidePopover()} aria-current={learnApp ? "page" : undefined}>
+                Tutorials
+              </Link>
+              <ThemeToggle showLabel />
+              {isAdmin && (
+                <Link href="/admin" className="account-action" onClick={() => account.current?.hidePopover()} aria-current={adminApp ? "page" : undefined}>
+                  Admin
+                </Link>
+              )}
+              <form action="/auth/work/sign-out" method="post">
+                <button type="submit" className="account-action" title="Sign out of all team tools on this device">
+                  Sign out
+                </button>
+              </form>
+            </div>
           </div>
+
+          {/* Tool tabs: after the right-hand controls in the DOM so Tab follows the rows top to bottom (order-last puts them on their own row). */}
+          {NAV.length > 0 && <nav className="hidden context:flex order-last basis-full items-center gap-1" aria-label="Primary" data-tour="tabs">
+            {NAV.map((n) => {
+              const active = isActive(n.href, pathname);
+              return (
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  className={`text-[15px] px-3 py-2 min-h-10 inline-flex items-center rounded-[9px] whitespace-nowrap ${active ? "font-semibold" : "font-medium"}`}
+                  aria-label={n.accessibleLabel}
+                  aria-current={active ? "page" : undefined}
+                  style={{
+                    color: active ? "var(--purple-dark)" : "var(--muted)",
+                    background: active ? "var(--purple-soft)" : "transparent",
+                  }}
+                >
+                  {n.label}
+                </Link>
+              );
+            })}
+          </nav>}
         </div>
         {canSearch && searchOpen && (
-          <form onSubmit={search} className="xl:hidden px-4 pb-2.5 fade-in">
+          <form onSubmit={search} className="context:hidden px-4 pb-2.5 fade-in">
             <div className="relative">
               <input
                 ref={mobileInput}
@@ -471,7 +526,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
       {/* Mobile bottom tab bar (the home dashboard has none) */}
       {NAV.length > 0 && (
       <nav
-        className="xl:hidden fixed bottom-0 inset-x-0 z-30 border-t pb-safe"
+        className="context:hidden fixed bottom-0 inset-x-0 z-30 border-t pb-safe"
         style={{ background: "var(--surface)", borderColor: "var(--line)" }}
         aria-label="Primary"
         data-tour="tabs"
@@ -480,9 +535,9 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
           {NAV.filter((n) => trackerApp ? !["/tracker/bom", "/tracker/designs", "/tracker/machines"].includes(n.href) : !("desktopOnly" in n && n.desktopOnly)).map((n) => {
             const active = isActive(n.href, pathname);
             return (
-              <Link key={n.href} href={n.href} className="tabbar-item" data-active={active} aria-current={active ? "page" : undefined}>
+              <Link key={n.href} href={n.href} className="tabbar-item" data-active={active} aria-label={n.accessibleLabel ?? (n.short ? n.label : undefined)} aria-current={active ? "page" : undefined}>
                 {n.icon}
-                <span>{n.label}</span>
+                <span>{n.short ?? n.label}</span>
               </Link>
             );
           })}
