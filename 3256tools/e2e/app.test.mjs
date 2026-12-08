@@ -111,9 +111,8 @@ test("Laptop: Batteries and Tracker use the header navigation", async () => {
         const apps = await page.getByRole("navigation", { name: "App", exact: true }).boundingBox();
         const tabs = await nav.boundingBox();
         const account = await page.getByRole("button", { name: "Account menu" }).boundingBox();
-        assert.ok(Math.abs(apps.y + apps.height / 2 - (tabs.y + tabs.height / 2)) < 2, "Tracker tabs share the app switcher's row at 1210px");
+        assert.ok(tabs.y >= apps.y + apps.height, "Tracker tabs sit below the app switcher at 1210px");
         assert.ok(Math.abs(apps.y + apps.height / 2 - (account.y + account.height / 2)) < 2, "Account controls stay in the same row at 1210px");
-        assert.ok(tabs.x + tabs.width <= account.x, "Tracker tabs fit before the account controls");
         // A laptop sees the main columns without scrolling; "All columns" brings back the full sheet and its scroll hint.
         const table = page.getByRole("region", { name: "Parts table" });
         await table.waitFor();

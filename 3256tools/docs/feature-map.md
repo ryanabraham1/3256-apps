@@ -30,8 +30,7 @@ an h1. On a tool's top-level pages the eyebrow is the tool's name ("Batteries", 
 Home link aria-label "3256 Tools home". App switcher `nav[aria-label="App"]`: Batteries →
 `/battery`, Fab stock → `/stock`, Tracker → `/tracker`, Pit → `/pit`, Work → `/work`, Robot
 logs → `/logs`. Per-app tabs in `nav[aria-label="Primary"]` sit in the header from 1024px up and along
-the bottom edge at narrower sizes. From 1200px, Tracker tabs share the app switcher row on
-pages without header search. The Tracker Board keeps its search box and a separate tab row.
+the bottom edge at narrower sizes. In the header, the per-app tabs sit below the app switcher.
 The Account menu holds "Tutorials" (→ `/learn`), the theme toggle, "Sign out" and
 "Admin" for admins. Every Batteries page offers "Search batteries" and the "Competition
 mode" toggle. The search sets `?q=` on the board or battery roster. The Stock rack and
