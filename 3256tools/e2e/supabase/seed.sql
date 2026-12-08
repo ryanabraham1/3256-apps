@@ -73,6 +73,6 @@ insert into public.fab_parts (id, name, kind, quantity, cots_status, vendor, par
 
 -- ── Work project navigation ──────────────────────────────────────────────────
 insert into public.work_items (id, kind, title, data) values
-  ('e2e00000-0000-4000-8000-0000000000f1', 'project', 'E2E intake project', '{"status":"Planned"}'),
-  ('e2e00000-0000-4000-8000-0000000000f2', 'issue', 'E2E check roller clearance',
-   '{"status":"Todo","project":"e2e00000-0000-4000-8000-0000000000f1"}');
+  ('e2e00000-0000-4000-8000-0000000000a2', 'project', 'E2E intake project', '{"status":"Planned"}'),
+  ('e2e00000-0000-4000-8000-0000000000a3', 'issue', 'E2E check roller clearance',
+   '{"status":"Todo","project":"e2e00000-0000-4000-8000-0000000000a2"}');

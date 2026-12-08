@@ -22,7 +22,7 @@ test("Work: one click opens project Tasks from Cards and Timeline", async () => 
     await page.getByRole("complementary", { name: "E2E intake project project preview" }).waitFor();
     await page.getByRole("button", { name: "Close project preview" }).click();
     await project.click();
-    await page.waitForURL("**/work/projects/e2e00000-0000-4000-8000-0000000000f1");
+    await page.waitForURL("**/work/projects/e2e00000-0000-4000-8000-0000000000a2");
     await page.getByText("E2E check roller clearance", { exact: true }).waitFor();
     assert.equal(await tasks.getAttribute("aria-current"), "page");
     await page.screenshot({ path: shotPath("project-tasks-laptop-dark") });
@@ -41,7 +41,7 @@ test("Work: one click opens project Tasks from Cards and Timeline", async () => 
     await page.waitForURL("**/work/projects");
     await page.getByRole("button", { name: "Timeline", exact: true }).click();
     await project.click();
-    await page.waitForURL("**/work/projects/e2e00000-0000-4000-8000-0000000000f1");
+    await page.waitForURL("**/work/projects/e2e00000-0000-4000-8000-0000000000a2");
     await page.getByText("E2E check roller clearance", { exact: true }).waitFor();
     assert.equal(await tasks.getAttribute("aria-current"), "page");
     assert.deepEqual(errors, []);
