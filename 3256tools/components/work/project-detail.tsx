@@ -1,7 +1,5 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
-import { deleteWorkUpdate, editWorkUpdate } from "@/app/work-actions";
-import { useWork } from "./work-provider";
 import { activeWorkItems, dateLabel, today, done, milestoneProgress, uniqueStatuses, PRIORITIES, progress, type WorkData, type WorkEvent, type WorkItem, type WorkKind } from "@/lib/work";
 import { Avatar, LabelPicker, Labels, Empty } from "./collections";
 import { DEFAULT_ISSUE_VIEW, IssueBrowser, type IssueView } from "./issue-browser";
@@ -12,6 +10,7 @@ import type { IssueActions } from "./issue-menu";
 import { useItemMenuShow } from "./item-menu";
 import { MilestoneAdd, useMilestoneMenu, type MilestoneActions } from "./milestone-menu";
 import { InlineEdit, PropertyPicker } from "./property-picker";
+import { UpdateCard } from "./update-card";
 
 const PROJECT_COLORS = ["#6b3fd4", "#2b69b6", "#178558", "#b86a04", "#cf3e4c", "#c2418f", "#0e8f9f", "#5f6b7a"];
 function ProjectEmblemPicker({ icon, color, disabled, onChange }: { icon?: string; color?: string; disabled: boolean; onChange: (data: WorkData) => void }) {
@@ -26,7 +25,6 @@ function ProjectEmblemPicker({ icon, color, disabled, onChange }: { icon?: strin
     </div>
   </div>;
 }
-function healthLabel(health: string) { return ({offTrack:"Off track", atRisk:"At risk", onTrack:"On track"} as Record<string,string>)[health] || health; }
 
 type Tab = "Overview" | "Activity" | "Issues" | "Updates";
 export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, onPatch, onComment, onOpen, onCreate, onArchive, onDelete, milestoneActions, issueActions, preview = false, onBack, backLabel = "Back to Projects" }: {
@@ -47,18 +45,6 @@ export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, 
   const menuFor = useItemMenuShow();
   const [composer, setComposer] = useState(false);
   const [addingMilestone, setAddingMilestone] = useState(false);
-  const { user, refresh } = useWork();
-  const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const [updateError, setUpdateError] = useState("");
-  async function runUpdate(fn: () => Promise<{ ok: boolean; error?: string }>) {
-    setUpdateError("");
-    const r = await fn();
-    if (!r.ok) { setUpdateError(r.error ?? "Couldn't save. Please try again."); return; }
-    // A changes-only read brings the edit in: the action touches the update's item, so its updates are resent.
-    await refresh();
-    setEditing(null); setDeleting(null);
-  }
   const [body, setBody] = useState("");
   const [view, setView] = useState<IssueView>(DEFAULT_ISSUE_VIEW);
   const [milestone, setMilestone] = useState("");
@@ -84,22 +70,7 @@ export function ProjectDetail({ item, items, events, readOnly, posting, onEdit, 
   const updates = history.filter(e => e.type === "update");
   const documents = live.filter(i => i.kind === "document" && i.data.project === item.id);
   const pct = progress(issues);
-  function updateCard(e: WorkEvent) {
-    const canManage = e.type === "update" && user.role !== "viewer" && (user.role === "admin" || e.actor_id === user.memberId);
-    const isEditing = editing?.id === e.id;
-    return <article className="work-project-update" key={e.id}>
-      <div className="work-project-update-meta"><Avatar small name={e.actor} /><b>{e.actor}</b><span>{dateLabel(e.created_at)}</span>
-        {canManage && !isEditing && (deleting === e.id
-          ? <span className="work-update-actions"><span className="work-muted">Delete this update?</span><button type="button" className="work-text-button" onClick={() => setDeleting(null)}>Keep</button><button type="button" className="work-text-button danger" disabled={readOnly} onClick={() => runUpdate(() => deleteWorkUpdate(e.id))}>Delete</button></span>
-          : <span className="work-update-actions"><button type="button" className="work-text-button" onClick={() => { setUpdateError(""); setEditing({ id: e.id, body: e.body }); }}>Edit</button><button type="button" className="work-text-button" onClick={() => setDeleting(e.id)}>Delete</button></span>)}
-      </div>
-      {typeof e.data.health === "string" && <span className="work-health" data-health={healthLabel(e.data.health)}>{healthLabel(e.data.health)}</span>}
-      {isEditing
-        ? <form className="work-update-composer" onSubmit={ev => { ev.preventDefault(); runUpdate(() => editWorkUpdate(e.id, editing.body)); }}><textarea autoFocus className="input" aria-label="Edit update" rows={6} required value={editing.body} onChange={ev => setEditing({ id: e.id, body: ev.target.value })} /><div><button type="button" className="work-text-button" onClick={() => setEditing(null)}>Cancel</button><button className="btn btn-primary" disabled={!editing.body.trim()}>Save</button></div></form>
-        : <RichText text={e.body} />}
-      {updateError && (isEditing || deleting === e.id) && <p className="work-error" role="alert">{updateError}</p>}
-    </article>;
-  }
+  const updateCard = (e: WorkEvent) => <UpdateCard key={e.id} event={e} readOnly={readOnly} />;
   const composerForm = composer && <form className="work-update-composer work-update-inline" aria-label="Project update" onKeyDown={e => { if (e.key === "Escape") setComposer(false); }} onSubmit={async e => { e.preventDefault(); if (await onComment(body, "update")) { setBody(""); setComposer(false); } }}><textarea autoFocus className="input" aria-label="Project update" placeholder="Share progress, blockers, and next steps…" rows={5} required value={body} onChange={e => setBody(e.target.value)}/><div><span className="work-muted">Markdown supported</span><span className="work-update-actions"><button type="button" className="work-text-button" onClick={() => setComposer(false)}>Cancel</button><button className="btn btn-primary" disabled={posting || !body.trim()}>{posting ? "Posting…" : "Post update"}</button></span></div></form>;
   function writeUpdate() { if (tab !== "Overview") setTab("Updates"); setComposer(true); }
   function milestoneRows() {

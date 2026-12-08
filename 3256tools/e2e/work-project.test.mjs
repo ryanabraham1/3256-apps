@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright";
-import { e2eEnv, shotPath, testUserCookies } from "./helpers.mjs";
+import { e2eEnv, localDb, shotPath, TEST_USER, testUserCookies } from "./helpers.mjs";
 
 test("Work: one click opens project Tasks from Cards and Timeline", async () => {
   const { baseUrl } = e2eEnv();
@@ -118,5 +118,47 @@ test("Work on a small phone: one project action and reachable task and property 
     await page.screenshot({ path: shotPath("project-tasks-small-phone-view") });
   } finally {
     await browser.close();
+  }
+});
+
+test("Work updates: the author can delete their own update and an admin can delete anyone's", async () => {
+  const { baseUrl } = e2eEnv();
+  const db = localDb();
+  const PROJECT = "e2e00000-0000-4000-8000-0000000000a2";
+  const { data: me } = await db.from("work_access").select("member_id").eq("email", TEST_USER.email).single();
+  const { data: mate } = await db.from("work_items").insert({ kind: "member", title: "E2E Update Author", data: {} }).select("id").single();
+  const { data: rows } = await db.from("work_events").insert([
+    { item_id: PROJECT, type: "update", actor: "E2E Tester", actor_id: me.member_id, body: "E2E my own update" },
+    { item_id: PROJECT, type: "update", actor: "E2E Update Author", actor_id: mate.id, body: "E2E teammate update" },
+  ]).select("id,body");
+  const browser = await chromium.launch({ executablePath: process.env.BROWSER_CHECK_CHROMIUM || undefined });
+  try {
+    const context = await browser.newContext({ viewport: { width: 1210, height: 916 } });
+    await context.addCookies(await testUserCookies());
+    const page = await context.newPage();
+    const card = (text) => page.locator("article", { hasText: text });
+    const remaining = async () => (await db.from("work_events").select("id").in("id", rows.map((r) => r.id))).data.map((r) => r.id);
+
+    // A member: Delete on their own update only, on the team-wide Updates page.
+    await page.goto(`${baseUrl}/work/updates`);
+    await card("E2E teammate update").waitFor();
+    assert.equal(await card("E2E teammate update").getByRole("button", { name: "Delete" }).count(), 0);
+    await card("E2E my own update").getByRole("button", { name: "Delete" }).click();
+    await card("E2E my own update").getByRole("button", { name: "Delete" }).click(); // confirm
+    await card("E2E my own update").waitFor({ state: "detached" });
+    assert.deepEqual(await remaining(), [rows.find((r) => r.body === "E2E teammate update").id]);
+
+    // An admin: Delete on anyone's update.
+    await db.from("work_access").update({ role: "admin" }).eq("email", TEST_USER.email);
+    await page.reload();
+    await card("E2E teammate update").getByRole("button", { name: "Delete" }).click();
+    await card("E2E teammate update").getByRole("button", { name: "Delete" }).click(); // confirm
+    await card("E2E teammate update").waitFor({ state: "detached" });
+    assert.deepEqual(await remaining(), []);
+  } finally {
+    await browser.close();
+    await db.from("work_access").update({ role: "member" }).eq("email", TEST_USER.email);
+    await db.from("work_events").delete().in("id", rows.map((r) => r.id));
+    await db.from("work_items").delete().eq("id", mate.id);
   }
 });

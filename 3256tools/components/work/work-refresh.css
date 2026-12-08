@@ -318,6 +318,7 @@
 .work-shell .work-updates { padding: 0; background: transparent; border: 0; border-radius: 0; overflow: visible; display: grid; gap: 12px; }
 .work-shell .work-updates article { margin: 0; padding: 20px 24px; background: var(--surface); border-radius: 16px; }
 .work-shell .work-updates article > .work-text-button { margin: 8px 0 4px; }
+.work-shell .work-updates .work-project-update { border-bottom: 0; }
 .work-shell .work-settings-tabs { padding: 0 32px 16px; gap: 8px; border-bottom: 0; }
 .work-shell .work-access { margin: 0 32px 32px; padding: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
 .work-shell .work-access select.input { width: 128px; }

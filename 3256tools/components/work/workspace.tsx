@@ -18,6 +18,7 @@ import { changedData, type WorkChange } from "@/lib/work-store";
 import { Avatar, Collection, Empty } from "./collections";
 import { Timeline } from "./timeline";
 import { ProjectDetail } from "./project-detail";
+import { UpdateCard } from "./update-card";
 import { ItemDetail, RichText } from "./detail";
 import { Field, ItemEditor, Modal, NamePopover } from "./editor";
 import { Icon } from "./icons";
@@ -1105,27 +1106,17 @@ export function WorkWorkspace() {
                 {dialog === "update" && <UpdateComposer items={live} onPost={comment} onClose={() => setDialog(null)} />}
                           {snapshot.events
                   .filter((e) => e.type === "update")
-                  .map((e) => (
-                    <article key={e.id}>
-                      <div className="work-section-title">
-                        <Avatar name={e.actor} />
-                        <b>{e.actor}</b>
-                        <span className="work-muted">
-                          {dateLabel(e.created_at)}
-                        </span>
-                      </div>
-                      <button
-                        className="work-text-button"
-                        onClick={() => {
-                          const i = items.find((i) => i.id === e.item_id);
-                          if (i) open(i);
-                        }}
-                      >
-                        {items.find((i) => i.id === e.item_id)?.title}
-                      </button>
-                      <RichText text={e.body} />
-                    </article>
-                  ))}
+                  .map((e) => {
+                    const project = items.find((i) => i.id === e.item_id);
+                    return (
+                      <UpdateCard
+                        key={e.id}
+                        event={e}
+                        readOnly={readOnly}
+                        project={project && { title: project.title, onOpen: () => open(project) }}
+                      />
+                    );
+                  })}
                 {dialog !== "update" && !snapshot.events.some((e) => e.type === "update") && (
                   <Empty
                     title="No updates"
