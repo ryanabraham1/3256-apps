@@ -37,6 +37,21 @@ function load(file, imports = {}, globals = {}) {
   vm.runInNewContext(js, { module: loadedModule, exports: loadedModule.exports, require: name => imports[name] ?? importDependency(name), ...globals });
   return loadedModule.exports;
 }
+test('Discord project update labels stay literal and the body keeps its Markdown', async () => {
+  const payloads = [];
+  const { postDiscordUpdate } = load('lib/work-updates.ts', { 'server-only': {} }, {
+    process: { env: { DISCORD_WEBHOOK_URL: 'https://example.test/webhook' } },
+    AbortSignal,
+    fetch: async (_url, request) => payloads.push(JSON.parse(request.body)),
+  });
+  const body = '### Gearbox\n- **Assembled**\n- Printed spacers';
+  await postDiscordUpdate('Pivot_vator\nRev 2', 'A * B', body);
+  assert.deepEqual(payloads, [{
+    username: '3256Tools',
+    allowed_mentions: { parse: [] },
+    content: '## Project update: Pivot\\_vator Rev 2\n*By A \\* B*\n\n' + body,
+  }]);
+});
 test('COTS catalog matches screw and bearing dimensions and rejects conflicting hardware SKUs', async () => {
   const product = (sku, title, price, reference = true) => ({
     handle: sku.toLowerCase(), title, body_html: reference ? 'This Page is for Reference Only' : '',

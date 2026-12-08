@@ -326,10 +326,16 @@ test("Discord posts: /update to updates, assignment pings to tasks, robot issues
   await db.from("work_access").insert({ email: "e2e-teammate@example.com", role: "member", member_id: mate.id, discord_id: TEAMMATE.id });
   posted.length = 0;
 
-  await discord(updateCommand(PROJECT.id, "Gearbox **assembled**"));
-  const [update] = await postsTo("updates", (b) => b.embeds?.[0]?.description?.startsWith("Gearbox"));
-  assert.equal(update.embeds[0].title, "Project update: E2E Drivetrain");
-  assert.equal(update.embeds[0].description, "Gearbox **assembled**", "sent as typed");
+  const markdown = "### Gearbox\n- **Assembled**\n- Printed spacers";
+  await discord(updateCommand(PROJECT.id, markdown));
+  const [update] = await postsTo("updates", (b) => b.content?.includes(markdown));
+  assert.equal(update.content, `## Project update: E2E Drivetrain\n*By E2E Tester*\n\n${markdown}`);
+  assert.deepEqual(update.allowed_mentions, { parse: [] });
+
+  const longUpdate = "Long update ".repeat(250).trim();
+  await discord(updateCommand(PROJECT.id, longUpdate));
+  const [fallback] = await postsTo("updates", (b) => b.embeds?.[0]?.description === longUpdate);
+  assert.equal(fallback.embeds[0].title, "Project update: E2E Drivetrain");
 
   // Giving yourself a task pings no one; giving it to a teammate pings them.
   await discord(command("task", [["title", "E2E self task"], ["assignee", DISCORD_USER.id]]));
