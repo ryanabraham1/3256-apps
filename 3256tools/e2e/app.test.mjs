@@ -108,10 +108,25 @@ test("Laptop: Batteries and Tracker use the header navigation", async () => {
       await current.waitFor();
       assert.equal(await current.getAttribute("aria-current"), "page");
       if (route === "/tracker") {
+        const apps = await page.getByRole("navigation", { name: "App", exact: true }).boundingBox();
+        const tabs = await nav.boundingBox();
+        const account = await page.getByRole("button", { name: "Account menu" }).boundingBox();
+        assert.ok(Math.abs(apps.y + apps.height / 2 - (tabs.y + tabs.height / 2)) < 2, "Tracker tabs share the app switcher's row at 1210px");
+        assert.ok(Math.abs(apps.y + apps.height / 2 - (account.y + account.height / 2)) < 2, "Account controls stay in the same row at 1210px");
+        assert.ok(tabs.x + tabs.width <= account.x, "Tracker tabs fit before the account controls");
         // A laptop sees the main columns without scrolling; "All columns" brings back the full sheet and its scroll hint.
         const table = page.getByRole("region", { name: "Parts table" });
         await table.waitFor();
         await page.getByRole("link", { name: /spacer tube/i }).first().waitFor();
+        const edit = table.getByRole("button", { name: "Edit E2E spacer tube", exact: true });
+        assert.equal(await edit.innerText(), "Edit");
+        await edit.click();
+        const editor = page.getByRole("dialog", { name: "Edit part", exact: true });
+        for (const field of ["Stock material / type", "Stock dimensions", "Length", /Cut from \(on the rack\)/]) {
+          await editor.getByLabel(field).waitFor();
+        }
+        await page.keyboard.press("Escape");
+        await editor.waitFor({ state: "hidden" });
         assert.ok(await table.evaluate((el) => el.scrollWidth <= el.clientWidth), "the laptop sheet fits without a sideways scroll");
         assert.equal(await page.getByText("Scroll sideways for more columns").count(), 0);
         await page.getByRole("button", { name: "All columns", exact: true }).click();
@@ -172,6 +187,12 @@ test("Phone: Machining prioritizes parts, with filters, tools and bulk actions a
     const pick = page.getByRole("checkbox", { name: /Pick .*spacer tube/i });
     await pick.waitFor();
     assert.ok((await pick.boundingBox()).y < 844, "the part is in the first viewport");
+    const edit = page.getByRole("button", { name: "Edit E2E spacer tube", exact: true });
+    await edit.click();
+    const editor = page.getByRole("dialog", { name: "Edit part", exact: true });
+    await editor.getByLabel("Stock dimensions").waitFor();
+    await page.keyboard.press("Escape");
+    await editor.waitFor({ state: "hidden" });
     const filters = page.getByRole("button", { name: "Filters", exact: true });
     await filters.click();
     await page.getByRole("combobox", { name: "Machine", exact: true }).waitFor();

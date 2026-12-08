@@ -65,7 +65,7 @@ function noStock(j: FabPart, stock: Stock): string | null {
 const NO_SUBSYSTEM = "No subsystem";
 const JUST_ADDED = "__just_added__";
 
-/** The columns a laptop-width sheet keeps; the rest are in each part's ✎ form, or behind "All columns". */
+/** The columns a laptop-width sheet keeps; the rest are in Edit or behind "All columns". */
 const COMPACT_COLUMNS = ["pick", "status", "part", "pri", "bot", "sub", "qty", "machine", "fabdri"];
 /** 3D print has no stock line, so it keeps Material and the designer instead. */
 const COMPACT_PRINT_COLUMNS = ["pick", "status", "part", "pri", "bot", "sub", "qty", "mat", "designer"];
@@ -543,19 +543,21 @@ export function TrackerTable({
       render: (j) => (
         <span className="flex items-center gap-1 min-w-0 px-1">
           <span className="flex flex-wrap items-center gap-x-1 min-w-0 flex-1">
-          <Link prefetch={false} href={`/tracker/${j.id}`} className="font-medium hover:underline truncate" title={j.name}>
-            {j.name}
-          </Link>
-          <button type="button" className="text-xs px-1 shrink-0" style={{ color: "var(--muted)" }} onClick={() => setEdit(j)} aria-label={`Edit everything for ${j.name}`} title="All fields">
-            ✎
-          </button>
-          <NeedsPill job={j} />
-          {j.cut_qty > 0 && isStockKind(j.kind) && j.cut_qty < need(j) && (
-            <span className="chip shrink-0" title="Cut so far">
-              {j.cut_qty}/{need(j)}
+            <span className="flex items-center gap-1 min-w-0">
+              <Link prefetch={false} href={`/tracker/${j.id}`} className="font-medium hover:underline truncate" title={j.name}>
+                {j.name}
+              </Link>
+              <button type="button" className="btn btn-ghost tracker-edit" onClick={() => setEdit(j)} aria-label={`Edit ${j.name}`}>
+                Edit
+              </button>
             </span>
-          )}
-          {compactSheet && !print && <StockLine job={j} stock={stock} />}
+            <NeedsPill job={j} />
+            {j.cut_qty > 0 && isStockKind(j.kind) && j.cut_qty < need(j) && (
+              <span className="chip shrink-0" title="Cut so far">
+                {j.cut_qty}/{need(j)}
+              </span>
+            )}
+            {compactSheet && !print && <StockLine job={j} stock={stock} />}
           </span>
           {/* Their own space at the end of the cell, shown on row hover or keyboard focus, so they never cover the badges. */}
           <span className="tracker-row-actions">
@@ -641,7 +643,7 @@ export function TrackerTable({
     },
     { key: "notes", label: "Notes", w: 260, render: (j) => <Cell part={j} field="notes" value={j.notes} /> },
   ];
-  // The columns left out of the compact sheet are all in each part's ✎ form.
+  // The columns left out of the compact sheet are all in the part editor.
   const cols = allColumns ? allCols : allCols.filter((c) => (print ? COMPACT_PRINT_COLUMNS : COMPACT_COLUMNS).includes(c.key));
 
 
@@ -1906,10 +1908,14 @@ function JobCard({
   return (
     <div className="tracker-job-card flex flex-col gap-2" style={{ opacity: isDone(j.status) ? 0.65 : 1 }}>
       <div className="flex items-start gap-2">
-        {/* The label makes the whole strip around the box a tap target on a phone. */}
-        <label className="tracker-pick pt-0.5">
-          <PickBox name={j.name} checked={picked} onPick={onPick} />
-        </label>
+        <div className="flex items-center justify-between gap-2 max-sm:w-full">
+          <label className="tracker-pick pt-0.5">
+            <PickBox name={j.name} checked={picked} onPick={onPick} />
+          </label>
+          <button type="button" className="btn btn-ghost" aria-label={`Edit ${j.name}`} onClick={onOpen}>
+            Edit
+          </button>
+        </div>
         <button type="button" className="min-w-0 flex-1 text-left" onClick={onOpen}>
           <span className="font-medium break-words">
             {j.priority !== null && (
@@ -1950,7 +1956,6 @@ function JobCard({
         <Link prefetch={false} href={`/tracker/${j.id}`} className="ml-auto underline shrink-0" style={{ color: "var(--purple)" }}>
           Files &amp; checks →
         </Link>
-        {/* Move and Delete stay together; Delete is a quiet outline button, not a red block. */}
         <span className="flex gap-1.5 shrink-0">
           <button type="button" className="btn btn-ghost text-xs px-3" aria-label={`Move ${j.name}`} onClick={onMove}>
             Move

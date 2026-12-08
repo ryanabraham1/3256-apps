@@ -296,6 +296,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
   const batteryApp = pathname === "/battery" || pathname.startsWith("/battery/");
   const NAV = home || workApp || logsApp || adminApp || learnApp ? [] : stockApp ? STOCK_NAV : trackerApp ? TRACKER_NAV : pitApp ? PIT_NAV : BATTERY_NAV;
   const canSearch = batteryApp || SEARCHABLE.includes(pathname);
+  const inlineTrackerTabs = trackerApp && !canSearch;
   const searchTarget = stockApp ? "/stock" : trackerApp ? "/tracker/board" : pathname.startsWith("/battery/batteries") ? "/battery/batteries" : "/battery";
   const searchWhat = stockApp ? "stock" : trackerApp ? "parts" : "batteries";
 
@@ -309,6 +310,25 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
     setSearchOpen(false);
     if (urlQ) router.push(searchTarget);
   }
+
+  const toolTabs = NAV.map((n) => {
+    const active = isActive(n.href, pathname);
+    return (
+      <Link
+        key={n.href}
+        href={n.href}
+        className={`text-[15px] px-3 py-2 min-h-10 inline-flex items-center rounded-[9px] whitespace-nowrap ${inlineTrackerTabs ? "min-[75rem]:px-1.5 min-[75rem]:text-sm" : ""} ${active ? "font-semibold" : "font-medium"}`}
+        aria-label={n.accessibleLabel}
+        aria-current={active ? "page" : undefined}
+        style={{
+          color: active ? "var(--purple-dark)" : "var(--muted)",
+          background: active ? "var(--purple-soft)" : "transparent",
+        }}
+      >
+        {n.label}
+      </Link>
+    );
+  });
 
   const compPill = (
     <button
@@ -340,7 +360,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
         <a href="#main-content" className="skip-link">
           Skip to content
         </a>
-        <div className="mx-auto max-w-[1400px] px-4 sm:px-6 py-2.5 grid grid-cols-[auto_minmax(0,1fr)] sm:flex sm:flex-wrap items-center gap-x-2 sm:gap-x-3 gap-y-1.5 min-h-[56px]">
+        <div className={`mx-auto max-w-[1400px] px-4 sm:px-6 py-2.5 grid grid-cols-[auto_minmax(0,1fr)] sm:flex sm:flex-wrap items-center gap-x-2 sm:gap-x-3 gap-y-1.5 min-h-[56px] ${inlineTrackerTabs ? "min-[75rem]:gap-x-2" : ""}`}>
           <div className="contents sm:flex sm:items-center sm:gap-2 min-w-0 sm:min-h-[44px]">
             {/* Home: the 3256 Tools dashboard */}
             <Link href="/" prefetch={false} className="flex items-center gap-2 min-h-[44px]" aria-label="3256 Tools home" aria-current={home ? "page" : undefined}>
@@ -351,7 +371,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
               <span className="text-[17px] font-bold tracking-tight hidden max-sm:inline min-[1150px]:inline">Tools</span>
             </Link>
             {/* App switcher: batteries ↔ fab stock */}
-            <nav className="col-span-full row-start-2 flex sm:inline-flex gap-0.5 sm:gap-1 rounded-xl p-1 sm:overflow-x-auto min-w-0" style={{ background: "var(--neutral-soft)" }} aria-label="App">
+            <nav className={`col-span-full row-start-2 flex sm:inline-flex gap-0.5 sm:gap-1 rounded-xl p-1 sm:overflow-x-auto min-w-0 ${inlineTrackerTabs ? "min-[75rem]:gap-0.5" : ""}`} style={{ background: "var(--neutral-soft)" }} aria-label="App">
               {(
                 [
                   ["/battery", "Batteries", "Batteries", batteryApp],
@@ -366,7 +386,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
                   key={href}
                   href={href}
                   prefetch={false}
-                  className={`flex-auto sm:flex-none min-w-9 rounded-[9px] px-0.5 min-[380px]:px-1 sm:px-3.5 flex items-center justify-center text-[13px] min-[380px]:text-[14px] sm:text-[15px] whitespace-nowrap min-h-11 sm:min-h-10 ${on ? "font-semibold" : "font-medium"}`}
+                  className={`flex-auto sm:flex-none min-w-9 rounded-[9px] px-0.5 min-[380px]:px-1 sm:px-3.5 flex items-center justify-center text-[13px] min-[380px]:text-[14px] sm:text-[15px] whitespace-nowrap min-h-11 sm:min-h-10 ${inlineTrackerTabs ? "min-[75rem]:px-1.5 min-[75rem]:text-sm" : ""} ${on ? "font-semibold" : "font-medium"}`}
                   style={{ background: on ? "var(--surface)" : "transparent", color: on ? "var(--ink)" : "var(--muted)", boxShadow: on ? "var(--shadow-sm)" : undefined }}
                   aria-label={label}
                   aria-current={on ? "page" : undefined}
@@ -378,7 +398,11 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
             </nav>
           </div>
 
-
+          {inlineTrackerTabs && (
+            <nav className="hidden min-[75rem]:flex items-center gap-0.5" aria-label="Primary" data-tour="tabs">
+              {toolTabs}
+            </nav>
+          )}
           <div className="col-start-2 row-start-1 ml-auto flex min-w-0 max-w-full justify-end sm:shrink-0 items-center gap-1 sm:gap-2">
             {/* Competition mode goes first so the search box sits in the same spot (next to Tutorials) on every tool. */}
             {batteryApp && compPill}
@@ -473,27 +497,11 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
             </div>
           </div>
 
-          {/* Tool tabs: after the right-hand controls in the DOM so Tab follows the rows top to bottom (order-last puts them on their own row). */}
-          {NAV.length > 0 && <nav className="hidden context:flex order-last basis-full items-center gap-1" aria-label="Primary" data-tour="tabs">
-            {NAV.map((n) => {
-              const active = isActive(n.href, pathname);
-              return (
-                <Link
-                  key={n.href}
-                  href={n.href}
-                  className={`text-[15px] px-3 py-2 min-h-10 inline-flex items-center rounded-[9px] whitespace-nowrap ${active ? "font-semibold" : "font-medium"}`}
-                  aria-label={n.accessibleLabel}
-                  aria-current={active ? "page" : undefined}
-                  style={{
-                    color: active ? "var(--purple-dark)" : "var(--muted)",
-                    background: active ? "var(--purple-soft)" : "transparent",
-                  }}
-                >
-                  {n.label}
-                </Link>
-              );
-            })}
-          </nav>}
+          {NAV.length > 0 && (
+            <nav className={`hidden context:flex order-last basis-full items-center gap-1 ${inlineTrackerTabs ? "min-[75rem]:hidden" : ""}`} aria-label="Primary" data-tour="tabs">
+              {toolTabs}
+            </nav>
+          )}
         </div>
         {canSearch && searchOpen && (
           <form onSubmit={search} className="context:hidden px-4 pb-2.5 fade-in">

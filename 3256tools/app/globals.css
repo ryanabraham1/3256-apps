@@ -585,6 +585,14 @@ select.cell:hover, select.cell:focus {
   border-radius: 6px;
 }
 .sheet-table .tracker-row-action:hover { background: var(--paper); }
+.sheet-table .tracker-edit {
+  min-height: 28px;
+  flex: none;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--purple-dark);
+}
 .sheet-table tr:hover .tracker-row-actions,
 .sheet-table tr:focus-within .tracker-row-actions { opacity: 1; pointer-events: auto; }
 @media (hover: none) { .sheet-table .tracker-row-actions { opacity: 1; pointer-events: auto; } }
