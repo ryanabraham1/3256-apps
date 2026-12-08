@@ -310,7 +310,7 @@ test("/robot-issue logs a pit issue and /battery lists and moves batteries", asy
   assert.match(list.data.content, /\*\*Ready\*\* \(1\): E2E-01/);
   assert.match(list.data.content, /\*\*Charging\*\* \(1\): E2E-02/);
   const { json: moved } = await discord(command("battery", [["battery", "E2E-01"], ["state", "in_robot"]]));
-  assert.match(moved.data.content, /E2E-01\*\*: Ready → \*\*In Robot\*\*/);
+  assert.match(moved.data.content, /E2E-01\*\*: Ready → \*\*In robot\*\*/);
   const state = async () => (await db.from("batteries").select("state").eq("name", "E2E-01").single()).data.state;
   assert.equal(await state(), "in_robot");
   // Put it back for the tutorials, which point at a ready battery.
