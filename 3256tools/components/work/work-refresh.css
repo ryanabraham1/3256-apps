@@ -1085,7 +1085,7 @@
 /* Phones: no Work bar. A project page's back button, name and icon actions head its view tabs instead,
    and "Saving…" shows as a small pill at the bottom of the screen. */
 @media (max-width: 767px) {
-  .work-shell .work-project-tab-actions[data-has-back="true"] { order: -1; justify-content: flex-start; gap: 4px; margin-left: 0; }
+  .work-shell .work-project-tab-actions[data-has-back="true"] { justify-content: flex-start; gap: 4px; margin-left: 0; }
   .work-project-tab-actions[data-has-back="true"] .work-project-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; font-size: 18px; margin-left: -10px; }
   .work-project-tab-actions[data-has-back="true"] .work-project-phone-title {
     flex: 1 1 auto;
@@ -1104,6 +1104,9 @@
   .work-project-tab-actions[data-has-back="true"] .work-project-action-text {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
   }
+  /* The tab bar shares the page colour, so the open view gets an underline instead of a pill. */
+  .work-shell .work-project-tabs > button { border-radius: 0; border-bottom: 2px solid transparent; }
+  .work-shell .work-project-tabs > button[data-active=true] { background: transparent; color: var(--ink); font-weight: 600; border-bottom-color: var(--purple-fill); }
 }
 /* "Saving…" on pages without a Work bar (list pages, and project pages on a phone). */
 .work-saving-toast {

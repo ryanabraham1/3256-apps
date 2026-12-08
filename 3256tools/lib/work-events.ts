@@ -4,3 +4,5 @@
  */
 export const WORK_NAV_EVENT = "work:open-navigation";
 export const WORK_COMMAND_EVENT = "work:open-command";
+/** The workspace reports whether its phone drawer is open (detail: boolean), for the header button's aria-expanded. */
+export const WORK_NAV_STATE_EVENT = "work:navigation-state";

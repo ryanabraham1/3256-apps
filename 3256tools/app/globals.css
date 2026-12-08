@@ -568,3 +568,22 @@ select.cell:hover, select.cell:focus {
   .pick-box:indeterminate { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20width%3D%2224%22%20height%3D%2224%22%20rx%3D%226%22%20fill%3D%22%236d5ae6%22/%3E%3Cpath%20d%3D%22M7%2012h10%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E"); }
   .pick-box:focus-visible { outline-offset: -6px; }
 }
+
+/* Tracker sheet: a row's Move / Delete float at the right of the part cell, shown on hover or keyboard focus. */
+.sheet-table .tracker-row-actions {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 2px;
+  padding: 0 2px;
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  opacity: 0;
+  pointer-events: none;
+}
+.sheet-table tr:hover .tracker-row-actions,
+.sheet-table tr:focus-within .tracker-row-actions { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .sheet-table .tracker-row-actions { opacity: 1; pointer-events: auto; position: static; transform: none; box-shadow: none; } }

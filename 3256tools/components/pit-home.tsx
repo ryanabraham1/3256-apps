@@ -124,8 +124,8 @@ export function PitHome({
       )}
 
       <div className="grid gap-4 lg:grid-cols-2 items-start">
-        <section className="card" data-tour="pit-problems">
-          <div className="p-4 pb-2 flex items-center justify-between gap-2">
+        <section className="flex flex-col gap-2" data-tour="pit-problems">
+          <div className="flex items-center justify-between gap-2 min-h-11 sm:min-h-10">
             <p className="eyebrow" style={{ color: "var(--muted)" }}>
               Open problems
             </p>
@@ -136,11 +136,11 @@ export function PitHome({
             )}
           </div>
           {openProblems.length === 0 ? (
-            <p className="px-4 pb-4 text-sm" style={{ color: "var(--good)" }}>
+            <p className="card p-4 text-sm" style={{ color: "var(--good)" }}>
               ✓ Nothing open.
             </p>
           ) : (
-            <ul className="px-4 pb-2">
+            <ul className="card px-4 py-1">
               {openProblems.slice(0, 8).map((p) => (
                 <li key={p.id} className="py-2 border-t first:border-t-0 flex items-baseline gap-2" style={{ borderColor: "var(--line)" }}>
                   <span className={`pill pill-${SEVERITY_TONE[p.severity]} shrink-0`}>{p.severity}</span>
@@ -164,7 +164,7 @@ export function PitHome({
         </section>
 
         <section className="flex flex-col gap-2">
-          <p className="eyebrow" style={{ color: "var(--muted)" }}>
+          <p className="eyebrow flex items-center min-h-11 sm:min-h-10" style={{ color: "var(--muted)" }}>
             Recent runs
           </p>
           {finished.length === 0 ? (

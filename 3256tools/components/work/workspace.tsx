@@ -36,7 +36,8 @@ import { WorkLink } from "./work-link";
 import { useWork } from "./work-provider";
 import type { PitProblem } from "@/lib/pit";
 import { ReportIssueDialog, RobotIssues } from "./robot-issues";
-import { WORK_COMMAND_EVENT, WORK_NAV_EVENT } from "@/lib/work-events";
+import { WORK_COMMAND_EVENT, WORK_NAV_EVENT, WORK_NAV_STATE_EVENT } from "@/lib/work-events";
+import { useModalFocus } from "../sheet";
 const NAV = [
   { heading: "", links: [["home", "Home"]] },
   {
@@ -159,6 +160,13 @@ export function WorkWorkspace() {
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
+  // On a phone the sidebar is a drawer: a modal dialog with focus kept inside until it closes.
+  const sidebar = useRef<HTMLElement>(null);
+  const drawerOpen = phone && sidebarOpen;
+  useModalFocus(drawerOpen, sidebar, () => setSidebarOpen(false));
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(WORK_NAV_STATE_EVENT, { detail: drawerOpen }));
+  }, [drawerOpen]);
   const [editor, setEditor] = useState<{
     kind: WorkKind;
     item?: WorkItem;
@@ -573,7 +581,11 @@ export function WorkWorkspace() {
       {issueMenu.element}
       {milestoneMenu.element}
       <aside
+        ref={sidebar}
         className={`work-sidebar ${sidebarOpen ? "work-sidebar-open" : ""}`}
+        role={drawerOpen ? "dialog" : undefined}
+        aria-modal={drawerOpen || undefined}
+        aria-label={drawerOpen ? "Work menu" : undefined}
       >
         <div className="work-brand">
           <span className="work-brand-symbol">
@@ -687,13 +699,7 @@ export function WorkWorkspace() {
           </div>
         </div>
       </aside>
-      {sidebarOpen && (
-        <button
-          className="work-sidebar-scrim"
-          aria-label="Close navigation"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+      {sidebarOpen && <div className="work-sidebar-scrim" aria-hidden onClick={() => setSidebarOpen(false)} />}
       {/* "Skip to content" lands here, past the header and the Work sidebar. */}
       <div className="work-content" id="main-content" tabIndex={-1} ref={content}>
         {/* List pages have no Work bar: the page heading names the tool. On a phone navigation and search are in the

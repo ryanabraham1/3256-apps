@@ -365,24 +365,30 @@ function Row({
         {off ? (
           <span className="font-medium break-words">{i.title}</span>
         ) : (
-          <input
-            key={i.title}
-            className="w-full font-medium bg-transparent rounded px-1 -mx-1 outline-none focus:ring-2"
-            defaultValue={i.title}
-            aria-label="Check"
-            onKeyDown={(e) => {
-              if (e.key === "Enter") e.currentTarget.blur();
-              if (e.key === "Escape") {
-                e.currentTarget.value = i.title;
-                e.currentTarget.blur();
-              }
-            }}
-            onBlur={(e) => {
-              const v = e.currentTarget.value.trim();
-              if (!v) e.currentTarget.value = i.title;
-              else if (v !== i.title) onRename(v);
-            }}
-          />
+          // The name is editable in place; a pencil on hover or focus says so.
+          <span className="relative block group/name">
+            <input
+              key={i.title}
+              className="w-full font-medium bg-transparent rounded px-1 pr-6 -mx-1 outline-none focus:ring-2 hover:bg-[var(--paper)]"
+              defaultValue={i.title}
+              aria-label="Check"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+                if (e.key === "Escape") {
+                  e.currentTarget.value = i.title;
+                  e.currentTarget.blur();
+                }
+              }}
+              onBlur={(e) => {
+                const v = e.currentTarget.value.trim();
+                if (!v) e.currentTarget.value = i.title;
+                else if (v !== i.title) onRename(v);
+              }}
+            />
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 opacity-0 group-hover/name:opacity-100 group-focus-within/name:opacity-100" style={{ color: "var(--muted)" }}>
+              <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+            </svg>
+          </span>
         )}
         <span className="block text-xs" style={{ color: "var(--muted)" }}>
           {i.section || "No section"}

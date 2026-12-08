@@ -35,8 +35,8 @@ export function TutorialList() {
         let runEnd = i;
         while (runEnd < TOUR_AREAS.length - 1 && !isWide(TOUR_AREAS[runEnd + 1])) runEnd++;
         const fillsRow = !wide && i === runEnd && (runEnd - runStart + 1) % 2 === 1;
-        // The area name isn't printed twice when its only tutorial has the same name. A lone card
-        // in the side-by-side grid shows a different area name inside the card, so the cards line up.
+        // The area name isn't printed twice when its only tutorial has the same name. Lone cards in the
+        // side-by-side grid keep it for screen readers only, so the cards line up.
         const repeat = tours.length === 1 && tours[0].title === area;
         const inCard = !wide && !repeat;
         return (
@@ -56,11 +56,6 @@ export function TutorialList() {
                     className={`card p-4 flex flex-col gap-2${sections.length ? " col-span-full" : ""}`}
                     aria-labelledby={`tour-${t.id}`}
                   >
-                    {inCard && (
-                      <p className="eyebrow -mb-1" aria-hidden style={{ color: "var(--purple-dark)" }}>
-                        {area}
-                      </p>
-                    )}
                     <h3 id={`tour-${t.id}`} className="text-lg font-semibold tracking-tight">
                       {t.title}
                     </h3>

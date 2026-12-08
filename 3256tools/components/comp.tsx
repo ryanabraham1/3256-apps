@@ -50,7 +50,7 @@ export function CompPanel({ items, settings, matches = 6 }: { items: BatteryWith
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="card p-4 flex flex-col sm:flex-row sm:flex-wrap gap-4 sm:items-end">
+      <div className="card p-4 flex flex-col sm:flex-row sm:flex-wrap gap-4 sm:items-start">
         <div>
           <p className="label">Competition mode</p>
           <button
@@ -59,9 +59,11 @@ export function CompPanel({ items, settings, matches = 6 }: { items: BatteryWith
             data-selected={compMode}
             onClick={() => setCompMode(!compMode)}
             aria-pressed={compMode}
+            aria-describedby="comp-mode-note"
           >
             {compMode ? "On — brownout buttons live" : "Off — tap to turn on"}
           </button>
+          <p id="comp-mode-note" className="text-xs mt-1.5" style={{ color: "var(--muted)" }}>Pre-fills the match on logs and adds a one-tap Brownout button</p>
         </div>
         <label className="block flex-1 sm:min-w-40">
           <span className="label">Current match label</span>

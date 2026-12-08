@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { addPart, autoMatchParts, cacheStl, deletePart, importSheet, saveSubsystems, setPartStatus, setPartsStatus, updatePart, updateParts } from "@/app/parts-actions";
 import { count, pickAll, pickRows } from "@/lib/pick";
@@ -69,15 +69,6 @@ const JUST_ADDED = "__just_added__";
 const COMPACT_COLUMNS = ["pick", "status", "part", "pri", "bot", "sub", "qty", "machine", "fabdri"];
 /** 3D print has no stock line, so it keeps Material and the designer instead. */
 const COMPACT_PRINT_COLUMNS = ["pick", "status", "part", "pri", "bot", "sub", "qty", "mat", "designer"];
-
-/** A screen wide enough for every sheet column without hiding the low-use ones. */
-const WIDE_SHEET = "(min-width: 1440px)";
-function subscribeWideSheet(onChange: () => void) {
-  const media = window.matchMedia(WIDE_SHEET);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
-}
-const isWideSheet = () => window.matchMedia(WIDE_SHEET).matches;
 
 /** What a part still needs before someone can make it (form field → label). Finished parts need nothing. */
 function missing(j: FabPart): { field: string; label: string }[] {
@@ -239,12 +230,23 @@ export function TrackerTable({
   const [toolsOpen, setToolsOpen] = useState(false);
   const filtersId = useId();
   const toolsId = useId();
-  const wideSheet = useSyncExternalStore(subscribeWideSheet, isWideSheet, () => false);
-  // Below 1440px the sheet shows its main columns so it fits a laptop without scrolling sideways; the stock
-  // details ride under the part name. "All columns" brings back the full (scrolling) sheet.
+  // The sheet shows its main columns so it fits without scrolling sideways; the stock details ride under
+  // the part name. "All columns" brings back the full (scrolling) sheet.
   const [allColumns, setAllColumns] = useState(false);
-  const compactSheet = !wideSheet && !allColumns;
+  const compactSheet = !allColumns;
   const toolsButton = useRef<HTMLButtonElement>(null);
+  // A click or tap outside the button and its panel closes "Import & more", like any menu.
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (toolsButton.current?.contains(target) || document.getElementById(toolsId)?.contains(target)) return;
+      if ((target as Element).closest?.("[role=dialog]")) return;
+      setToolsOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [toolsOpen, toolsId]);
   /** Escape closes "Import & more" and puts focus back on its button. */
   const closeToolsOnEscape = (e: React.KeyboardEvent) => {
     if (e.key !== "Escape" || !toolsOpen) return;
@@ -543,12 +545,15 @@ export function TrackerTable({
               {j.cut_qty}/{need(j)}
             </span>
           )}
-          <button type="button" className="text-xs px-1 py-1 ml-auto shrink-0 hover:underline" style={{ color: "var(--purple-dark)" }} aria-label={`Move ${j.name}`} onClick={() => setMoving(j)}>
-            Move
-          </button>
-          <button type="button" className="text-xs px-1 py-1 shrink-0 hover:underline" style={{ color: "var(--bad)" }} aria-label={`Delete ${j.name}`} onClick={() => setDeleting(j)}>
-            Delete
-          </button>
+          {/* Shown on row hover or keyboard focus, so the name and its badges get the room. */}
+          <span className="tracker-row-actions">
+            <button type="button" className="text-xs px-1.5 py-1 hover:underline" style={{ color: "var(--purple-dark)" }} aria-label={`Move ${j.name}`} onClick={() => setMoving(j)}>
+              Move
+            </button>
+            <button type="button" className="text-xs px-1.5 py-1 hover:underline" style={{ color: "var(--bad)" }} aria-label={`Delete ${j.name}`} onClick={() => setDeleting(j)}>
+              Delete
+            </button>
+          </span>
           {compactSheet && !print && <StockLine job={j} stock={stock} />}
         </span>
       ),
@@ -625,9 +630,8 @@ export function TrackerTable({
     },
     { key: "notes", label: "Notes", w: 260, render: (j) => <Cell part={j} field="notes" value={j.notes} /> },
   ];
-  // Below 1440px the rarely edited Spare and Kind columns step aside (they're still in the ✎ form), so Bot,
-  // Subsystem and the stock columns get the room.
-  const cols = wideSheet || allColumns ? allCols : allCols.filter((c) => (print ? COMPACT_PRINT_COLUMNS : COMPACT_COLUMNS).includes(c.key));
+  // The columns left out of the compact sheet are all in each part's ✎ form.
+  const cols = allColumns ? allCols : allCols.filter((c) => (print ? COMPACT_PRINT_COLUMNS : COMPACT_COLUMNS).includes(c.key));
 
 
   /** Add parts by name into a group: they show at once, saved in the background, with the group's bot and subsystem. */
@@ -859,8 +863,8 @@ export function TrackerTable({
       })()}
 
       <div className="flex flex-wrap items-center gap-2 mb-3" data-tour="tracker-filters">
-        <input className="input flex-1 min-w-0 sm:basis-52" placeholder="Search parts…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the tracker" />
-        <button type="button" className="btn btn-ghost px-2 text-sm sm:hidden" aria-controls={filtersId} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
+        <input className="input flex-1 min-w-0 max-[359px]:basis-full sm:basis-52" placeholder="Search parts…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the tracker" />
+        <button type="button" className="btn btn-ghost px-2 text-sm max-[359px]:flex-1 sm:hidden" aria-controls={filtersId} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
           Filters{bot || subsystem || machine ? ` (${[bot, subsystem, machine].filter(Boolean).length})` : ""}
         </button>
         {/* On a phone the open filters drop to their own row under the buttons. */}
@@ -873,7 +877,7 @@ export function TrackerTable({
         <button
           ref={toolsButton}
           type="button"
-          className="btn btn-ghost px-2 text-sm sm:px-3 gap-1.5"
+          className="btn btn-ghost px-2 text-sm max-[359px]:flex-1 sm:px-3 gap-1.5"
           style={toolsOpen ? { background: "var(--purple-soft)", borderColor: "var(--purple)", color: "var(--purple-dark)" } : undefined}
           data-tour="tracker-tools"
           aria-controls={toolsId}
@@ -1020,13 +1024,11 @@ export function TrackerTable({
               </section>
             ))}
           </div>
-          {!wideSheet && (
-            <div className="hidden md:flex justify-end -mt-1 mb-1">
-              <button type="button" className="text-xs font-medium underline min-h-8 px-1" style={{ color: "var(--muted)" }} onClick={() => setAllColumns((v) => !v)}>
-                {allColumns ? "Fewer columns" : "All columns"}
-              </button>
-            </div>
-          )}
+          <div className="hidden md:flex justify-end -mt-1 mb-1">
+            <button type="button" className="text-xs font-medium underline min-h-8 px-1" style={{ color: "var(--muted)" }} onClick={() => setAllColumns((v) => !v)}>
+              {allColumns ? "Fewer columns" : "All columns"}
+            </button>
+          </div>
           {deskTable(
             groups.flatMap(([name, rows]) => deskRows(name, name, rows, `+ Add a part to ${name}`, (names) => addNames(name, rows, names))),
             true,

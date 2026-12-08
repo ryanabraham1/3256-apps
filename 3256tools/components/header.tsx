@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useCompMode } from "./comp-mode";
 import { Sheet } from "./sheet";
 import { ThemeToggle } from "./theme-toggle";
-import { WORK_COMMAND_EVENT, WORK_NAV_EVENT } from "@/lib/work-events";
+import { WORK_COMMAND_EVENT, WORK_NAV_EVENT, WORK_NAV_STATE_EVENT } from "@/lib/work-events";
 
 /** `short` is the label in the phone tab bar when `label` is too long for it. */
 type NavItem = { href: string; label: string; short?: string; accessibleLabel?: string; icon: React.ReactNode };
@@ -284,6 +284,12 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
   const pitApp = isPitPath(pathname);
   const workApp = pathname === "/work" || pathname.startsWith("/work/");
   const workPhoneControls = workApp && pathname !== "/work/login";
+  const [workNavOpen, setWorkNavOpen] = useState(false);
+  useEffect(() => {
+    const onState = (e: Event) => setWorkNavOpen(!!(e as CustomEvent<boolean>).detail);
+    window.addEventListener(WORK_NAV_STATE_EVENT, onState);
+    return () => window.removeEventListener(WORK_NAV_STATE_EVENT, onState);
+  }, []);
   const logsApp = pathname === "/logs" || pathname.startsWith("/logs/");
   const adminApp = pathname === "/admin" || pathname.startsWith("/admin/");
   const learnApp = pathname === "/learn";
@@ -419,7 +425,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
                     <path d="M20 20l-3.5-3.5" />
                   </svg>
                 </button>
-                <button type="button" className="md:hidden flex items-center justify-center w-11 h-11 shrink-0 rounded-full" style={{ color: "var(--muted)" }} aria-label="Open navigation" onClick={() => window.dispatchEvent(new Event(WORK_NAV_EVENT))}>
+                <button type="button" className="md:hidden flex items-center justify-center w-11 h-11 shrink-0 rounded-full" style={{ color: "var(--muted)" }} aria-label="Open navigation" aria-expanded={workNavOpen} onClick={() => window.dispatchEvent(new Event(WORK_NAV_EVENT))}>
                   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
                     <path d="M4 6h16M4 12h16M4 18h16" />
                   </svg>
