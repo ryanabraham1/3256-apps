@@ -49,12 +49,15 @@ test("the cross-post modal round-trips its message and values", () => {
   assert.equal(readPostModalId("other:111111111111111111:222222222222222222"), null);
 
   const projects = Array.from({ length: 30 }, (_, n) => ({ id: `p${n}`, title: "x".repeat(150), status: "In progress" }));
-  const modal = postModal(id, projects, "Swerve modules mounted");
-  const [select, text] = modal.data.components.map((c) => c.component);
-  assert.equal(select.options.length, 25, "Discord allows 25 options");
-  assert.equal(select.options[0].label.length, 100);
-  assert.equal(text.value, "Swerve modules mounted");
-  assert.equal("value" in postModal(id, projects, "  ").data.components[1].component, false, "no empty prefill");
+  const modal = postModal(id, projects, "Swerve modules mounted", 2);
+  const [preview, label] = modal.data.components;
+  assert.equal(preview.type, 10, "the message is previewed, not edited");
+  assert.equal(preview.content, "Swerve modules mounted\n-# + 2 attachments");
+  assert.equal(label.component.options.length, 25, "Discord allows 25 options");
+  assert.equal(label.component.options[0].label.length, 100);
+  assert.equal(modal.data.components.length, 2, "no text box: the whole message is posted");
+  assert.equal(postModal(id, projects, "  ").data.components[0].content, "-# (no text)", "a text display can't be empty");
+  assert.ok(postModal(id, projects, "x".repeat(5000)).data.components[0].content.length <= 1501);
 
   assert.deepEqual(
     modalValues([
@@ -67,6 +70,15 @@ test("the cross-post modal round-trips its message and values", () => {
     crossPostBody("  Mounted \n", "https://discord.com/channels/1/2/3"),
     "Mounted\n\n[View on Discord](https://discord.com/channels/1/2/3)",
   );
+  const files = [
+    { name: "pan[1].jpg", href: "/api/work/files/discord-aa", image: true },
+    { name: "plan.pdf", href: "/api/work/files/discord-bb", image: false },
+  ];
+  assert.equal(
+    crossPostBody("Mounted", "https://d/1", files),
+    "Mounted\n\n![pan\\[1\\].jpg](/api/work/files/discord-aa)\n\n[📎 plan.pdf](/api/work/files/discord-bb)\n\n[View on Discord](https://d/1)",
+  );
+  assert.equal(crossPostBody("", "https://d/1", files.slice(1)), "[📎 plan.pdf](/api/work/files/discord-bb)\n\n[View on Discord](https://d/1)");
 });
 
 test("Discord formatting becomes the markdown the site renders", async () => {

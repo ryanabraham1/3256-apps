@@ -4,6 +4,8 @@ import {
   COMMAND_NAMES,
   InteractionType,
   crossPostBody,
+  deferredReply,
+  type DiscordAttachment,
   discordToMarkdown,
   type DiscordUser,
   messageUrl,
@@ -40,6 +42,7 @@ import { changeBatteryState } from "@/lib/battery-state";
 import { STATES, type BatteryState } from "@/lib/types";
 import { postDiscordUpdate } from "@/lib/work-updates";
 import { notifyAssignments, notifyRobotIssue } from "@/lib/discord-notify";
+import { editReply, saveAttachments, savePendingPost, takePendingPost } from "@/lib/discord-posts";
 
 // Discord's interactions endpoint (Developer Portal → General Information → Interactions
 // Endpoint URL). Every request is signed by Discord; nothing here uses a browser session,
@@ -49,6 +52,8 @@ type User = DiscordUser;
 type Option = { name: string; value?: string | number; focused?: boolean };
 type Interaction = {
   type: number;
+  application_id?: string;
+  token?: string;
   guild_id?: string;
   channel_id?: string;
   member?: { user: User };
@@ -61,7 +66,10 @@ type Interaction = {
     components?: Parameters<typeof modalValues>[0];
     resolved?: {
       users?: Record<string, User>;
-      messages?: Record<string, { id: string; content?: string; author: User; mentions?: User[] }>;
+      messages?: Record<
+        string,
+        { id: string; content?: string; author: User; mentions?: User[]; attachments?: DiscordAttachment[] }
+      >;
     };
   };
 };
@@ -192,32 +200,54 @@ async function update({ interaction, data, member, origin, option }: Context) {
   return reply(`Posted to **${project.title}**: <${projectUrl(origin, project.id)}>`);
 }
 
-async function postForm({ interaction, data }: Context) {
+async function postForm({ interaction, data, user }: Context) {
   const message = data.target_id ? data.resolved?.messages?.[data.target_id] : undefined;
   if (!message) return reply("Couldn't read that message.");
   const projects = await findProjects();
   if (!projects.length) return reply("There are no active projects on 3256tools.");
-  // Mentions and emoji shown as names in the form; formatting is converted on submit.
+  // Mentions and emoji as names; formatting is converted when it's posted.
   const text = resolveDiscordTokens(message.content ?? "", { guildId: interaction.guild_id, users: message.mentions });
-  return postModal(postModalId(message.id, message.author.id), projects, text);
+  const attachments = message.attachments ?? [];
+  if (!text.trim() && !attachments.length) return reply("That message has nothing to post.");
+  // The form can only carry an id, so the message waits in storage until it's submitted.
+  await savePendingPost(message.id, user.id, { text, attachments });
+  return postModal(postModalId(message.id, message.author.id), projects, text, attachments.length);
 }
 
 async function postSubmit({ interaction, data, user, member, origin }: Context) {
   const target = readPostModalId(data.custom_id ?? "");
   if (!target || !interaction.guild_id || !interaction.channel_id) return reply("That form has expired. Try again.");
-  const values = modalValues(data.components ?? []);
-  const project = await findProject(values.project ?? "");
-  const text = discordToMarkdown(values.text ?? "", { guildId: interaction.guild_id });
+  const project = await findProject(modalValues(data.components ?? []).project ?? "");
   if (!project) return reply("That project is no longer available.");
-  if (!text) return reply("The update can't be empty.");
+  const pending = await takePendingPost(target.messageId, user.id);
+  if (!pending) return reply("That form has expired. Use Post to 3256tools on the message again.");
+  const text = discordToMarkdown(pending.text, { guildId: interaction.guild_id });
   // Credit whoever wrote the message when they have a linked account; otherwise whoever posted it.
   const author = target.authorId === user.id ? member : ((await memberForDiscord(target.authorId)) ?? member);
   const url = messageUrl(interaction.guild_id, interaction.channel_id, target.messageId);
+  const done = (skipped = 0) =>
+    `Posted to **${project.title}**${author === member ? "" : ` as ${author.name}`}: <${projectUrl(origin, project.id)}>` +
+    (skipped ? `\n${skipped} attachment${skipped === 1 ? "" : "s"} couldn't be copied (too big or unavailable).` : "");
   // Not sent to the updates webhook: the message is already in Discord.
-  await addProjectUpdate(project.id, author, crossPostBody(text, url));
-  return reply(
-    `Posted to **${project.title}**${author === member ? "" : ` as ${author.name}`}: <${projectUrl(origin, project.id)}>`,
-  );
+  if (!pending.attachments.length) {
+    await addProjectUpdate(project.id, author, crossPostBody(text, url));
+    return reply(done());
+  }
+  // Copying files can take longer than Discord waits, so answer now and fill the reply in after.
+  const { application_id: appId, token } = interaction;
+  if (!appId || !token) return reply("That form has expired. Try again.");
+  after(async () => {
+    try {
+      const { saved, skipped } = await saveAttachments(pending.attachments);
+      if (!text && !saved.length) return editReply(appId, token, "Couldn't copy the attachments, so nothing was posted.");
+      await addProjectUpdate(project.id, author, crossPostBody(text, url, saved));
+      await editReply(appId, token, done(skipped));
+    } catch (e) {
+      console.error("Discord post failed", e);
+      await editReply(appId, token, "Something went wrong saving that. Try again, or use 3256tools.");
+    }
+  });
+  return deferredReply();
 }
 
 // ── Tasks ──
