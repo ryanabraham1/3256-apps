@@ -17,6 +17,7 @@ export default defineConfig({
       'tests/functions/tbaMatchRow.test.ts',
       'tests/functions/ensureEventTeams.test.ts',
       'tests/functions/ingestVerdict.test.ts',
+      'tests/functions/toolsSignInToken.test.ts',
       'node_modules/**',
     ],
     fileParallelism: false,

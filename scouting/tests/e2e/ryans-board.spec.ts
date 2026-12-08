@@ -13,8 +13,6 @@ test('board ink survives reload and reaches another tab within three seconds', a
   await setActiveEvent(admin, E2E_EVENT_KEY);
   const open = async (p: Page): Promise<void> => {
     await p.goto('/dashboard?tab=board');
-    await p.getByRole('textbox', { name: 'Lead dashboard code' }).fill('12345');
-    await p.getByRole('button', { name: 'Unlock dashboard', exact: true }).click();
     await expect(p.getByTestId('board-canvas')).toBeVisible();
   };
   const peer = await context.newPage();

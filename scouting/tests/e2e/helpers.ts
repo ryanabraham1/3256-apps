@@ -1,17 +1,48 @@
-// tests/e2e/helpers.ts — shared E2E helpers for the no-auth, roster-based flow.
+// tests/e2e/helpers.ts — shared E2E helpers. The browser storage state from
+// global-setup is already signed in with 3256 Tools as a lead; pickScouter()
+// signs the device in as a particular scout the way tools-sign-in would.
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { randomBytes } from 'node:crypto';
 
-/** Open the lightly protected Lead Dashboard using the shared team code. */
+/** Open the Lead Dashboard (the stored sign-in is a scouting lead). */
 export async function openLeadDashboard(page: Page, path = '/dashboard'): Promise<void> {
   await page.goto(path);
-  const code = page.getByLabel('Lead dashboard code');
-  if (await code.isVisible().catch(() => false)) {
-    await code.fill('12345');
-    await page.getByRole('button', { name: 'Unlock dashboard' }).click();
-  }
   await expect(page.getByTestId('dashboard')).toBeVisible({ timeout: 15_000 });
+}
+
+/**
+ * Record a 3256 Tools sign-in for this page's anonymous session, as the
+ * tools-sign-in Edge Function does after checking a token, and remember it in
+ * the page so the app treats the device as signed in.
+ */
+export async function signInDeviceAs(page: Page, name: string, lead = true): Promise<void> {
+  const uid = await page.evaluate(() => {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i) ?? '';
+      if (/^sb-.*-auth-token$/.test(key)) {
+        return (JSON.parse(localStorage.getItem(key) ?? '{}') as { user?: { id?: string } }).user?.id ?? null;
+      }
+    }
+    return null;
+  });
+  if (!uid) throw new Error('signInDeviceAs: the page has no anonymous session');
+  const admin = createClient(process.env.VITE_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { error } = await admin.rpc('complete_tools_sign_in', {
+    p_auth_uid: uid,
+    p_name: name,
+    p_is_lead: lead,
+    p_jti: randomBytes(16).toString('base64url'),
+    p_expires_at: new Date(Date.now() + 120_000).toISOString(),
+  });
+  if (error) throw new Error(`complete_tools_sign_in failed: ${error.message}`);
+  await page.evaluate(
+    (access) => localStorage.setItem('tools_sign_in', JSON.stringify(access)),
+    { name, lead },
+  );
 }
 
 /** Make exactly one event active (mirrors the app's setActiveEvent). */
@@ -31,22 +62,13 @@ export async function ensureRosterName(admin: SupabaseClient, name: string): Pro
 }
 
 /**
- * Onboard as a scouter via the login-less name picker, landing on the scouting
- * home. Requires an active event + the name present on the roster.
+ * Sign in as a scouter and land on the scouting home. Requires an active event;
+ * the name is added to the roster on sign-in.
  */
 export async function pickScouter(page: Page, name: string): Promise<void> {
+  await page.goto('/');
+  await signInDeviceAs(page, name);
   await page.goto('/scout');
-  await expect(
-    page.locator('[data-testid="scout-name-picker"], [data-testid="scout-manual-pick"]').first(),
-  ).toBeVisible({ timeout: 15_000 });
-  if (await page.getByTestId('scout-manual-pick').isVisible().catch(() => false)) {
-    if (await page.getByRole('heading', { name, exact: true }).isVisible().catch(() => false)) return;
-    await page.getByRole('button', { name: /^Log out / }).click();
-    await page.getByTestId('scout-logout-confirm').click();
-  }
-  await expect(page.getByTestId('scout-name-picker')).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('scout-name-filter').fill(name);
-  await page.getByTestId(`scout-name-option-${name}`).click();
   await expect(page.getByTestId('scout-manual-pick')).toBeVisible({ timeout: 15_000 });
 }
 

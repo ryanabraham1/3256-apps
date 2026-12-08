@@ -37,7 +37,9 @@ text, aria-label and role.
 | `/dashboard` | Follow-ups | h1 "Who needs a follow-up?"; button "Start practice" → `/check-in/{id}` |
 
 `GET /reports/export` downloads an .xlsx (sheets Attendance, Member Summary, Meetings).
-Writes go through server actions in `src/app/actions.ts`; there are no `/api` routes.
+Writes go through server actions in `src/app/actions.ts`; there are no `/api` routes. Attendance
+taps show at once and save in the background (a queue in `attendance-board.tsx`); the buttons
+are never disabled while a save is out, and a failed save puts the row back and says so.
 
 Clicking attendance buttons, "Start practice", "Add member" or "Delete" changes the real
 roster and attendance in Supabase. Don't do it in a browser check unless the user asks.

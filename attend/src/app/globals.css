@@ -226,7 +226,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .roster-number { width: 1.5rem; color: #aaa6b0; font: 500 .58rem/1 var(--font-mono), monospace; }
 .status-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: .35rem; }
 .status-options button { min-height: 2.35rem; border: 1px solid var(--line); border-radius: .5rem; background: #fff; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: .3rem; cursor: pointer; font-size: .67rem; font-weight: 650; }
-.status-options button:disabled { cursor: wait; opacity: .62; }
+.status-options button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.status-options button:active { transform: scale(.97); }
 .status-options .selected.present { border-color: #90d4b5; color: var(--present); background: var(--present-soft); }.status-options .selected.late { border-color: #efc47e; color: var(--late); background: var(--late-soft); }.status-options .selected.excused { border-color: #9bbde5; color: var(--excused); background: var(--excused-soft); }.status-options .selected.absent { border-color: #e9a0a8; color: var(--absent); background: var(--absent-soft); }
 .note-input { min-height: 2.35rem; padding: .55rem .65rem; font-size: .68rem; }
 .note-disclosure { position: relative; }

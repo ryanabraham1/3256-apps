@@ -1,8 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { requireWorkUser, type WorkRole } from "@/lib/work-auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { compactWorkItem } from "@/lib/work-snapshot";
+import { postDiscordUpdate } from "@/lib/work-updates";
+import { notifyAssignments, notifyMentions } from "@/lib/discord-notify";
 import {
   validateWorkInput,
   type WorkData,
@@ -210,9 +213,13 @@ export async function mutateWork(
       },
     );
     if (error) throw error;
+    const saved = data as WorkItem[];
+    // Ping whoever was just given a task, after the response (lib/discord-notify.ts).
+    const assigned = saved.filter((i) => i.data.assignee && i.data.assignee !== stored.get(i.id)?.data.assignee);
+    if (assigned.length) after(() => notifyAssignments(assigned, { memberId: user.memberId, name: user.name }));
     // No revalidatePath: the saved rows go straight back to the browser, and the database's
     // "changed" broadcast has everyone re-read history (see components/work/work-provider.tsx).
-    return { ok: true, items: (data as WorkItem[]).map(compactWorkItem) };
+    return { ok: true, items: saved.map(compactWorkItem) };
   } catch (e) {
     return { ok: false, error: message(e) };
   }
@@ -248,6 +255,8 @@ export async function addWorkComment(
     if (error) throw error;
     if (type === "update")
       await postDiscordUpdate(String(item.title ?? ""), user.name, body.trim());
+    if (type !== "reaction")
+      after(() => notifyMentions(id, body.trim(), { memberId: user.memberId, name: user.name }));
     return { ok: true };
   } catch (e) {
     return { ok: false, error: message(e) };
@@ -299,29 +308,6 @@ export async function deleteWorkUpdate(eventId: string) {
   } catch (e) {
     return { ok: false, error: message(e) };
   }
-}
-// Best-effort: mirrors project updates to Discord; never fails the save.
-async function postDiscordUpdate(title: string, actor: string, body: string) {
-  const url = process.env.DISCORD_WEBHOOK_URL;
-  if (!url) return;
-  try {
-    await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username: "3256Tools",
-        allowed_mentions: { parse: [] },
-        embeds: [
-          {
-            title: `Project update: ${title}`.slice(0, 256),
-            description: body.slice(0, 4000),
-            footer: { text: actor },
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(5000),
-    });
-  } catch {}
 }
 export async function markWorkRead(
   eventIds: string[],
@@ -380,6 +366,26 @@ export async function setWorkAccess(
     revalidatePath("/work", "layout");
     revalidatePath("/admin");
     revalidatePath("/", "layout");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: message(e) };
+  }
+}
+/** Admins choose who may open the scouting app's lead dashboard. */
+export async function setScoutingLead(email: string, lead: boolean) {
+  try {
+    await requireWorkUser(true, true);
+    if (typeof email !== "string" || !email.trim() || typeof lead !== "boolean")
+      throw new Error("Choose someone to update.");
+    const { data, error } = await supabaseAdmin()
+      .from("work_access")
+      .update({ scouting_lead: lead })
+      .eq("email", email.trim().toLowerCase())
+      .select("email");
+    if (error) throw error;
+    if (!data?.length) throw new Error("That person no longer has access.");
+    revalidatePath("/work", "layout");
+    revalidatePath("/admin");
     return { ok: true };
   } catch (e) {
     return { ok: false, error: message(e) };

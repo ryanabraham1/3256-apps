@@ -1103,6 +1103,14 @@
   color: var(--purple);
   text-decoration: underline;
 }
+.work-rich-text img {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
 .work-rich-text blockquote {
   padding: 5px 15px;
   border-left: 2px solid var(--plum-text);

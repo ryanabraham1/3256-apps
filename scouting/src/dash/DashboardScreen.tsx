@@ -1,7 +1,7 @@
 // src/dash/DashboardScreen.tsx — lightly protected controls for lead-only work.
 // The PIN is intentionally a client-side guard against accidental edits, not an
 // authentication boundary. Analysis lives separately at /analysis.
-import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import {
   Presentation,
   Bot,
@@ -22,6 +22,8 @@ import { useActiveEvent } from '@/dash/useActiveEvent';
 import { useEventLiveSync } from '@/dash/useEventData';
 import './leadDashboard.css';
 import { useLocation } from 'react-router-dom';
+import { confirmSignOut, signOutDevice, useToolsAccess } from '@/auth/toolsSignIn';
+import { ToolsSignInButton } from '@/auth/ToolsSignIn';
 import StrategyView from '@/dash/strategy/StrategyView';
 
 // Strategy is the default tab and ships in this chunk; the other tabs are
@@ -46,8 +48,6 @@ function TabLoading(): JSX.Element {
 
 type Tab = 'strategy' | 'board' | 'scouters' | 'picklist' | 'draft' | 'autoscout' | 'settings';
 
-const LEAD_UNLOCK_KEY = 'frc-lead-dashboard-unlocked';
-const LEAD_CODE = '12345';
 
 const TABS: readonly (BottomTab<Tab> & { needsEvent: boolean })[] = [
   { id: 'strategy', label: 'Strategy', icon: Presentation, needsEvent: true },
@@ -77,46 +77,13 @@ function initialTab(): Tab {
   return 'strategy';
 }
 
-function readUnlocked(): boolean {
-  try {
-    return window.sessionStorage.getItem(LEAD_UNLOCK_KEY) === 'true';
-  } catch {
-    return false;
+// Leads are chosen in 3256 Tools (Settings → People → Scouting lead); the flag
+// arrives with this device's sign-in. "Sign out" clears the device's sign-in.
+function LeadGate({ children }: { children: (signOut: () => void) => ReactNode }): JSX.Element {
+  const access = useToolsAccess();
+  if (access?.lead) {
+    return <>{children(() => confirmSignOut() && signOutDevice())}</>;
   }
-}
-
-function LeadGate({ children }: { children: (lockDashboard: () => void) => ReactNode }): JSX.Element {
-  const [unlocked, setUnlocked] = useState(readUnlocked);
-  const [code, setCode] = useState('');
-  const [error, setError] = useState(false);
-
-  function unlock(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    if (code !== LEAD_CODE) {
-      setError(true);
-      setCode('');
-      return;
-    }
-    try {
-      window.sessionStorage.setItem(LEAD_UNLOCK_KEY, 'true');
-    } catch {
-      // The current render can still unlock if storage is unavailable.
-    }
-    setError(false);
-    setUnlocked(true);
-  }
-
-  function lockDashboard(): void {
-    try {
-      window.sessionStorage.removeItem(LEAD_UNLOCK_KEY);
-    } catch {
-      // State still locks this render if storage is unavailable.
-    }
-    setCode('');
-    setUnlocked(false);
-  }
-
-  if (unlocked) return <>{children(lockDashboard)}</>;
 
   return (
     <main
@@ -127,51 +94,21 @@ function LeadGate({ children }: { children: (lockDashboard: () => void) => React
         <BackLink to="/" label="Home" icon="home" />
       </div>
       <div className="flex flex-1 items-center justify-center py-8">
-        <form
-          onSubmit={unlock}
-          className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl sm:p-8"
-        >
+        <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl sm:p-8">
           <span className="mb-5 flex size-12 items-center justify-center rounded-xl border border-energy/30 bg-energy/10 text-energy">
             <ShieldCheck className="size-6" aria-hidden />
           </span>
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-energy">Lead controls</p>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight">Unlock Lead Dashboard</h1>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight">Leads only</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Enter the 5-digit team code to access strategy and event controls.
+            {access ? `${access.name} isn't a scouting lead yet. ` : ''}
+            An admin can turn on <strong>Scouting lead</strong> for you in 3256 Tools (Settings →
+            People). Then sign in again here.
           </p>
-          <label htmlFor="lead-code" className="mt-6 block text-sm font-semibold">
-            Team code
-          </label>
-          <input
-            id="lead-code"
-            aria-label="Lead dashboard code"
-            aria-invalid={error}
-            aria-describedby={error ? 'lead-code-error' : undefined}
-            autoComplete="off"
-            autoFocus
-            inputMode="numeric"
-            type="password"
-            pattern="[0-9]*"
-            maxLength={5}
-            value={code}
-            onChange={(event) => {
-              setCode(event.target.value.replace(/\D/g, '').slice(0, 5));
-              setError(false);
-            }}
-            className="mt-2 min-h-12 w-full rounded-lg border border-input bg-background px-4 font-mono text-xl tracking-[0.35em] outline-none transition focus:border-energy focus:ring-2 focus:ring-energy/30"
-          />
-          {error ? (
-            <p id="lead-code-error" role="alert" className="mt-2 text-sm text-destructive">
-              That code is not correct. Try again.
-            </p>
-          ) : null}
-          <button
-            type="submit"
-            className="mt-5 inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-energy px-4 text-sm font-bold text-energy-foreground transition-colors hover:bg-energy/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-energy"
-          >
-            Unlock dashboard
-          </button>
-        </form>
+          <div className="mt-6">
+            <ToolsSignInButton next="/dashboard" label="Sign in again" />
+          </div>
+        </div>
       </div>
     </main>
   );
@@ -232,12 +169,12 @@ function LeadDashboard({ lockDashboard }: { lockDashboard: () => void }): JSX.El
         >
           <button
             type="button"
-            aria-label="Lock dashboard"
+            aria-label="Sign out"
             onClick={lockDashboard}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-3 text-sm font-medium hover:bg-accent"
           >
             <Lock className="size-4" aria-hidden />
-            Lock dashboard
+            Sign out
           </button>
         </StationMenu>
       </header>
