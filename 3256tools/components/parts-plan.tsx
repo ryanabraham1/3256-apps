@@ -991,7 +991,7 @@ function StickCard({
     <div className="rounded-lg p-3 flex flex-col gap-2" style={{ background: "var(--paper)", border: s.pieceId ? "1px solid var(--line)" : "1px dashed var(--bad)" }}>
       <div className="flex items-center justify-between gap-2 flex-wrap" data-tour="plan-cut">
         <p className="text-sm">
-          <span className="font-medium">{s.pieceId ? "Stick" : "New stick"}</span> <span className="mono">{fmtLength(s.len, units)}</span>
+          <span className="font-medium">{s.pieceId ? "Stick" : "New stick"}</span> <span className="tabular-nums">{fmtLength(s.len, units)}</span>
           <span style={{ color: "var(--muted)" }}>
             {" "}
             · {s.cuts.length} cut{s.cuts.length > 1 ? "s" : ""} · {fmtLength(s.leftover, units)} left

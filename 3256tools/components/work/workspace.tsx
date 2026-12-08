@@ -712,7 +712,7 @@ export function WorkWorkspace() {
               {current?.kind === "project" && <span className="work-project-back-icon" aria-hidden>←</span>}
               <span className="work-breadcrumb-label">{info?.title ?? "Work"}</span>
             </button>
-            <span className="work-breadcrumb-divider">/</span>
+            <span className="work-breadcrumb-divider" aria-hidden>/</span>
             <span className="work-breadcrumb-current">{current.title}</span>
             <div className="work-topbar-right">
               {saving && <span className="work-saving" role="status">Saving…</span>}

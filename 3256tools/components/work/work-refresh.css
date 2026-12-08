@@ -660,6 +660,12 @@
   .work-shell .work-page-heading div > p:last-child { font-size: 13px; margin-top: 2px; }
   .work-shell .btn { border-radius: 7px; min-height: 30px; padding: 0 11px; font-size: 13px; font-weight: 500; box-shadow: none; }
   .work-shell .btn svg { width: 14px; height: 14px; }
+  /* Page-level actions (a heading's New / Import, New project) keep the app's full button size; list rows stay dense. */
+  .work-shell .work-heading-actions .btn,
+  .work-shell .work-project-create { min-height: 44px; padding: 0 18px; font-size: 15px; font-weight: 600; border-radius: 10px; }
+  .work-shell .work-heading-actions .btn-ghost { font-weight: 500; }
+  .work-shell .work-heading-actions .btn svg,
+  .work-shell .work-project-create svg { width: 16px; height: 16px; }
   .work-shell .work-text-button { font-size: 13px; font-weight: 500; }
 
   /* Toolbar */
@@ -1107,6 +1113,12 @@
   /* The tab bar shares the page colour, so the open view gets an underline instead of a pill. */
   .work-shell .work-project-tabs > button { border-radius: 0; border-bottom: 2px solid transparent; }
   .work-shell .work-project-tabs > button[data-active=true] { background: transparent; color: var(--ink); font-weight: 600; border-bottom-color: var(--purple-fill); }
+}
+/* Phones: the Work drawer has full-size touch targets, no keyboard hints, and dims the page behind it. */
+@media (max-width: 767px) {
+  .work-shell .work-sidebar .work-nav-link { min-height: 44px; }
+  .work-shell .work-sidebar kbd { display: none; }
+  .work-shell .work-sidebar-scrim { background: rgb(10 8 16 / 0.5); }
 }
 /* "Saving…" on pages without a Work bar (list pages, and project pages on a phone). */
 .work-saving-toast {

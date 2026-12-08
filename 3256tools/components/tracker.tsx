@@ -153,8 +153,10 @@ function pageScrollsFirst(box: HTMLDivElement) {
   return () => box.removeEventListener("wheel", onWheel);
 }
 
-function TrackerScroll({ children, className, sheetScroll = false, label, overflowLabel }: {
+function TrackerScroll({ children, className, sheetScroll = false, label, overflowLabel, controls }: {
   children: React.ReactNode;
+  /** Shown on the same row as the scroll hint, at its right. */
+  controls?: React.ReactNode;
   className: string;
   sheetScroll?: boolean;
   label: string;
@@ -181,7 +183,14 @@ function TrackerScroll({ children, className, sheetScroll = false, label, overfl
 
   return (
     <>
-      {hasOverflow && <p id={hint} className="mb-1 text-xs text-[var(--muted)]"><span aria-hidden>↔ </span>{overflowLabel}</p>}
+      {controls ? (
+        <div className="flex items-center justify-between gap-3 mb-1">
+          {hasOverflow ? <p id={hint} className="text-xs text-[var(--muted)]"><span aria-hidden>↔ </span>{overflowLabel}</p> : <span />}
+          {controls}
+        </div>
+      ) : (
+        hasOverflow && <p id={hint} className="mb-1 text-xs text-[var(--muted)]"><span aria-hidden>↔ </span>{overflowLabel}</p>
+      )}
       <div
         ref={scroll}
         className={className}
@@ -532,7 +541,8 @@ export function TrackerTable({
       w: compactSheet ? 270 : 300,
       pin: PICK_W + 150,
       render: (j) => (
-        <span className="flex flex-wrap items-center gap-x-1 min-w-0 px-1">
+        <span className="flex items-center gap-1 min-w-0 px-1">
+          <span className="flex flex-wrap items-center gap-x-1 min-w-0 flex-1">
           <Link prefetch={false} href={`/tracker/${j.id}`} className="font-medium hover:underline truncate" title={j.name}>
             {j.name}
           </Link>
@@ -545,16 +555,17 @@ export function TrackerTable({
               {j.cut_qty}/{need(j)}
             </span>
           )}
-          {/* Shown on row hover or keyboard focus, so the name and its badges get the room. */}
+          {compactSheet && !print && <StockLine job={j} stock={stock} />}
+          </span>
+          {/* Their own space at the end of the cell, shown on row hover or keyboard focus, so they never cover the badges. */}
           <span className="tracker-row-actions">
-            <button type="button" className="text-xs px-1.5 py-1 hover:underline" style={{ color: "var(--purple-dark)" }} aria-label={`Move ${j.name}`} onClick={() => setMoving(j)}>
-              Move
+            <button type="button" className="tracker-row-action" style={{ color: "var(--purple-dark)" }} aria-label={`Move ${j.name}`} title="Move" onClick={() => setMoving(j)}>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12h14M13 6l6 6-6 6" /></svg>
             </button>
-            <button type="button" className="text-xs px-1.5 py-1 hover:underline" style={{ color: "var(--bad)" }} aria-label={`Delete ${j.name}`} onClick={() => setDeleting(j)}>
-              Delete
+            <button type="button" className="tracker-row-action" style={{ color: "var(--bad)" }} aria-label={`Delete ${j.name}`} title="Delete" onClick={() => setDeleting(j)}>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
             </button>
           </span>
-          {compactSheet && !print && <StockLine job={j} stock={stock} />}
         </span>
       ),
     },
@@ -743,10 +754,10 @@ export function TrackerTable({
   }
 
   /** The sheet on desktop: one table that scrolls inside itself, with the header row and the pick, Status and Part columns frozen. */
-  function deskTable(body: React.ReactNode, scroll: boolean) {
+  function deskTable(body: React.ReactNode, scroll: boolean, controls?: React.ReactNode) {
     return (
       <div className="hidden md:block" data-tour="tracker-table">
-        <TrackerScroll sheetScroll={scroll} className={`card overflow-auto ${scroll ? "sheet-scroll" : ""}`} label="Parts table" overflowLabel="Scroll sideways for more columns">
+        <TrackerScroll sheetScroll={scroll} className={`card overflow-auto ${scroll ? "sheet-scroll" : ""}`} label="Parts table" overflowLabel="Scroll sideways for more columns" controls={controls}>
           <table className="sheet-table text-sm" style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}>
             <colgroup>
               {cols.map((c) => (
@@ -863,8 +874,8 @@ export function TrackerTable({
       })()}
 
       <div className="flex flex-wrap items-center gap-2 mb-3" data-tour="tracker-filters">
-        <input className="input flex-1 min-w-0 max-[359px]:basis-full sm:basis-52" placeholder="Search parts…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the tracker" />
-        <button type="button" className="btn btn-ghost px-2 text-sm max-[359px]:flex-1 sm:hidden" aria-controls={filtersId} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
+        <input className="input flex-1 min-w-0 max-[419px]:basis-full sm:basis-52" placeholder="Search parts…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the tracker" />
+        <button type="button" className="btn btn-ghost px-2 text-sm max-[419px]:flex-1 sm:hidden" aria-controls={filtersId} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
           Filters{bot || subsystem || machine ? ` (${[bot, subsystem, machine].filter(Boolean).length})` : ""}
         </button>
         {/* On a phone the open filters drop to their own row under the buttons. */}
@@ -877,7 +888,7 @@ export function TrackerTable({
         <button
           ref={toolsButton}
           type="button"
-          className="btn btn-ghost px-2 text-sm max-[359px]:flex-1 sm:px-3 gap-1.5"
+          className="btn btn-ghost px-2 text-sm max-[419px]:flex-1 sm:px-3 gap-1.5"
           style={toolsOpen ? { background: "var(--purple-soft)", borderColor: "var(--purple)", color: "var(--purple-dark)" } : undefined}
           data-tour="tracker-tools"
           aria-controls={toolsId}
@@ -1024,14 +1035,12 @@ export function TrackerTable({
               </section>
             ))}
           </div>
-          <div className="hidden md:flex justify-end -mt-1 mb-1">
-            <button type="button" className="text-xs font-medium underline min-h-8 px-1" style={{ color: "var(--muted)" }} onClick={() => setAllColumns((v) => !v)}>
-              {allColumns ? "Fewer columns" : "All columns"}
-            </button>
-          </div>
           {deskTable(
             groups.flatMap(([name, rows]) => deskRows(name, name, rows, `+ Add a part to ${name}`, (names) => addNames(name, rows, names))),
             true,
+            <button type="button" className="tile tile-chip text-sm shrink-0" data-selected={allColumns} aria-pressed={allColumns} onClick={() => setAllColumns((v) => !v)}>
+              All columns
+            </button>,
           )}
         </>
       )}

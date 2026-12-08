@@ -484,7 +484,7 @@ function ToolCard({
           {open} <span aria-hidden>→</span>
         </Link>
         {links.map(([h, label]) => (
-          <Link prefetch={false} key={h} href={h} className="btn btn-ghost text-sm flex-1 sm:flex-none">
+          <Link prefetch={false} key={h} href={h} className="btn btn-ghost text-sm whitespace-nowrap flex-1 sm:flex-none">
             {label}
           </Link>
         ))}

@@ -569,21 +569,22 @@ select.cell:hover, select.cell:focus {
   .pick-box:focus-visible { outline-offset: -6px; }
 }
 
-/* Tracker sheet: a row's Move / Delete float at the right of the part cell, shown on hover or keyboard focus. */
+/* Tracker sheet: a row's Move / Delete keep their own space at the end of the part cell (so they never cover
+   its badges), shown on hover or keyboard focus, and always on touch screens. */
 .sheet-table .tracker-row-actions {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
   display: flex;
-  gap: 2px;
-  padding: 0 2px;
-  border-radius: 6px;
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  flex: none;
   opacity: 0;
   pointer-events: none;
 }
+.sheet-table .tracker-row-action {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+.sheet-table .tracker-row-action:hover { background: var(--paper); }
 .sheet-table tr:hover .tracker-row-actions,
 .sheet-table tr:focus-within .tracker-row-actions { opacity: 1; pointer-events: auto; }
-@media (hover: none) { .sheet-table .tracker-row-actions { opacity: 1; pointer-events: auto; position: static; transform: none; box-shadow: none; } }
+@media (hover: none) { .sheet-table .tracker-row-actions { opacity: 1; pointer-events: auto; } }
