@@ -17,6 +17,7 @@ const MIGRATION_PATHS = [
   'supabase/migrations/20261107120000_autoscout_commands.sql',
   'supabase/migrations/20261207234738_tools_sign_in.sql',
   'supabase/migrations/20261208170100_select_scouter_requires_tools_sign_in.sql',
+  'supabase/migrations/20261208200000_tools_only_accounts.sql',
 ].map((p) => join(ROOT, p));
 
 type TablePrivilege = 'select' | 'insert' | 'update' | 'delete';
@@ -44,7 +45,7 @@ const EXPECTED_TABLE_PRIVILEGES: Record<string, TablePrivilege[]> = {
   pit_assignment: ['select'],
   pit_scouting_report: ['select'],
   scout: ['select'],
-  scouter_roster: ['delete', 'insert', 'select'],
+  scouter_roster: ['delete', 'select'],
   strategy_canvas: ['select'],
   team: ['select'],
   webcast_sync: ['insert', 'select', 'update'],
@@ -347,20 +348,30 @@ function migrationTableGrants(
   role: 'anon' | 'authenticated' | 'service_role',
 ): Record<string, Set<TablePrivilege>> {
   const grants: Record<string, Set<TablePrivilege>> = {};
-  const pattern = /grant\s+([a-z,\s]+?)\s+on\s+table\s+(.+?)\s+to\s+([^;]+);/gis;
+  // Apply grants and revokes in file order, so a later migration can take a
+  // privilege back.
+  const pattern =
+    /(grant|revoke)\s+([a-z,\s]+?)\s+on\s+table\s+(.+?)\s+(?:to|from)\s+([^;]+);/gis;
   for (const match of sql.matchAll(pattern)) {
-    const roles = match[3].split(',').map((value) => value.trim().toLowerCase());
+    const roles = match[4].split(',').map((value) => value.trim().toLowerCase());
     if (!roles.includes(role)) continue;
-    const privileges = match[1]
+    const revoke = match[1].toLowerCase() === 'revoke';
+    const privileges = match[2]
       .split(',')
-      .map((value) => value.trim().toLowerCase() as TablePrivilege);
-    const tables = match[2]
+      .map((value) => value.trim().toLowerCase())
+      .flatMap((value): TablePrivilege[] =>
+        value.startsWith('all') ? ['select', 'insert', 'update', 'delete'] : [value as TablePrivilege],
+      );
+    const tables = match[3]
       .split(',')
       .map((value) => value.trim().replace(/^public\./i, ''));
     for (const table of tables) {
       const existing = grants[table] ?? new Set<TablePrivilege>();
-      privileges.forEach((privilege) => existing.add(privilege));
-      grants[table] = existing;
+      privileges.forEach((privilege) =>
+        revoke ? existing.delete(privilege) : existing.add(privilege),
+      );
+      if (existing.size > 0) grants[table] = existing;
+      else delete grants[table];
     }
   }
   return grants;

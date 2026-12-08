@@ -10,13 +10,11 @@ import type { MsrRow } from '@/dash/types';
 import type { ScoutRow } from '@/dash/useEventData';
 
 const listRoster = vi.fn();
-const addScouter = vi.fn();
 const setScouterHidden = vi.fn();
 const deleteRosterScouter = vi.fn();
 
 vi.mock('@/roster/rosterClient', () => ({
   listRoster: (opts?: { includeHidden?: boolean }) => listRoster(opts),
-  addScouter: (name: string) => addScouter(name),
   setScouterHidden: (name: string, hidden: boolean) => setScouterHidden(name, hidden),
   deleteRosterScouter: (name: string) => deleteRosterScouter(name),
 }));
@@ -99,7 +97,6 @@ beforeEach(() => {
     { id: 'a', name: 'Alice', hidden: false },
     { id: 'b', name: 'Bob', hidden: false },
   ]);
-  addScouter.mockReset().mockResolvedValue(undefined);
   setScouterHidden.mockReset().mockResolvedValue(undefined);
   deleteRosterScouter.mockReset().mockResolvedValue(undefined);
   useEventScoutsMock.mockReset().mockReturnValue(querySuccess(scouts));
@@ -223,26 +220,11 @@ describe('ScoutersTab (unified)', () => {
     expect(pitTeams.textContent).toContain('1678');
   });
 
-  it('adds a scouter and refreshes', async () => {
+  it('has no way to add a name by hand', async () => {
     renderTab();
     await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument());
-    listRoster.mockResolvedValueOnce([
-      { id: 'a', name: 'Alice', hidden: false },
-      { id: 'b', name: 'Bob', hidden: false },
-      { id: 'c', name: 'Carol', hidden: false },
-    ]);
-    fireEvent.change(screen.getByTestId('roster-name-input'), { target: { value: 'Carol' } });
-    fireEvent.click(screen.getByTestId('roster-add-btn'));
-    await waitFor(() => expect(addScouter).toHaveBeenCalledWith('Carol'));
-    await waitFor(() => expect(screen.getByText('Carol')).toBeInTheDocument());
-  });
-
-  it('does not add a blank name', async () => {
-    renderTab();
-    await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument());
-    fireEvent.change(screen.getByTestId('roster-name-input'), { target: { value: '  ' } });
-    fireEvent.click(screen.getByTestId('roster-add-btn'));
-    expect(addScouter).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('roster-name-input')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /add scouter/i })).not.toBeInTheDocument();
   });
 
   it('opens a profile with stats on click', async () => {

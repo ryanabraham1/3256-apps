@@ -7,8 +7,8 @@
 //
 // Now it's ONE list keyed by name, merging the persistent roster with the
 // active event's `scout` rows. For each scouter you get their report count and
-// a tap-through profile, plus three team-wide actions:
-//   • Add    — add a name to the roster.
+// a tap-through profile, plus two team-wide actions (names are added only when
+// someone signs in with 3256 Tools):
 //   • Hide   — keep all reports but drop the name from the "Who are you?" picker
 //              and from new assignment seeding (reversible).
 //   • Delete — permanently remove the name and ALL their reports, everywhere.
@@ -16,11 +16,10 @@
 // once an event is set.
 import { formatTeam } from '@/lib/teamKey';
 import { Link } from 'react-router-dom';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Trash2,
-  Plus,
   Users,
   UserCheck,
   ClipboardList,
@@ -35,12 +34,9 @@ import {
 } from 'lucide-react';
 import {
   listRoster,
-  addScouter,
   setScouterHidden,
   deleteRosterScouter,
 } from '@/roster/rosterClient';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
   Card,
   CardContent,
@@ -492,8 +488,7 @@ export default function ScoutersTab(props: ScoutersTabProps): JSX.Element {
   // Persistent roster (includes hidden so the panel can manage them).
   const [roster, setRoster] = useState<{ name: string; hidden: boolean }[]>([]);
   const [rosterError, setRosterError] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [busyKey, setBusyKey] = useState<string | null>(null); // name acting on, or '__add__'
+  const [busyKey, setBusyKey] = useState<string | null>(null); // name acting on
   const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -653,23 +648,6 @@ export default function ScoutersTab(props: ScoutersTabProps): JSX.Element {
   const scoutName = (id: string | null | undefined): string =>
     id ? nameById.get(id) ?? '(unknown)' : 'unassigned';
 
-  async function onAdd(e?: FormEvent): Promise<void> {
-    e?.preventDefault();
-    const trimmed = name.trim();
-    if (busyKey || trimmed.length === 0) return;
-    setBusyKey('__add__');
-    setActionError(null);
-    try {
-      await addScouter(trimmed);
-      setName('');
-      await refreshRoster();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Failed to add scouter.');
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
   async function invalidateEvent(): Promise<void> {
     if (!eventKey) return;
     await Promise.all([
@@ -713,7 +691,7 @@ export default function ScoutersTab(props: ScoutersTabProps): JSX.Element {
 
   return (
     <div data-testid="dash-scouters" className="flex flex-col gap-4 text-foreground">
-      <div className="lead-page-heading"><div><h1>Scouters</h1><p>Roster, coverage and assignments{eventKey ? ` for ${eventKey}` : ''}</p></div><div className="flex items-center gap-2"><Button variant="outline" onClick={() => document.querySelector<HTMLInputElement>('[data-testid="roster-name-input"]')?.focus()}>Add scouter</Button><Link className="lead-primary-action" to="/dashboard?tab=settings#assignments">Manage assignments</Link></div></div>
+      <div className="lead-page-heading"><div><h1>Scouters</h1><p>Roster, coverage and assignments{eventKey ? ` for ${eventKey}` : ''}</p></div><div className="flex items-center gap-2"><Link className="lead-primary-action" to="/dashboard?tab=settings#assignments">Manage assignments</Link></div></div>
       {eventKey && !eventLoading && scouterStats ? <div className="lead-scouter-summary"><ScouterLoadCard stats={scouterStats} pits={pitsQuery.data?.size ?? 0} /></div> : null}
       {eventKey ? <section id="coverage" className="lead-coverage"><div className="flex items-center justify-between gap-3"><h2>Coverage · next 6 matches</h2><span className="text-xs text-muted-foreground"><span className="text-success">■</span> Assigned　<span className="text-warning">□</span> Open</span></div><div className="lead-coverage-grid">{matches.filter(isUnplayed).slice(0, 6).map((match) => {
         const seats = ['red', 'blue'].flatMap(color => [1, 2, 3].map(station => assignmentRows.some(a => a.match_key === match.match_key && a.alliance_color === color && a.station === station && a.scout_id != null)));
@@ -749,25 +727,9 @@ export default function ScoutersTab(props: ScoutersTabProps): JSX.Element {
           <CardTitle className="text-foreground">Scouters ({unified.length})</CardTitle>
         </CardHeader>
         <CardContent className={cn(CARD_PAD_PHONE, "flex flex-col gap-4")}>
-          <form className="flex flex-wrap items-center gap-3" onSubmit={(e) => void onAdd(e)}>
-            <Input
-              data-testid="roster-name-input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Scouter name"
-              autoComplete="off"
-              className="h-14 flex-1 min-w-[12rem] text-lg"
-            />
-            <Button
-              type="submit"
-              size="big"
-              data-testid="roster-add-btn"
-              disabled={busyKey != null || name.trim().length === 0}
-              className="w-full sm:w-auto"
-            >
-              <Plus /> Add
-            </Button>
-          </form>
+          <p className="text-sm text-muted-foreground">
+            Scouters appear here when they sign in with 3256 Tools.
+          </p>
 
           {rosterError ? (
             <p data-testid="roster-error" className="text-sm text-destructive">

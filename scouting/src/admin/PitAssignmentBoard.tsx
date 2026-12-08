@@ -217,7 +217,7 @@ export function PitAssignmentBoard({
       const activePool = await ensurePool();
       if (currentEventKey.current !== requestEventKey) return;
       if (!activePool.length) {
-        setError('No scouters on the roster yet. Add scouters in the Roster tab first.');
+        setError('No scouters on the roster yet. Scouters are added when they sign in with 3256 Tools.');
         return;
       }
       const next: Record<number, string[]> = {};
@@ -248,7 +248,7 @@ export function PitAssignmentBoard({
       const activePool = await ensurePool();
       if (currentEventKey.current !== requestEventKey) return;
       if (!activePool.length) {
-        setError('No scouters on the roster yet. Add scouters in the Roster tab first.');
+        setError('No scouters on the roster yet. Scouters are added when they sign in with 3256 Tools.');
         return;
       }
       const next: Record<number, string[]> = {};

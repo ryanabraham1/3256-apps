@@ -54,7 +54,8 @@ export async function setActiveEvent(admin: SupabaseClient, eventKey: string): P
 /** Ensure a roster name exists (idempotent — ignores duplicate 23505). */
 export async function ensureRosterName(admin: SupabaseClient, name: string): Promise<void> {
   // Unique index is on lower(name) (expression index) — on_conflict can't target it;
-  // plain insert and tolerate the duplicate, mirroring the app's addScouter.
+  // plain insert and tolerate the duplicate. Needs the service-role client: the
+  // browser can no longer add roster names (only a 3256 Tools sign-in does).
   const { error } = await admin.from('scouter_roster').insert({ name });
   if (error && error.code !== '23505') {
     throw new Error(`ensureRosterName failed: ${error.message}`);

@@ -449,7 +449,7 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
         if (currentEventKey.current !== requestEventKey) return;
         setPool(seeded);
         if (seeded.length === 0) {
-          setError('No scouters on the roster yet. Add scouters in the Roster tab first.');
+          setError('No scouters on the roster yet. Scouters are added when they sign in with 3256 Tools.');
           return;
         }
         generateFrom(seeded);
@@ -479,7 +479,7 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
         if (currentEventKey.current !== requestEventKey) return;
         setPool(seeded);
         if (seeded.length === 0) {
-          setError('No scouters on the roster yet. Add scouters in the Roster tab first.');
+          setError('No scouters on the roster yet. Scouters are added when they sign in with 3256 Tools.');
           return;
         }
       } catch (err) {

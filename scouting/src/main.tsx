@@ -8,7 +8,11 @@ import App from './App';
 import { registerPwa } from './pwa/registerPwa';
 import { ensureAnonSession } from './auth/ensureAnonSession';
 import { supabase } from './lib/supabase';
+import { clearPickerAccounts } from './auth/clearPickerAccounts';
 import './index.css';
+
+// Forget name-picker identities from before 3256 Tools sign-in (once per device).
+clearPickerAccounts();
 
 function mount(): void {
   ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(

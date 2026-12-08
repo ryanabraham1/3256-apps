@@ -46,3 +46,17 @@ that person signs in again ("Sign in again" on the dashboard) for it to take eff
 4. Last, after both frontends are live and a sign-in works: push
    `20261208170100_select_scouter_requires_tools_sign_in.sql`, which makes `select_scouter`
    refuse names a device didn't sign in as.
+
+## Accounts come only from 3256 Tools
+
+Migration `20261208200000_tools_only_accounts.sql` removed the name-picker accounts: roster
+names nobody had signed in with, empty `scout` rows, and every device still bound to a picked
+name. `scout` rows that hold reports or assignments were kept so past events still show who
+scouted what. The browser can no longer add roster names; only `complete_tools_sign_in` does,
+when someone signs in. Leads can still hide or delete names in the Scouters panel.
+
+On each device, the first start of this build clears the old picked name and cached scout
+identities (`src/auth/clearPickerAccounts.ts`) and keeps the 3256 Tools sign-in and all saved
+reports. Devices still on an older build pick up the new one through the normal update check
+(on launch and hourly) and reload automatically once they're online and not in the middle of
+entering data.

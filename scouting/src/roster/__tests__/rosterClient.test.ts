@@ -21,7 +21,6 @@ vi.mock('@/lib/supabase', () => ({
 
 import {
   listRoster,
-  addScouter,
   removeScouter,
   setScouterHidden,
   deleteRosterScouter,
@@ -57,31 +56,6 @@ describe('rosterClient', () => {
       { id: '1', name: 'Ada', hidden: false },
       { id: '2', name: 'Bob', hidden: true },
     ]);
-  });
-
-  it('addScouter trims and inserts', async () => {
-    insertMock.mockResolvedValue({ error: null });
-    await addScouter('  Grace  ');
-    expect(insertMock).toHaveBeenCalledWith({ name: 'Grace' });
-  });
-
-  it('addScouter ignores blank names', async () => {
-    await addScouter('   ');
-    expect(insertMock).not.toHaveBeenCalled();
-  });
-
-  it('addScouter swallows a unique-violation and UN-HIDES the existing name', async () => {
-    // Re-adding a name that already exists (and may be hidden) should bring it
-    // back into the picker rather than silently no-op.
-    insertMock.mockResolvedValue({ error: { code: '23505', message: 'dup' } });
-    rpcMock.mockResolvedValue({ error: null });
-    await expect(addScouter('Ada')).resolves.toBeUndefined();
-    expect(rpcMock).toHaveBeenCalledWith('set_roster_hidden', { p_name: 'Ada', p_hidden: false });
-  });
-
-  it('addScouter throws on other errors', async () => {
-    insertMock.mockResolvedValue({ error: { code: '500', message: 'boom' } });
-    await expect(addScouter('Ada')).rejects.toThrow('boom');
   });
 
   it('removeScouter deletes by id', async () => {
