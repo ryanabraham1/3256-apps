@@ -187,9 +187,24 @@ export function messageUrl(guildId: string, channelId: string, messageId: string
   return `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
 }
 
-/** The update body for a cross-posted message: the (edited) text plus a link back to it. */
-export function crossPostBody(text: string, url: string) {
-  return `${text.trim()}\n\n[View on Discord](${url})`;
+/** A Discord attachment, as it arrives in an interaction's resolved message. */
+export type DiscordAttachment = { id: string; filename: string; url: string; size: number; content_type?: string };
+/** An attachment saved on 3256tools: where the site serves it, and whether to show it inline. */
+export type SavedFile = { name: string; href: string; image: boolean };
+
+/** Markdown for saved attachments: images shown inline, other files as links. */
+export function filesMarkdown(files: SavedFile[]) {
+  return files
+    .map((f) => {
+      const name = f.name.replace(/[[\]\\]/g, "\\$&");
+      return f.image ? `![${name}](${f.href})` : `[📎 ${name}](${f.href})`;
+    })
+    .join("\n\n");
+}
+
+/** The update body for a cross-posted message: its text and files, then a link back to it. */
+export function crossPostBody(text: string, url: string, files: SavedFile[] = []) {
+  return [text.trim(), filesMarkdown(files), `[View on Discord](${url})`].filter(Boolean).join("\n\n");
 }
 
 export type ProjectChoice = { id: string; title: string; status?: string };
@@ -199,16 +214,25 @@ export function projectChoices(projects: ProjectChoice[]) {
   return projects.slice(0, 25).map((p) => ({ name: p.title.slice(0, 100) || "Untitled", value: p.id }));
 }
 
-export function postModal(customId: string, projects: ProjectChoice[], text: string) {
+/**
+ * "Post to 3256tools" form: only the project to post to. The message is posted as written
+ * (formatting, images and files), so the form just previews it.
+ */
+export function postModal(customId: string, projects: ProjectChoice[], text: string, fileCount = 0) {
+  const body = text.trim();
+  const preview = body.length > 1500 ? `${body.slice(0, 1500)}…` : body;
+  const files = fileCount ? `-# + ${fileCount} attachment${fileCount === 1 ? "" : "s"}` : "";
   return {
     type: 9,
     data: {
       custom_id: customId,
       title: "Post to 3256tools",
       components: [
+        { type: 10, content: [preview, files].filter(Boolean).join("\n") || "-# (no text)" },
         {
           type: 18,
           label: "Project",
+          description: "The whole message is posted, with a link back to it.",
           component: {
             type: 3,
             custom_id: "project",
@@ -218,19 +242,6 @@ export function postModal(customId: string, projects: ProjectChoice[], text: str
               value: p.id,
               ...(p.status ? { description: p.status.slice(0, 100) } : {}),
             })),
-          },
-        },
-        {
-          type: 18,
-          label: "Update",
-          description: "Edit before posting if you like. A link back to the message is added.",
-          component: {
-            type: 4,
-            custom_id: "text",
-            style: 2,
-            max_length: 4000,
-            required: true,
-            ...(text.trim() ? { value: text.slice(0, 4000) } : {}),
           },
         },
       ],
@@ -314,6 +325,11 @@ export function publicReply(content: string) {
 /** A reply only the person who used the command sees. Mentions never ping anyone. */
 export function reply(content: string) {
   return { type: 4, data: { content: content.slice(0, 2000), flags: EPHEMERAL, allowed_mentions: { parse: [] } } };
+}
+
+/** "Thinking…" for work that takes longer than Discord's 3 seconds; the reply is edited in later. */
+export function deferredReply() {
+  return { type: 5, data: { flags: EPHEMERAL } };
 }
 
 type ModalComponent = { type: number; custom_id?: string; value?: string; values?: string[] };

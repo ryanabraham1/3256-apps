@@ -14,6 +14,11 @@ const OTHER_USER = { id: "100000000000000002", username: "someone-else" };
 const GUILD = "200000000000000001";
 const CHANNEL = "300000000000000001";
 const PROJECT = { id: "e2e00000-0000-4000-8000-0000000000f1", title: "E2E Drivetrain" };
+/** A 1×1 PNG, as an attached image. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
 let browser;
 let base;
 let catcher;
@@ -30,6 +35,11 @@ async function postsTo(channel, match = () => true, count = 1) {
 before(async () => {
   base = e2eEnv().baseUrl;
   catcher = http.createServer((req, res) => {
+    // Stands in for Discord's CDN: a message's attachments.
+    if (req.method === "GET" && req.url.startsWith("/api/files/")) {
+      if (req.url.endsWith("missing.png")) return res.writeHead(404).end();
+      return res.writeHead(200, { "Content-Type": "image/png" }).end(PNG);
+    }
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
@@ -142,34 +152,75 @@ test("/update suggests projects and posts as the linked member", async () => {
   assert.deepEqual(await updates(), [{ body: "Swerve modules mounted", actor: "E2E Tester", actor_id: member_id }]);
 });
 
-test("Post to 3256tools cross-posts a message through the modal", async () => {
-  const message = { id: "400000000000000001", content: "Belly pan cut and deburred", author: OTHER_USER };
+/** Opens the Post to 3256tools form on a message and submits it for the e2e project. */
+async function postMessage(message) {
   const { json: modal } = await discord({
     type: 2,
     data: { type: 3, name: "Post to 3256tools", target_id: message.id, resolved: { messages: { [message.id]: message } } },
   });
   assert.equal(modal.type, 9);
-  const [select, text] = modal.data.components.map((c) => c.component);
-  assert.ok(select.options.some((o) => o.value === PROJECT.id));
-  assert.equal(text.value, message.content);
-
+  const [preview, label] = modal.data.components;
+  assert.ok(label.component.options.some((o) => o.value === PROJECT.id));
   const { json } = await discord({
     type: 5,
+    application_id: "500000000000000001",
+    token: "e2e-interaction-token",
     data: {
       custom_id: modal.data.custom_id,
-      components: [
-        { type: 18, component: { type: 3, custom_id: "project", values: [PROJECT.id] } },
-        { type: 18, component: { type: 4, custom_id: "text", value: "Belly pan cut and deburred (edited)" } },
-      ],
+      components: [preview, { type: 18, component: { type: 3, custom_id: "project", values: [PROJECT.id] } }],
     },
   });
+  return { preview, json };
+}
+
+test("Post to 3256tools posts the whole message, formatting and all", async () => {
+  const message = { id: "400000000000000001", content: "**Belly pan** cut\nand deburred", author: OTHER_USER };
+  const { preview, json } = await postMessage(message);
+  assert.equal(preview.content, message.content, "the form previews the message instead of asking for text");
   assert.match(json.data.content, /Posted to/);
   const last = (await updates()).at(-1);
   assert.equal(
     last.body,
-    `Belly pan cut and deburred (edited)\n\n[View on Discord](https://discord.com/channels/${GUILD}/${CHANNEL}/${message.id})`,
+    `**Belly pan** cut  \nand deburred\n\n[View on Discord](https://discord.com/channels/${GUILD}/${CHANNEL}/${message.id})`,
   );
   assert.equal(last.actor, "E2E Tester", "the author isn't linked, so it's credited to whoever posted it");
+});
+
+test("Post to 3256tools copies a message's images onto the site", async () => {
+  const cdn = `http://127.0.0.1:${process.env.E2E_WEBHOOK_PORT}/api/files`;
+  const message = {
+    id: "400000000000000002",
+    content: "Intake mounted",
+    author: OTHER_USER,
+    attachments: [
+      { id: "1", filename: "intake.png", url: `${cdn}/intake.png`, size: PNG.length, content_type: "image/png" },
+      { id: "2", filename: "gone.png", url: `${cdn}/missing.png`, size: 10, content_type: "image/png" },
+      { id: "3", filename: "evil.png", url: "https://example.com/evil.png", size: 10, content_type: "image/png" },
+    ],
+  };
+  posted.length = 0;
+  const { preview, json } = await postMessage(message);
+  assert.equal(preview.content, "Intake mounted\n-# + 3 attachments");
+  assert.equal(json.type, 5, "copying files is deferred past Discord's 3 seconds");
+
+  const [edit] = await postsTo("api/webhooks/500000000000000001/e2e-interaction-token/messages/@original");
+  assert.match(edit.content, /Posted to \*\*E2E Drivetrain\*\*/);
+  assert.match(edit.content, /2 attachments couldn't be copied/, "missing files and files off Discord's CDN are skipped");
+  const body = (await updates()).at(-1).body;
+  const [, href] = /^Intake mounted\n\n!\[intake\.png\]\((\/api\/work\/files\/discord-[a-f0-9]{64})\)\n\n\[View on Discord\]/.exec(body) ?? [];
+  assert.ok(href, body);
+
+  // Signed-in teammates can open the copy; nobody else can.
+  assert.notEqual((await fetch(`${base}${href}`, { redirect: "manual" })).status, 200);
+  const context = await browser.newContext({ baseURL: base });
+  try {
+    await context.addCookies(await testUserCookies());
+    const res = await context.request.get(href);
+    assert.equal(res.status(), 200);
+    assert.deepEqual(await res.body(), PNG);
+  } finally {
+    await context.close();
+  }
 });
 
 const command = (name, options = [], extra = {}) => ({

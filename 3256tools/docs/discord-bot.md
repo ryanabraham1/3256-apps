@@ -5,11 +5,18 @@ Teammates post a project update to 3256tools without leaving Discord:
 - **`/update project:<pick> text:<update>`**: the project autocompletes from active projects
   (open ones first). The bot's reply is private; the update goes to the updates webhook
   channel (`DISCORD_WEBHOOK_URL`) like one posted on the site, so the team sees it there.
-- **Right-click a message → Apps → Post to 3256tools**: a form opens with the message text
-  (editable, mentions shown as names) and a project list (the 25 most recently changed active
-  projects). The update gets a "View on Discord" link back to the message. It's credited to
-  the message's author when their Discord account is linked, otherwise to whoever posted it.
-  Attachments aren't copied (Discord's file links expire); the link back reaches them.
+- **Right-click a message → Apps → Post to 3256tools**: the easiest way. Write a normal message
+  (any formatting, images, files), then post it: the form previews it and only asks for the
+  project (the 25 most recently changed active projects). The whole message is posted as
+  written, with a "View on Discord" link back to it. It's credited to the message's author
+  when their Discord account is linked, otherwise to whoever posted it.
+- Attachments (up to 10, 25 MB each) are copied into the private `work-imports` bucket
+  (`discord/<sha256>`, `lib/discord-posts.ts`), because Discord's file links expire. Images
+  show inline in the update, other files as links; both are served to signed-in users only by
+  `/api/work/files/discord-<sha256>`. Only files on Discord's CDN are fetched. Copying can take
+  longer than Discord's 3-second limit, so the bot answers "thinking…" and edits in the result.
+- While the form is open the message waits in the same bucket (`discord/pending/`); a form
+  that's closed without posting leaves that small file behind.
 - A message cross-posted with **Post to 3256tools** is **not** sent to the updates webhook:
   it's already in Discord, so it would only repeat. Site updates and `/update` are.
 - Discord formatting carries over (`discordToMarkdown` in `lib/discord.ts`): bold, italics,
@@ -66,6 +73,8 @@ browser session (`lib/work-session.ts`).
   robot issues, batteries). Tasks go through `mutate_work_authenticated`, the same database
   function the site's saves use; batteries through `lib/battery-state.ts`, shared with the
   battery pages.
+- `lib/discord-posts.ts`: the message waiting while its form is open, attachment copies, and
+  editing a deferred reply.
 - `app/discord/link/page.tsx` + `app/discord-actions.ts`: the link page.
 - `work_access.discord_id` (migration `20261207170000_work_discord_link.sql`) stores the link.
 - Link tokens are HMAC-signed with a key derived from `SUPABASE_SERVICE_ROLE_KEY`.
