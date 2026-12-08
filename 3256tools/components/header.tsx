@@ -455,7 +455,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
                 <circle cx="12" cy="8" r="3.5" /><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1" />
               </svg>
             </button>
-            <div ref={account} id={accountId} popover="auto" className="account-popover card p-2 w-48">
+            <div ref={account} id={accountId} popover="auto" className="account-popover card p-2">
               <Link href="/learn" prefetch={false} className="account-action" onClick={() => account.current?.hidePopover()} aria-current={learnApp ? "page" : undefined}>
                 Tutorials
               </Link>

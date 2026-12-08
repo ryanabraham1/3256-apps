@@ -197,7 +197,13 @@ body {
 }
 .theme-toggle:hover { background: var(--paper); }
 
-.account-popover { position: fixed; margin: 0; }
+.account-popover {
+  position: fixed;
+  margin: 0;
+  width: max-content;
+  min-width: min(12rem, calc(100vw - 1rem));
+  max-width: calc(100vw - 1rem);
+}
 .account-action {
   display: flex;
   align-items: center;
@@ -211,6 +217,7 @@ body {
   text-align: left;
 }
 .account-action:hover, .account-action[aria-current="page"] { background: var(--neutral-soft); }
+.account-action svg { flex-shrink: 0; }
 
 .tile {
   border: 1px solid var(--line);

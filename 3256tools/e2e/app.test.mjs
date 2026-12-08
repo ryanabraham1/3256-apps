@@ -138,8 +138,15 @@ test("Phone: account controls, battery search and competition mode fit on Batter
     await account.click();
     await page.getByRole("link", { name: "Tutorials", exact: true }).waitFor();
     await page.getByRole("button", { name: "Sign out", exact: true }).waitFor();
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
-    await page.getByRole("button", { name: "Switch to light mode" }).waitFor();
+    for (const name of ["Switch to dark mode", "Switch to light mode"]) {
+      const theme = page.getByRole("button", { name, exact: true });
+      assert.equal(await theme.evaluate((button) => {
+        const label = document.createRange();
+        label.selectNode(button.lastChild);
+        return label.getClientRects().length;
+      }), 1, `${name} fits on one line at 320px`);
+      await theme.click();
+    }
     await page.keyboard.press("Escape");
     await page.getByRole("link", { name: "Tutorials", exact: true }).waitFor({ state: "hidden" });
     await comp.click();
