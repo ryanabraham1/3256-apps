@@ -26,6 +26,9 @@ text, aria-label and role.
 `/members`, "History" → `/practices`, "Reports" → `/reports`. Footer: role label and "Sign out".
 `/dashboard` has no nav link.
 
+Tapping a link shows a grey outline of a page (`role="status"`, "Loading", from
+`src/app/(app)/loading.tsx`) until the real page arrives.
+
 ## Pages (all need sign-in)
 
 | Path | What it is | Working looks like |
