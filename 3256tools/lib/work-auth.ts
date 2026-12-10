@@ -61,25 +61,21 @@ export const getWorkUser = cache(async (): Promise<WorkUser | null> => {
     !user.identities?.some((i) => i.provider === "google")
   )
     return null;
+  // Every page and save waits on this, so the member's name comes back in the same request.
   const { data: access, error: accessError } = await supabaseAdmin()
     .from("work_access")
-    .select("*")
+    .select("*,member:work_items(title,kind)")
     .eq("email", user.email.toLowerCase())
     .eq("user_id", user.id)
     .eq("disabled", false)
     .single();
   if (accessError || !access?.member_id) return null;
-  const { data: member } = await supabaseAdmin()
-    .from("work_items")
-    .select("title")
-    .eq("id", access.member_id)
-    .eq("kind", "member")
-    .single();
+  const member = access.member as { title: string; kind: string } | null | undefined;
   return {
     email: user.email,
     role: access.role,
     memberId: access.member_id,
-    name: member?.title || user.email,
+    name: (member?.kind === "member" && member.title) || user.email,
     userId: user.id,
     scoutingLead: access.scouting_lead === true,
   };

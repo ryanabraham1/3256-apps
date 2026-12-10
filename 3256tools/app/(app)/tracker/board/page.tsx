@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { getMaterials, getUnits } from "@/lib/fab-data";
-import { getDesigns, getMachines, getPartFiles, getParts, getPartsSettings, getPerson } from "@/lib/parts-data";
+import { getDesigns, getMachines, getPartFileCounts, getParts, getPartsSettings, getPerson } from "@/lib/parts-data";
 import { checkPart } from "@/lib/dfm";
+import { svgPath } from "@/lib/geom";
 import { sizeLabel } from "@/lib/fab";
 import { isMade } from "@/lib/parts";
 import { PartsBoard, type BoardPart } from "@/components/parts-board";
@@ -10,20 +11,18 @@ import { PageHead, UnitsToggle } from "@/components/fab-ui";
 export const dynamic = "force-dynamic";
 
 export default async function PartsPage() {
-  const [parts, designs, materials, machines, settings, files, units, person] = await Promise.all([
+  const [parts, designs, materials, machines, settings, fileCount, units, person] = await Promise.all([
     getParts(),
     getDesigns({ includeArchived: true }),
     getMaterials({ includeArchived: true }),
     getMachines(),
     getPartsSettings(),
-    getPartFiles(),
+    getPartFileCounts(),
     getUnits(),
     getPerson(),
   ]);
   const matById = new Map(materials.map((m) => [m.id, m]));
   const designById = new Map(designs.map((d) => [d.id, d]));
-  const fileCount = new Map<string, number>();
-  for (const f of files) fileCount.set(f.part_id, (fileCount.get(f.part_id) ?? 0) + 1);
 
   const board: BoardPart[] = parts
     .filter((p) => isMade(p) && (!p.design_id || !designById.get(p.design_id)?.archived))
@@ -50,8 +49,9 @@ export default async function PartsPage() {
         material: material ? `${material.material} ${sizeLabel(material)}` : p.material_text,
         materialId: material?.id ?? null,
         size: [p.size_l_mm, p.size_w_mm, p.size_t_mm],
-        // thumbnails only for outlines small enough to ship to every phone
-        outline: p.geometry && segs <= 400 ? { loops: p.geometry.loops, width: p.geometry.width, height: p.geometry.height } : null,
+        // thumbnails only for outlines small enough to ship to every phone, as the path to draw
+        // (a fraction of the size of the full-precision outline)
+        outline: p.geometry && segs <= 400 ? { path: svgPath(p.geometry.loops), width: p.geometry.width, height: p.geometry.height } : null,
         dfm: { level: dfm.level, unchecked: dfm.unchecked, best: dfm.best?.machine.name ?? null },
         files: fileCount.get(p.id) ?? 0,
       };

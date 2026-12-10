@@ -7,7 +7,6 @@ import { addPart, assignPart, setPartStatus, updatePart } from "@/app/parts-acti
 import { KIND_HINT, KIND_LABEL, PART_KINDS, trackerOf, type PartKind } from "@/lib/parts";
 import { isDone, priorityLabel, STATUS_LABEL, STATUS_TONE, STATUSES, type JobStatus } from "@/lib/tracker";
 import type { Level } from "@/lib/dfm";
-import type { Loop } from "@/lib/geom";
 import { materialName, type FabMaterial } from "@/lib/fab";
 import { fmtLength, type Units } from "@/lib/units";
 import { timeAgo } from "@/lib/format";
@@ -36,7 +35,7 @@ export interface BoardPart {
   material: string;
   materialId: string | null;
   size: (number | null)[];
-  outline: { loops: Loop[]; width: number; height: number } | null;
+  outline: { path: string; width: number; height: number } | null;
   dfm: { level: Level; unchecked: number; best: string | null };
   files: number;
 }
