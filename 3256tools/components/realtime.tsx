@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { pageShowsTable } from "@/lib/refresh-scope";
+import { arriveAt, noteChange, pageReread, pageShowsTable } from "@/lib/refresh-scope";
 
 const FALLBACK_REFRESH_MS = 60_000;
 const LIVE_REFRESH_MS = 15 * FALLBACK_REFRESH_MS;
@@ -19,6 +19,9 @@ const LIVE_REFRESH_MS = 15 * FALLBACK_REFRESH_MS;
  *   arrives meanwhile (your own edit's re-render already has it);
  * - the fallback timer is slow while the live pings are connected.
  *
+ * The browser also keeps pages you've just been on (staleTimes in next.config.ts). Switching
+ * back to one shows the kept copy, then re-reads it only if a ping says its data changed.
+ *
  * `renderedAt` is the server's clock when the (app) layout last rendered, which happens on a
  * refresh or after a server action, not on navigation.
  */
@@ -26,12 +29,20 @@ export function Realtime({ renderedAt }: { renderedAt: string }) {
   const router = useRouter();
   const path = usePathname();
   const pathRef = useRef(path);
-  useEffect(() => { pathRef.current = path; }, [path]);
+  useEffect(() => {
+    pathRef.current = path;
+    if (arriveAt(path) && navigator.onLine) router.refresh();
+  }, [path, router]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastRender = useRef(Date.parse(renderedAt));
   // The change a scheduled refresh is for; a newer render makes it unnecessary.
   const pendingAt = useRef<number | null>(null);
+  const shownRender = useRef(renderedAt);
   useEffect(() => {
+    if (shownRender.current !== renderedAt) {
+      shownRender.current = renderedAt;
+      pageReread(pathRef.current);
+    }
     lastRender.current = Date.parse(renderedAt);
     if (pendingAt.current !== null && lastRender.current >= pendingAt.current) {
       if (timer.current) clearTimeout(timer.current);
@@ -69,11 +80,12 @@ export function Realtime({ renderedAt }: { renderedAt: string }) {
       ?.channel("board")
       .on("broadcast", { event: "changed" }, (message) => {
         const { table, at } = (message.payload ?? {}) as { table?: string; at?: string };
-        if (!pageShowsTable(pathRef.current, table)) return;
         const changedAt = at ? Date.parse(at) : NaN;
+        // Already showing a render that started after this change (and it dropped every kept page).
+        if (lastRender.current >= changedAt) return;
+        noteChange(table);
+        if (!pageShowsTable(pathRef.current, table)) return;
         if (Number.isFinite(changedAt)) {
-          // Already showing a render that started after this change.
-          if (lastRender.current >= changedAt) return;
           pendingAt.current = Math.max(pendingAt.current ?? 0, changedAt);
         } else pendingAt.current = Infinity;
         refresh(1500);

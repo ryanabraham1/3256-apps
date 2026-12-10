@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useCompMode } from "./comp-mode";
@@ -242,6 +242,15 @@ const isStockPath = (pathname: string) => pathname === "/stock" || pathname.star
 const isTrackerPath = (pathname: string) => pathname === "/tracker" || pathname.startsWith("/tracker/");
 const isPitPath = (pathname: string) => pathname === "/pit" || pathname.startsWith("/pit/");
 
+/**
+ * Inside a nav link: marks it while its page is on the way, so a tap lights the tab up at once
+ * and the old page fades (globals.css) instead of nothing happening until the server answers.
+ */
+function LinkPending() {
+  const { pending } = useLinkStatus();
+  return <span hidden className="link-pending" data-on={pending || undefined} />;
+}
+
 export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -366,13 +375,14 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
                   key={href}
                   href={href}
                   prefetch={false}
-                  className={`flex-auto sm:flex-none min-w-9 rounded-[9px] px-0.5 min-[380px]:px-1 sm:px-3.5 flex items-center justify-center text-[13px] min-[380px]:text-[14px] sm:text-[15px] whitespace-nowrap min-h-11 sm:min-h-10 ${on ? "font-semibold" : "font-medium"}`}
+                  className={`app-tab flex-auto sm:flex-none min-w-9 rounded-[9px] px-0.5 min-[380px]:px-1 sm:px-3.5 flex items-center justify-center text-[13px] min-[380px]:text-[14px] sm:text-[15px] whitespace-nowrap min-h-11 sm:min-h-10 ${on ? "font-semibold" : "font-medium"}`}
                   style={{ background: on ? "var(--surface)" : "transparent", color: on ? "var(--ink)" : "var(--muted)", boxShadow: on ? "var(--shadow-sm)" : undefined }}
                   aria-label={label}
                   aria-current={on ? "page" : undefined}
                 >
                   <span className="hidden sm:inline">{label}</span>
                   <span className="sm:hidden">{short}</span>
+                  <LinkPending />
                 </Link>
               ))}
             </nav>
@@ -481,7 +491,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
                 <Link
                   key={n.href}
                   href={n.href}
-                  className={`text-[15px] px-3 py-2 min-h-10 inline-flex items-center rounded-[9px] whitespace-nowrap ${active ? "font-semibold" : "font-medium"}`}
+                  className={`tool-tab text-[15px] px-3 py-2 min-h-10 inline-flex items-center rounded-[9px] whitespace-nowrap ${active ? "font-semibold" : "font-medium"}`}
                   aria-label={n.accessibleLabel}
                   aria-current={active ? "page" : undefined}
                   style={{
@@ -490,6 +500,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
                   }}
                 >
                   {n.label}
+                  <LinkPending />
                 </Link>
               );
             })}
@@ -538,6 +549,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
               <Link key={n.href} href={n.href} className="tabbar-item" data-active={active} aria-label={n.accessibleLabel ?? (n.short ? n.label : undefined)} aria-current={active ? "page" : undefined}>
                 {n.icon}
                 <span>{n.short ?? n.label}</span>
+                <LinkPending />
               </Link>
             );
           })}

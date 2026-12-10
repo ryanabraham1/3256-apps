@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
+import { KEEP_PAGES_SECONDS } from "./lib/refresh-scope";
 
 const nextConfig: NextConfig = {
+  // Going back to a page you were just on shows it at once, without asking the server again.
+  // components/realtime.tsx re-reads a kept page when the database says its data has changed.
+  experimental: { staleTimes: { dynamic: KEEP_PAGES_SECONDS } },
   async rewrites() {
     return [{ source: "/advantagescope/assets", destination: "/advantagescope/asset-index.json" }];
   },

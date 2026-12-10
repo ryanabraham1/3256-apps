@@ -16,6 +16,10 @@ Issues are rendered in several places: the Tasks pages, a project's Tasks tab (`
 
 Edits made in place (status, priority, assignee, labels, archive, delete, drag on the board) go through `quick()` in `components/work/workspace.tsx`: the change shows immediately, saves in the background through the queue in `lib/work-store.ts`, and is undone with a toast if the server refuses it. Don't disable controls while a save is in flight, and don't add `revalidatePath` to `mutateWork` (it re-downloads the whole workspace on every edit; the saved rows are returned instead). Pages inside `/work` switch with `go()` (history.pushState), not `router.push`, so navigation never waits on the server.
 
+# Pages the browser keeps
+
+The browser keeps a page for 3 minutes after you leave it (`staleTimes` in `next.config.ts`), so switching back is instant. `lib/refresh-scope.ts` decides when a kept page is out of date: the database's "changed" pings name a table, and `pageShowsTable` says which pages show it. If you add a table to a page, make sure it has a `*_changed` trigger and `pageShowsTable` covers it. A save that doesn't go through a server action with `revalidatePath` must call `noteChange(table)`.
+
 # Verify before you call it done
 
 `npm run verify` (lint, typecheck, tests, build) must pass, and a change a user could see gets `npm run check:browser`. Signed-in pages are covered by the end-to-end tests (`npm run test:e2e`, see `e2e/README.md`): a local app and database with a fake test user, run on every PR by `.github/workflows/e2e.yml`. When you change a signed-in flow, add or update a test there. The repo-wide rules are in `../AGENTS.md`; the page map for browser checks is `docs/feature-map.md`.

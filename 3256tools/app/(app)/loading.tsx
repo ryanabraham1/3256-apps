@@ -1,13 +1,17 @@
+/** Any page on its way: a heading, then rows of cards. The battery board has its own (battery/loading.tsx). */
 export default function Loading() {
+  const bar = { background: "var(--line)" };
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5 animate-pulse">
-      {Array.from({ length: 5 }).map((_, i) => (
-        <div key={i} className={`flex flex-col gap-2 ${i > 0 ? "hidden md:flex" : ""}`}>
-          <div className="h-3 w-24 rounded" style={{ background: "var(--line)" }} />
-          <div className="h-24 rounded-[10px]" style={{ background: "var(--line)" }} />
-          <div className="h-24 rounded-[10px]" style={{ background: "var(--line)", opacity: 0.6 }} />
-        </div>
-      ))}
+    <div className="animate-pulse" role="status" aria-label="Loading">
+      <div className="mb-4" aria-hidden>
+        <div className="h-3 w-20 rounded mb-2.5" style={bar} />
+        <div className="h-8 w-48 rounded-md" style={bar} />
+      </div>
+      <div className="grid gap-3" aria-hidden>
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="h-16 rounded-[10px]" style={{ ...bar, opacity: 0.8 - i * 0.12 }} />
+        ))}
+      </div>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import type { WorkItem, WorkSnapshot } from "@/lib/work";
 import { applyChanges, createSaveQueue, mergeItems, type SaveReply, type SaveResult, type WorkChange } from "@/lib/work-store";
 import type { WorkUser, WorkAccess } from "@/lib/work-auth";
 import { mergeWorkDelta } from "@/lib/work-snapshot";
+import { noteChange } from "@/lib/refresh-scope";
 
 /** A full re-read this often (while the tab is open and visible) backs up the changes-only refreshes. */
 const FULL_READ_MS = 30 * 60_000;
@@ -35,6 +36,7 @@ type WorkContext = {
 };
 
 async function sendProblem(body: Record<string, unknown>): Promise<{ ok: boolean; error?: string; problem?: PitProblem }> {
+  noteChange("pit_problems"); // the pit and home pages show these too
   try {
     const response = await fetch("/api/work/robot", {
       method: "POST",
@@ -60,12 +62,20 @@ async function sendChanges(changes: WorkChange[]): Promise<SaveReply> {
 }
 
 /**
+ * The newest workspace this tab had when Work was last left. The browser keeps the Work page it
+ * loaded for a few minutes (staleTimes in next.config.ts); coming back to that copy starts from
+ * here instead, so edits made since it loaded don't briefly disappear.
+ */
+let left: { userId: string; snapshot: WorkSnapshot } | null = null;
+
+/**
  * Holds the workspace for every Work page. The server renders the first snapshot; after that this
  * re-reads it as JSON and saves with plain requests, so neither ever makes a page wait.
  */
 export function WorkProvider({ children, snapshot: rendered, user, access }: Pick<WorkContext, "snapshot" | "user" | "access"> & { children: ReactNode }) {
-  const [fetched, setFetched] = useState<WorkSnapshot | null>(null);
-  const snapshot = fetched && fetched.now > rendered.now ? fetched : rendered;
+  const [kept] = useState(() => (left?.userId === user.userId && left.snapshot.now >= rendered.now ? left.snapshot : null));
+  const [fetched, setFetched] = useState<WorkSnapshot | null>(kept);
+  const snapshot = fetched && fetched.now >= rendered.now ? fetched : rendered;
   const [saved, setSaved] = useState<Map<string, WorkItem>>(() => new Map());
   const [queued, setQueued] = useState<{ key: number; changes: WorkChange[] }[]>([]);
   const [inFlight, setInFlight] = useState(0);
@@ -75,6 +85,7 @@ export function WorkProvider({ children, snapshot: rendered, user, access }: Pic
   // The newest snapshot this browser holds, for building on with a changes-only read.
   const current = useRef(snapshot);
   useEffect(() => { current.current = snapshot; }, [snapshot]);
+  useEffect(() => { left = { userId: user.userId, snapshot: { ...snapshot, items: base } }; }, [user.userId, snapshot, base]);
   // The page's own render was a full read, so the next full one is due 30 minutes after it.
   const reading = useRef({ busy: false, again: false, fullAt: Date.parse(rendered.now) });
   const refresh = useCallback(async () => {
@@ -142,6 +153,7 @@ export function WorkProvider({ children, snapshot: rendered, user, access }: Pic
       ?.channel("board")
       .on("broadcast", { event: "changed" }, (message) => {
         const table = (message.payload as { table?: string } | undefined)?.table;
+        noteChange(table);
         if (!table || table.startsWith("work_") || table === "pit_problems") soon();
       })
       .subscribe((status) => {
@@ -172,11 +184,11 @@ export function WorkProvider({ children, snapshot: rendered, user, access }: Pic
   }, [refresh]);
 
   useEffect(() => {
-    // A page restored from the browser's back/forward cache can carry an old snapshot.
-    if (document.visibilityState === "hidden" || Date.now() - Date.parse(rendered.now) <= 30_000) return;
+    // A page the browser kept, or restored from its back/forward cache, can carry an old snapshot.
+    if (document.visibilityState === "hidden" || (!kept && Date.now() - Date.parse(rendered.now) <= 30_000)) return;
     const id = setTimeout(refresh, 0);
     return () => clearTimeout(id);
-  }, [rendered.now, refresh]);
+  }, [rendered.now, kept, refresh]);
 
   // The queue outlives renders, so it reads the latest snapshot through a ref.
   const baseRef = useRef(base);
@@ -194,6 +206,7 @@ export function WorkProvider({ children, snapshot: rendered, user, access }: Pic
       onRows: (rows) => setSaved(new Map(rows)),
     });
     const result = await queue.current(changes);
+    noteChange("work_items"); // the home page shows tasks too
     // After a refusal, re-read everything in case the server is ahead of what this browser shows.
     if (!result.ok) refresh();
     if (optimistic) setQueued((q) => q.filter((x) => x.key !== key));
