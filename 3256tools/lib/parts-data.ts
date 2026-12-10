@@ -121,6 +121,15 @@ export async function getPartFiles(partId?: string): Promise<FabPartFile[]> {
   return (data ?? []) as FabPartFile[];
 }
 
+/** How many files each part has, by part id. */
+export async function getPartFileCounts(): Promise<Map<string, number>> {
+  const { data, error } = await supabaseAdmin().from("fab_part_files").select("part_id").limit(5000);
+  if (error) throw error;
+  const counts = new Map<string, number>();
+  for (const { part_id } of data ?? []) counts.set(part_id, (counts.get(part_id) ?? 0) + 1);
+  return counts;
+}
+
 export async function getPartEvents(partId: string, limit = 50): Promise<FabPartEvent[]> {
   const { data, error } = await supabaseAdmin()
     .from("fab_part_events")

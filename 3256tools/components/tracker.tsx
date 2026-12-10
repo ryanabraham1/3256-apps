@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { addPart, autoMatchParts, cacheStl, deletePart, importSheet, saveSubsystems, setPartStatus, setPartsStatus, updatePart, updateParts } from "@/app/parts-actions";
 import { count, pickAll, pickRows } from "@/lib/pick";
@@ -205,6 +205,15 @@ function TrackerScroll({ children, className, sheetScroll = false, label, overfl
   );
 }
 
+const WIDE = "(min-width: 48rem)";
+const subscribeWide = (onChange: () => void) => {
+  const media = window.matchMedia(WIDE);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+};
+/** Whether the screen fits the sheet (Tailwind's `md`); null in the server's HTML, which carries both layouts. */
+const useWide = () => useSyncExternalStore<boolean | null>(subscribeWide, () => window.matchMedia(WIDE).matches, () => null);
+
 export function TrackerTable({
   tracker,
   parts: serverJobs,
@@ -228,6 +237,10 @@ export function TrackerTable({
   stls?: Record<string, { id: string; name: string }>;
 }) {
   const print = tracker === "print";
+  // Only the layout this screen shows is built: the other one is as big again.
+  const wide = useWide();
+  const showCards = wide !== true;
+  const showSheet = wide !== false;
   const destination = print ? "machining" : "print";
   const [status, setStatus] = useState<StatusFilter>("open");
   const [bot, setBot] = useState("");
@@ -988,8 +1001,8 @@ export function TrackerTable({
               Done, put them in the list
             </button>
           </h2>
-          {phoneRows(JUST_ADDED, justRows, "+ Another part (same as the bar above)", addFromBar)}
-          {deskTable(deskRows(JUST_ADDED, null, justRows, "+ Another part (same as the bar above)", addFromBar), false)}
+          {showCards && phoneRows(JUST_ADDED, justRows, "+ Another part (same as the bar above)", addFromBar)}
+          {showSheet && deskTable(deskRows(JUST_ADDED, null, justRows, "+ Another part (same as the bar above)", addFromBar), false)}
         </section>
       )}
 
@@ -1026,7 +1039,7 @@ export function TrackerTable({
         </Empty>
       ) : (
         <>
-          <div className="md:hidden flex flex-col gap-4">
+          {showCards && <div className="md:hidden flex flex-col gap-4">
             {groups.map(([name, rows]) => (
               <section key={name}>
                 <h2 className="eyebrow mb-2 flex items-center gap-2" style={{ color: "var(--muted)" }}>
@@ -1035,8 +1048,8 @@ export function TrackerTable({
                 {phoneRows(name, rows, `+ Add a part to ${name}`, (names) => addNames(name, rows, names))}
               </section>
             ))}
-          </div>
-          {deskTable(
+          </div>}
+          {showSheet && deskTable(
             groups.flatMap(([name, rows]) => deskRows(name, name, rows, `+ Add a part to ${name}`, (names) => addNames(name, rows, names))),
             true,
             <button type="button" className="tile tile-chip text-sm shrink-0" data-selected={allColumns} aria-pressed={allColumns} onClick={() => setAllColumns((v) => !v)}>
@@ -1519,6 +1532,16 @@ function PersonCell({ part, field, value, members, label }: { part: FabPart; fie
  */
 const OTHER = "__other__";
 
+/**
+ * A row's dropdowns hold only their current choice until someone goes to use one (points at it,
+ * presses it or tabs to it). All their choices, on every row, were over half the elements on the page. (Status keeps all of its: they set its width.)
+ */
+function useChoicesWhenUsed() {
+  const [used, setUsed] = useState(false);
+  const use = () => setUsed(true);
+  return { used, watch: { onPointerEnter: use, onPointerDown: use, onFocus: use } };
+}
+
 function DropCell({
   part,
   field,
@@ -1545,8 +1568,9 @@ function DropCell({
   const { save: saveField, errors } = useSave();
   const error = errors[`${part.id}:${field}`];
   const [typing, setTyping] = useState(false);
+  const { used, watch } = useChoicesWhenUsed();
   const shown = value;
-  const opts = shown && !choices.some((c) => c.toLowerCase() === shown.toLowerCase()) ? [shown, ...choices] : choices;
+  const opts = !used ? [shown].filter(Boolean) : shown && !choices.some((c) => c.toLowerCase() === shown.toLowerCase()) ? [shown, ...choices] : choices;
   if (typing) {
     return (
       <input
@@ -1569,6 +1593,7 @@ function DropCell({
   return (
     <select
       key={value}
+      {...watch}
       defaultValue={shown}
       aria-label={`${field} for ${part.name}`}
       className="cell"

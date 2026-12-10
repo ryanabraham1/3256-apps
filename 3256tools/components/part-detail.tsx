@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { assignPart, deleteFile, deletePart, fetchOnshapeFile, fileUploadUrl, recordFile, setPartStatus, updatePart } from "@/app/parts-actions";
 import { KIND_LABEL, needed, PART_KINDS, trackerOf, type FabDesign, type FabPart, type FabPartEvent, type FabPartFile, type PartKind } from "@/lib/parts";
+import { svgPath } from "@/lib/geom";
 import { isJobStatus, priorityLabel, PRIORITIES, STATUS_LABEL, STATUSES, type JobStatus } from "@/lib/tracker";
 import type { DfmResult } from "@/lib/dfm";
 import { sheetFabability } from "@/lib/fabable";
@@ -174,7 +175,7 @@ export function PartDetail({
               {g ? (
                 <>
                   <div className="rounded-lg p-3" style={{ background: "var(--paper)" }}>
-                    <Outline shape={g} className="w-full max-h-80" />
+                    <Outline shape={{ path: svgPath(g.loops), width: g.width, height: g.height }} className="w-full max-h-80" />
                   </div>
                   <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
                     <Stat label="Size" value={`${L(Math.min(g.width, g.height))} × ${L(Math.max(g.width, g.height))}`} />

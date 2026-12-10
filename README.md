@@ -27,3 +27,5 @@ Each app is a separate Vercel project pointed at this repo, with **Root Director
 ```bash
 git diff --quiet HEAD^ HEAD -- .
 ```
+
+The servers run in the same city as each app's database, set by `regions` in the app's `vercel.json`: `yul1` (Montréal) for `3256tools` and `cle1` (Ohio) for `attend`. A page makes several database reads in a row, so distance adds up. If a Supabase project moves, change its region here too.
