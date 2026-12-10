@@ -347,9 +347,18 @@ input[type="checkbox"] { width: 20px; height: 20px; }
 .tabbar-item svg { width: 22px; height: 22px; }
 }
 
+/* A tapped nav link whose page is still loading (LinkPending in header.tsx): it looks picked
+   straight away, the tab being left doesn't, and the old page fades if the wait is noticeable.
+   !important beats the links' inline colors. */
+.app-tab:has(> .link-pending[data-on]) { background: var(--surface) !important; color: var(--ink) !important; }
+.tool-tab:has(> .link-pending[data-on]), .tabbar-item:has(> .link-pending[data-on]) { background: var(--purple-soft) !important; color: var(--purple-dark) !important; }
+nav:has(.link-pending[data-on]) :is(.app-tab, .tool-tab, .tabbar-item)[aria-current]:not(:has(> .link-pending[data-on])) { background: transparent !important; color: var(--muted) !important; box-shadow: none !important; }
+main { transition: opacity 150ms ease-out; }
+body:has(.link-pending[data-on]) main { opacity: 0.55; transition-delay: 120ms; }
+
 @media (prefers-reduced-motion: reduce) {
   .sheet-enter, .fade-in { animation: none; }
-  .btn, .tile { transition: none; }
+  .btn, .tile, main { transition: none; }
 }
 
 @keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }

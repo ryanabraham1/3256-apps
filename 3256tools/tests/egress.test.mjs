@@ -129,3 +129,24 @@ test("pages only re-read for pings from tables they show", async () => {
   ];
   for (const [path, table, want] of cases) assert.equal(pageShowsTable(path, table), want, `${path} ← ${table}`);
 });
+
+test("a kept page is re-read only when a table it shows changed after it was read", async () => {
+  const { arriveAt, noteChange, pageReread, KEEP_PAGES_SECONDS } = await import("../lib/refresh-scope.ts");
+  const s = 1000;
+  assert.equal(arriveAt("/stock", 1 * s), false, "a first visit is read by the navigation");
+  assert.equal(arriveAt("/tracker", 2 * s), false);
+  noteChange("batteries", 3 * s);
+  assert.equal(arriveAt("/stock", 4 * s), false, "a change to another tool's table");
+  noteChange("fab_pieces", 5 * s);
+  assert.equal(arriveAt("/stock", 6 * s), true);
+  // The re-read drops every page the browser kept, so the next visit to any of them is fresh.
+  pageReread("/stock", 7 * s);
+  assert.equal(arriveAt("/stock", 8 * s), false);
+  assert.equal(arriveAt("/tracker", 9 * s), false);
+  noteChange(undefined, 10 * s);
+  assert.equal(arriveAt("/tracker", 11 * s), true, "a ping that doesn't name its table counts for every page");
+  assert.equal(arriveAt("/stock", (7 + KEEP_PAGES_SECONDS) * s), false, "too old to have been kept");
+  // Pings don't cover who has access, so People & access always re-reads.
+  assert.equal(arriveAt("/admin", 500 * s), false);
+  assert.equal(arriveAt("/admin", 501 * s), true);
+});
