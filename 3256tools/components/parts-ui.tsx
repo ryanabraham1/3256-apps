@@ -1,6 +1,5 @@
 "use client";
 
-import { svgPath, type Loop } from "@/lib/geom";
 import { initials, personHue, type FabPart } from "@/lib/parts";
 import { sheetFabability } from "@/lib/fabable";
 import { LEVEL_LABEL, LEVEL_TONE, type Level } from "@/lib/dfm";
@@ -36,14 +35,14 @@ export function Assignees({ names, max = 3 }: { names: string[]; max?: number })
 }
 
 /** A plate's outline, drawn to fit its box. */
-export function Outline({ shape, className = "", stroke = "var(--purple)" }: { shape: { loops: Loop[]; width: number; height: number }; className?: string; stroke?: string }) {
-  if (!shape.loops.length) return null;
+export function Outline({ shape, className = "", stroke = "var(--purple)" }: { shape: { path: string; width: number; height: number }; className?: string; stroke?: string }) {
+  if (!shape.path) return null;
   const { width: w, height: h } = shape;
   const pad = Math.max(w, h) * 0.04;
   return (
     <svg viewBox={`${-pad} ${-h - pad} ${w + 2 * pad} ${h + 2 * pad}`} className={className} preserveAspectRatio="xMidYMid meet" aria-hidden>
       <g transform="scale(1,-1)">
-        <path d={svgPath(shape.loops)} fill="var(--purple-soft)" fillRule="evenodd" stroke={stroke} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+        <path d={shape.path} fill="var(--purple-soft)" fillRule="evenodd" stroke={stroke} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
       </g>
     </svg>
   );
