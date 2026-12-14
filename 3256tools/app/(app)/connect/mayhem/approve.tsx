@@ -31,7 +31,7 @@ export function ApproveMayhem({
         method: "POST",
         headers: { "content-type": "application/json" },
         cache: "no-store",
-        body: JSON.stringify({ approve, state, codeChallenge, codeChallengeMethod: "S256", redirectUri, device }),
+        body: JSON.stringify({ approve, dashboards: true, state, codeChallenge, codeChallengeMethod: "S256", redirectUri, device }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || typeof body.redirect !== "string") throw new Error(body.error || `Request failed (${response.status})`);
@@ -61,7 +61,7 @@ export function ApproveMayhem({
       </p>
       <ul className="list-disc pl-5 text-sm" style={{ color: "var(--muted)" }}>
         <li>It can list and download the team&apos;s robot logs, and upload new ones.</li>
-        <li>It cannot delete logs or change anything else on 3256 Tools.</li>
+        <li>It can sync your Studio dashboards and share them with the team when you choose. It cannot delete logs.</li>
         <li>
           It acts as {user.name} ({user.email}). Revoke it any time from Logs › Connect Mayhem.
         </li>

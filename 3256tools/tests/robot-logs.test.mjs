@@ -530,7 +530,7 @@ function memoryDB(tables = {}) {
     },
   };
 }
-const signIn = (db, user = { email: "sam@example.com", name: "Sam" }) => {
+const signIn = (db, user = { email: "sam@example.com", name: "Sam", userId: "account-1" }) => {
   const imports = {
     "server-only": {},
     "node:crypto": { createHash, randomBytes },
@@ -591,7 +591,7 @@ test("a signed-in teammate approves Mayhem; the code works once, with the right 
   const routes = signIn(db);
   const approve = (extra = {}, headers = {}) =>
     routes.authorize.POST(
-      jsonPost("https://tools.test/api/robot-logs/authorize", { approve: true, state: "s".repeat(32), codeChallenge: CHALLENGE, codeChallengeMethod: "S256", redirectUri: REDIRECT, device: "Mayhem on Pit laptop", ...extra }, headers),
+      jsonPost("https://tools.test/api/robot-logs/authorize", { approve: true, dashboards: true, state: "s".repeat(32), codeChallenge: CHALLENGE, codeChallengeMethod: "S256", redirectUri: REDIRECT, device: "Mayhem on Pit laptop", ...extra }, headers),
     );
   // Cross-site, bearer and malformed requests are refused before anything is stored.
   assert.equal((await approve({}, { origin: "https://attacker.test" })).status, 403);
@@ -637,10 +637,11 @@ test("a signed-in teammate approves Mayhem; the code works once, with the right 
   const grant = await granted.json();
   assert.match(grant.token, /^mhm_[A-Za-z0-9_-]{43}$/);
   assert.deepEqual({ ...grant.account }, { name: "Sam", email: "sam@example.com" });
-  assert.equal(grant.scope, "robot-logs");
+  assert.equal(grant.scope, "robot-logs dashboards");
   const device = db.tables.robot_log_devices.at(-1);
   assert.equal(device.kind, "sign-in");
   assert.equal(device.created_by, "sam@example.com");
+  assert.equal(device.dashboard_user_id, "account-1");
   assert.equal(device.token_hash, createHash("sha256").update(grant.token).digest("hex"));
   assert.equal((await routes.token.POST(jsonPost("https://tools.test/x", { code: third, codeVerifier: VERIFIER, redirectUri: REDIRECT }))).status, 400, "used once");
 
@@ -692,4 +693,43 @@ test("stored recordings open whether gzipped or plain, and damaged or huge archi
   assert.deepEqual(new Uint8Array(await gzip.unpackLog(bytes)), wpilog);
   assert.deepEqual(new Uint8Array(await gzip.unpackLog(wpilog.buffer)), wpilog, "plain WPILOGs pass through");
   await assert.rejects(() => gzip.unpackLog(bytes.slice(0, bytes.byteLength - 10)), /damaged/);
+});
+
+const dashboard = load("lib/robot-logs/dashboard.ts", {});
+const layout = { id: "dash-ab", name: "Main", root: { type: "pane", pane: "pane-a" }, panes: { "pane-a": { id: "pane-a", kind: "graph", signals: [{ id: "Voltage" }] } } };
+test("Studio validates a bounded view tree and rejects dangling or duplicate panes", () => {
+  assert.equal(dashboard.isDashboard(layout), true);
+  assert.equal(dashboard.isDashboard({ ...layout, panes: {} }), false);
+  assert.equal(dashboard.isDashboard({ ...layout, root: { type: "split", dir: "row", sizes: [0.5,0.5], children: [layout.root,layout.root] } }), false);
+  assert.equal(dashboard.isDashboard({ ...layout, panes: { "pane-a": { ...layout.panes["pane-a"], kind: "unknown" } } }), false);
+});
+
+test("dashboard saves enforce team access, owner and revision, including conflicts", async () => {
+  let user = null;
+  const filters = {};
+  const query = {
+    update: () => query,
+    eq: (key, value) => { filters[key] = value; return query; },
+    select: () => query,
+    maybeSingle: () => ({ data: null, error: null }),
+  };
+  const api = load("app/api/robot-logs/dashboards/route.ts", {
+    "@/lib/work-auth": { getWorkUser: async () => user },
+    "@/lib/supabase": { supabaseAdmin: () => ({ from: () => query }) },
+    "@/lib/robot-logs/access": { hashToken: () => "hash" },
+    "@/lib/robot-logs/dashboard": dashboard,
+  });
+  const id = "11111111-1111-1111-1111-111111111111";
+  const save = (headers = {}) => api.POST(new Request("https://team.example/api/robot-logs/dashboards", {
+    method: "POST", headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({ action: "save", layout, revision: 7, id, owner_id: "someone-else" }),
+  }));
+  assert.equal((await save()).status, 401);
+  user = { role: "viewer", userId: "owner" };
+  assert.equal((await save()).status, 403);
+  user.role = "member";
+  assert.equal((await save({ origin: "https://elsewhere.example" })).status, 401);
+  assert.equal((await save({ authorization: "Bearer shared-upload" })).status, 401);
+  assert.equal((await save()).status, 409);
+  assert.deepEqual(filters, { id, owner_id: "owner", revision: 7 });
 });

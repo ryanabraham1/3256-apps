@@ -53,6 +53,7 @@ export async function POST(request: Request) {
       redirect_uri: redirect,
       device_name: name,
       email: user.email,
+      dashboard_user_id: body.dashboards === true ? user.userId : null,
       name: user.name,
       expires_at: new Date(Date.now() + CODE_TTL_MS).toISOString(),
     });
