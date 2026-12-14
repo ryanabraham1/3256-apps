@@ -99,6 +99,30 @@ for (const path of PAGES) {
   });
 }
 
+test("Robot logs: Studio opens signed in with the team library, and old AdvantageScope links land there", async () => {
+  const out = await open("/logs/studio", { signedIn: false });
+  try {
+    await out.page.getByRole("button", { name: "Sign in with Google" }).waitFor();
+    assert.equal(new URL(out.page.url()).searchParams.get("next"), "/logs/studio");
+  } finally {
+    await out.close();
+  }
+  const { page, errors, close } = await open("/logs/advantagescope");
+  try {
+    await page.waitForURL(/\/studio\/index\.html$/);
+    const team = page.getByRole("region", { name: "Team logs" });
+    await team.waitFor();
+    await page.waitForFunction(() => !document.querySelector('[aria-label="Team logs"]')?.textContent?.includes("Loading…"));
+    assert.equal(await team.getByRole("link", { name: "Sign in" }).count(), 0, "Studio could not read the library while signed in");
+    await page.getByRole("heading", { name: "Open a robot log" }).waitFor();
+    assert.equal(await page.getByRole("link", { name: "Robot logs" }).getAttribute("href"), "/logs");
+    await page.screenshot({ path: shotPath("logs-studio"), fullPage: true });
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
 test("Laptop: Batteries and Tracker use the header navigation", async () => {
   for (const [route, active] of [["/battery", "Board"], ["/tracker", "Machining"]]) {
     const { page, close } = await open(route, { width: 1210, height: 916 });

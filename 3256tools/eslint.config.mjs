@@ -18,7 +18,7 @@ const eslintConfig = defineConfig([
     // Tesseract.js worker/WASM copied from node_modules by scripts/ocr-assets.mjs.
     "public/ocr/**",
     // Generated upstream viewer, copied by the prebuild script.
-    "public/advantagescope/**",
+    "public/studio/**",
   ]),
 ]);
 

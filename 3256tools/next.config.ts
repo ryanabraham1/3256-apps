@@ -16,10 +16,10 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "no-referrer" },
         ],
       },
+      { source: "/studio/assets/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      // Season field models (public/studio/ascope): their folder names carry AdvantageScope's version.
+      { source: "/studio/ascope/:name/:file", headers: [{ key: "Cache-Control", value: "public, max-age=604800" }] },
     ];
-  },
-  async rewrites() {
-    return [{ source: "/advantagescope/assets", destination: "/advantagescope/asset-index.json" }];
   },
   // The battery app moved under /battery when fab stock was added; keep old
   // bookmarks and home-screen shortcuts working. `/` itself picks the last-used
@@ -34,6 +34,8 @@ const nextConfig: NextConfig = {
       // Parts merged into the fab tracker
       { source: "/parts", destination: "/tracker/board", permanent: false },
       { source: "/parts/:path*", destination: "/tracker/:path*", permanent: false },
+      // AdvantageScope Lite was replaced by Mayhem Studio; old "Open in AdvantageScope" links keep working.
+      { source: "/logs/advantagescope", destination: "/logs/studio", permanent: false },
     ];
   },
 };
