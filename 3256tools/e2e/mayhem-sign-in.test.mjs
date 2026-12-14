@@ -66,7 +66,11 @@ test("Mayhem signs in through the team site and gets a revocable robot-logs toke
     await page.getByText("wants to read and upload robot logs for team 3256").waitFor();
     assert.equal(await page.getByLabel("Name this computer").inputValue(), "Mayhem on E2E laptop");
     await page.screenshot({ path: shotPath("connect-mayhem"), fullPage: true });
-    await page.getByRole("button", { name: "Approve" }).click();
+    const [approval] = await Promise.all([
+      page.waitForResponse(`${base}/api/robot-logs/authorize`),
+      page.getByRole("button", { name: "Approve" }).click(),
+    ]);
+    assert.equal(approval.status(), 200, "The team site rejected Mayhem approval");
     const back = await Promise.race([
       listener.hit,
       new Promise((_, fail) => setTimeout(() => fail(new Error("Approve never reached the loopback listener")), TIMEOUT).unref()),

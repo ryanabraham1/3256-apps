@@ -574,6 +574,18 @@ test("Mayhem sign-in only returns codes to a loopback callback, bound to an S256
   assert.equal(helpers.deviceName("   "), null);
 });
 
+test("Mayhem approval checks the browser's exact host and port when Next normalizes the loopback URL", async () => {
+  const { authorize } = signIn(memoryDB());
+  const cancel = (origin) => authorize.POST(jsonPost(
+    "http://localhost:3100/api/robot-logs/authorize",
+    { approve: false, state: "s".repeat(32), redirectUri: REDIRECT },
+    { host: "127.0.0.1:3100", origin },
+  ));
+  assert.equal((await cancel("http://127.0.0.1:3100")).status, 200);
+  for (const origin of ["http://localhost:3100", "http://127.0.0.1:3101", "https://127.0.0.1:3100", "null"])
+    assert.equal((await cancel(origin)).status, 403);
+});
+
 test("a signed-in teammate approves Mayhem; the code works once, with the right verifier, for five minutes", async () => {
   const db = memoryDB({ robot_log_devices: [] });
   const routes = signIn(db);

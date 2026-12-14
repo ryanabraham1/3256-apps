@@ -22,7 +22,11 @@ const json = (body: unknown, status = 200) =>
 export async function POST(request: Request) {
   if (request.headers.has("authorization")) return json({ error: "Approve from the team website" }, 403);
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return json({ error: "Cross-site request refused" }, 403);
+  // NextRequest normalizes 127.0.0.1 to localhost. Use the actual Host (including port)
+  // so the browser's exact origin must match even when the URL was normalized.
+  const url = new URL(request.url);
+  const host = request.headers.get("host") ?? url.host;
+  if (origin && origin !== `${url.protocol}//${host}`) return json({ error: "Cross-site request refused" }, 403);
   const user = await getWorkUser();
   if (!user) return json({ error: "Team sign-in required" }, 401);
   let body: Record<string, unknown>;
