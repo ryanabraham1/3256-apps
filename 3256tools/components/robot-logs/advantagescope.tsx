@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { unpackLog } from "@/lib/robot-logs/gzip";
 
 const MAX_BYTES = 250 * 1024 * 1024;
 export function AdvantageScope({ log }: { log: string | null }) {
@@ -39,8 +40,7 @@ export function AdvantageScope({ log }: { log: string | null }) {
         if (!response.ok) throw new Error("Could not download recording. Try again.");
         const size = Number(response.headers.get("content-length"));
         if (size > MAX_BYTES) throw new Error("Recording exceeds the 250 MB limit.");
-        const bytes = await response.arrayBuffer();
-        if (bytes.byteLength > MAX_BYTES) throw new Error("Recording exceeds the 250 MB limit.");
+        const bytes = await unpackLog(await response.arrayBuffer());
         const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), n => n.toString(16).padStart(2, "0")).join("");
         if (hash !== log) throw new Error("Recording integrity check failed. Try downloading again.");
         if (!controller.signal.aborted) open(bytes, info.name);

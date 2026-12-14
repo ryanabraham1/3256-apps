@@ -5,15 +5,19 @@ const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 const MAX_DEVICES = 50;
 
-/** Devices that may upload logs. Never returns tokens or their hashes. */
+/** Devices that may read and upload logs: signed-in Mayhem laptops and tokens. Never returns tokens or their hashes. */
 export async function GET(request: Request) {
   if (!(await teamRequest(request))) return json({ error: "Team sign-in required" }, 401);
   try {
-    const { data, error } = await supabaseAdmin()
-      .from("robot_log_devices")
-      .select("id,name,created_at,last_used_at")
-      .is("revoked_at", null)
-      .order("created_at", { ascending: false });
+    const list = (columns: string) =>
+      supabaseAdmin()
+        .from("robot_log_devices")
+        .select(columns)
+        .is("revoked_at", null)
+        .order("created_at", { ascending: false });
+    // Who approved each signed-in laptop, when the sign-in migration is present.
+    let { data, error } = await list("id,name,created_at,last_used_at,kind,created_by_name");
+    if (error) ({ data, error } = await list("id,name,created_at,last_used_at"));
     if (error) return json({ error: "Device tokens need the robot-log devices database migration." }, 503);
     return json({ devices: data ?? [] });
   } catch {

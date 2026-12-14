@@ -470,3 +470,214 @@ test("findings carry shared advice, a short summary and draws, like Mayhem's com
   assert.equal(shortSignalName("/Shooter/shooterMotorSupplyCurrents/3"), "Shooter · shooterMotor 3");
   assert.equal(shortSignalName("/indexer/indexerSupplyCurrentLeft"), "indexer · indexerLeft");
 });
+
+/** An in-memory stand-in for the Supabase tables the sign-in routes use. */
+function memoryDB(tables = {}) {
+  const rows = (t) => (tables[t] ??= []);
+  return {
+    tables,
+    from(table) {
+      const filters = [];
+      let op = "select",
+        patch = null,
+        added = null,
+        head = false;
+      const matching = () => rows(table).filter((r) => filters.every((f) => f(r)));
+      const run = () => {
+        if (op === "update") {
+          const hit = matching();
+          hit.forEach((r) => Object.assign(r, patch));
+          return hit;
+        }
+        if (op === "delete") {
+          const hit = matching();
+          tables[table] = rows(table).filter((r) => !hit.includes(r));
+          return hit;
+        }
+        if (op === "insert") {
+          rows(table).push(added);
+          return [added];
+        }
+        return matching();
+      };
+      const q = {
+        select(_columns, options) {
+          head = !!options?.head;
+          return q;
+        },
+        eq: (c, v) => (filters.push((r) => r[c] === v), q),
+        is: (c, v) => (filters.push((r) => (r[c] ?? null) === v), q),
+        gt: (c, v) => (filters.push((r) => r[c] > v), q),
+        lt: (c, v) => (filters.push((r) => r[c] < v), q),
+        order: () => q,
+        limit: () => q,
+        update: (values) => ((op = "update"), (patch = values), q),
+        delete: () => ((op = "delete"), q),
+        insert: (values) => ((op = "insert"), (added = { id: `00000000-0000-4000-8000-${String(rows(table).length).padStart(12, "0")}`, created_at: new Date().toISOString(), ...values }), q),
+        async maybeSingle() {
+          return { data: run()[0] ?? null, error: null };
+        },
+        async single() {
+          const data = run()[0];
+          return { data: data ?? null, error: data ? null : { message: "none" } };
+        },
+        then(resolve) {
+          const data = run();
+          resolve(head ? { count: data.length, error: null } : { data, count: data.length, error: null });
+        },
+      };
+      return q;
+    },
+  };
+}
+const signIn = (db, user = { email: "sam@example.com", name: "Sam" }) => {
+  const imports = {
+    "server-only": {},
+    "node:crypto": { createHash, randomBytes },
+  };
+  const helpers = load("lib/robot-logs/sign-in.ts", imports);
+  const a = access(false, "", db);
+  const shared = { "@/lib/supabase": { supabaseAdmin: () => db }, "@/lib/robot-logs/access": a, "@/lib/robot-logs/sign-in": helpers };
+  return {
+    helpers,
+    access: a,
+    authorize: load("app/api/robot-logs/authorize/route.ts", { ...shared, "@/lib/work-auth": { getWorkUser: async () => user } }),
+    token: load("app/api/robot-logs/token/route.ts", shared),
+    session: load("app/api/robot-logs/session/route.ts", shared),
+  };
+};
+const VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r2wlZtE5WFFPGk";
+// The same pair Mayhem's Rust test (team_auth.rs) checks.
+const CHALLENGE = "-il2H7gJJZHEmWvRTRAe3jv72DGEdp-447n8xllGyLs";
+const REDIRECT = "http://127.0.0.1:49152/callback";
+const jsonPost = (url, body, headers = {}) =>
+  new Request(url, { method: "POST", headers, body: JSON.stringify(body) });
+
+test("Mayhem sign-in only returns codes to a loopback callback, bound to an S256 challenge", () => {
+  const { helpers } = signIn(memoryDB());
+  assert.equal(helpers.s256(VERIFIER), CHALLENGE);
+  assert.equal(helpers.verifierMatches(VERIFIER, CHALLENGE), true);
+  assert.equal(helpers.verifierMatches(VERIFIER.slice(1), CHALLENGE), false);
+  assert.equal(helpers.verifierMatches("short", helpers.s256("short")), false, "RFC 7636 verifiers are 43+ characters");
+  assert.equal(helpers.loopbackRedirect(REDIRECT), REDIRECT);
+  for (const bad of [
+    "http://localhost:49152/callback",
+    "https://127.0.0.1:49152/callback",
+    "http://127.0.0.1:49152/callback?x=1",
+    "http://127.0.0.1:49152/other",
+    "http://127.0.0.1:80/callback",
+    "http://127.0.0.1.attacker.test:49152/callback",
+    "https://attacker.test/callback",
+  ])
+    assert.equal(helpers.loopbackRedirect(bad), null, bad);
+  assert.equal(helpers.deviceName("  Pit\nlaptop "), "Pitlaptop");
+  assert.equal(helpers.deviceName("   "), null);
+});
+
+test("a signed-in teammate approves Mayhem; the code works once, with the right verifier, for five minutes", async () => {
+  const db = memoryDB({ robot_log_devices: [] });
+  const routes = signIn(db);
+  const approve = (extra = {}, headers = {}) =>
+    routes.authorize.POST(
+      jsonPost("https://tools.test/api/robot-logs/authorize", { approve: true, state: "s".repeat(32), codeChallenge: CHALLENGE, codeChallengeMethod: "S256", redirectUri: REDIRECT, device: "Mayhem on Pit laptop", ...extra }, headers),
+    );
+  // Cross-site, bearer and malformed requests are refused before anything is stored.
+  assert.equal((await approve({}, { origin: "https://attacker.test" })).status, 403);
+  assert.equal((await approve({}, { authorization: "Bearer mhm_" + "x".repeat(43) })).status, 403);
+  assert.equal((await approve({ redirectUri: "https://attacker.test/callback" })).status, 400);
+  assert.equal((await approve({ codeChallengeMethod: "plain" })).status, 400);
+  assert.equal(db.tables.robot_log_auth_codes, undefined);
+  const signedOut = load("app/api/robot-logs/authorize/route.ts", {
+    "@/lib/supabase": { supabaseAdmin: () => db },
+    "@/lib/robot-logs/access": routes.access,
+    "@/lib/robot-logs/sign-in": routes.helpers,
+    "@/lib/work-auth": { getWorkUser: async () => null },
+  });
+  assert.equal((await signedOut.POST(jsonPost("https://tools.test/x", {}))).status, 401);
+
+  // Cancel sends Mayhem an error, not a code.
+  const denied = await (await approve({ approve: false })).json();
+  assert.equal(new URL(denied.redirect).searchParams.get("error"), "access_denied");
+  assert.equal(new URL(denied.redirect).searchParams.get("code"), null);
+
+  const { redirect } = await (await approve()).json();
+  const back = new URL(redirect);
+  assert.equal(back.origin + back.pathname, REDIRECT);
+  assert.equal(back.searchParams.get("state"), "s".repeat(32));
+  const code = back.searchParams.get("code");
+  assert.match(code, /^[A-Za-z0-9_-]{43}$/);
+  const [stored] = db.tables.robot_log_auth_codes;
+  assert.ok(!JSON.stringify(stored).includes(code), "only the code's hash is stored");
+  assert.ok(Date.parse(stored.expires_at) - Date.now() <= 5 * 60 * 1000);
+
+  const exchange = (body) => routes.token.POST(jsonPost("https://tools.test/api/robot-logs/token", { code, codeVerifier: VERIFIER, redirectUri: REDIRECT, ...body }));
+  assert.equal((await exchange({ redirectUri: "http://127.0.0.1:50000/callback" })).status, 400);
+  // That wrong attempt burned the code: it is single-use, right or wrong.
+  assert.equal((await exchange({})).status, 400);
+
+  // A fresh approval, exchanged properly, gives a revocable robot-logs token.
+  const fresh = new URL((await (await approve()).json()).redirect).searchParams.get("code");
+  const wrongVerifier = await routes.token.POST(jsonPost("https://tools.test/x", { code: fresh, codeVerifier: "x".repeat(43), redirectUri: REDIRECT }));
+  assert.equal(wrongVerifier.status, 400);
+  const third = new URL((await (await approve()).json()).redirect).searchParams.get("code");
+  const granted = await routes.token.POST(jsonPost("https://tools.test/x", { code: third, codeVerifier: VERIFIER, redirectUri: REDIRECT }));
+  assert.equal(granted.status, 200);
+  const grant = await granted.json();
+  assert.match(grant.token, /^mhm_[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual({ ...grant.account }, { name: "Sam", email: "sam@example.com" });
+  assert.equal(grant.scope, "robot-logs");
+  const device = db.tables.robot_log_devices.at(-1);
+  assert.equal(device.kind, "sign-in");
+  assert.equal(device.created_by, "sam@example.com");
+  assert.equal(device.token_hash, createHash("sha256").update(grant.token).digest("hex"));
+  assert.equal((await routes.token.POST(jsonPost("https://tools.test/x", { code: third, codeVerifier: VERIFIER, redirectUri: REDIRECT }))).status, 400, "used once");
+
+  // The token reads the library like any device; Mayhem's Sign out revokes it.
+  assert.equal((await routes.access.uploadAuth(bearer(grant.token))).kind, "device");
+  const who = await (await routes.session.GET(bearer(grant.token))).json();
+  assert.equal(who.device.name, "Mayhem on Pit laptop");
+  assert.equal(who.account.email, "sam@example.com");
+  assert.equal((await routes.session.DELETE(new Request("https://tools.test/x", { method: "DELETE", headers: { authorization: "Bearer " + grant.token } }))).status, 200);
+  assert.equal(await routes.access.uploadAuth(bearer(grant.token)), null);
+  assert.equal((await routes.session.GET(bearer(grant.token))).status, 401);
+});
+
+test("expired approval codes are refused", async () => {
+  const db = memoryDB({ robot_log_devices: [] });
+  const routes = signIn(db);
+  const { code, hash } = routes.helpers.newCode();
+  db.tables.robot_log_auth_codes = [
+    { code_hash: hash, code_challenge: CHALLENGE, redirect_uri: REDIRECT, device_name: "x", email: "e", name: "n", expires_at: new Date(Date.now() - 1000).toISOString(), used_at: null },
+  ];
+  assert.equal((await routes.token.POST(jsonPost("https://tools.test/x", { code, codeVerifier: VERIFIER, redirectUri: REDIRECT }))).status, 400);
+  assert.equal(db.tables.robot_log_devices.length, 0);
+});
+
+test("uploads are limited by their stored size and gzipped copies are expected at that size", async () => {
+  const limited = routesFor();
+  const big = await limited.POST(post({ ...metadata, size: 200 * 1024 * 1024, encoding: "gzip", storedSize: 60 * 1024 * 1024 }));
+  assert.equal(big.status, 413);
+  assert.match((await big.json()).error, /keeps uploads under 50\.0 MB/);
+  assert.equal(limited.counts().signed, 0);
+  // 200 MB that compacts and compresses to 4 MB is fine.
+  const ok = await routesFor().POST(post({ ...metadata, size: 12, encoding: "gzip", storedSize: 20, sourceSha256: "f".repeat(64), sourceSize: 200 * 1024 * 1024 }));
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).compressed, true);
+  assert.equal((await routesFor().POST(post({ ...metadata, encoding: "gzip" }))).status, 400, "gzip uploads give their stored size");
+  const a = access();
+  assert.equal(a.maxStoredBytes({ ROBOT_LOG_MAX_STORED_MB: "20" }), 20 * 1024 * 1024);
+  assert.equal(a.maxStoredBytes({ ROBOT_LOG_MAX_STORED_MB: "9999" }), 250 * 1024 * 1024);
+  assert.equal(a.maxStoredBytes({}), 50 * 1024 * 1024);
+});
+
+test("stored recordings open whether gzipped or plain, and damaged or huge archives are refused", async () => {
+  const gzip = load("lib/robot-logs/gzip.ts", {}, { Blob, DecompressionStream, CompressionStream });
+  const wpilog = new TextEncoder().encode("WPILOG" + "\u0000".repeat(6) + "a recording ".repeat(500));
+  const packed = await gzip.packLog(new Blob([wpilog]));
+  assert.ok(packed.size < wpilog.length / 10);
+  const bytes = await packed.arrayBuffer();
+  assert.equal(gzip.isGzip(new Uint8Array(bytes)), true);
+  assert.deepEqual(new Uint8Array(await gzip.unpackLog(bytes)), wpilog);
+  assert.deepEqual(new Uint8Array(await gzip.unpackLog(wpilog.buffer)), wpilog, "plain WPILOGs pass through");
+  await assert.rejects(() => gzip.unpackLog(bytes.slice(0, bytes.byteLength - 10)), /damaged/);
+});
