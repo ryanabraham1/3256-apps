@@ -64,6 +64,12 @@ computer.
   Sign out (`DELETE /api/robot-logs/session`). A link that would send the code anywhere but
   `http://127.0.0.1` is refused.
 
+- Robot-log folders (`robot-log-folders.test.mjs`): the folders migration's rules in the local database
+  (untidy names refused; renaming a folder renames the folders inside it, all or nothing), then on
+  `/logs` the library groups test recordings by folder, and the test user moves one with **Move to
+  folder…**, drags one onto a folder header, collapses a folder, renames one, sees a refused move
+  undone with a message, and deletes a folder, whose recordings stay, unfiled.
+
 - Discord bot (`discord.test.mjs`): requests signed with a throwaway key `run.mjs` makes per run.
   Unsigned requests are refused; an unlinked user can't post; `/link`'s link connects the test
   user on `/discord/link` (a tampered token is refused); `/update` autocompletes and saves an

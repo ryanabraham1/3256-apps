@@ -29,6 +29,17 @@ The library API (`GET /api/robot-logs` and `/api/robot-logs/<hash>/file`) accept
 
 Team admins can delete a recording from its page (`DELETE /api/robot-logs/<hash>`): it removes the stored file, then the library row. Device and upload tokens can never delete. There is no automatic retention cleanup of pending uploads yet. Monitor storage usage and failed pending rows. Signed URLs are bearer capabilities until they expire.
 
+## Folders
+
+Recordings can be filed into folders, with `/` for a folder inside another (`Week 2/Quals`). Migration `20261214180000_robot_log_folders.sql` adds the nullable `robot_logs.folder` column (1–80 characters, each part trimmed), an index for listing one folder, and two service-role-only functions: `robot_log_folders()` (every folder and its count of ready recordings) and `rename_robot_log_folder(old_name, new_name)` (renames a folder and the folders inside it in one statement; a null new name unfiles their recordings). The migration is additive: the list, upload and file routes keep working without it, with no folders.
+
+- `GET /api/robot-logs` returns each recording's `folder` and `folders: [{name, count}]`; `?folder=<name>` lists one folder's recordings (not its subfolders'), for a folder whose older recordings are not loaded yet.
+- `PATCH /api/robot-logs` `{ids: [sha256, …], folder}` moves up to 100 recordings; `folder: null` removes them from their folder.
+- `PATCH /api/robot-logs/folders` `{from, to}` renames a folder; `to: null` deletes it (its recordings become unfiled, never deleted).
+- `POST /api/robot-logs` accepts an optional `folder` (Mayhem's upload folder); it files the recording only if nobody has filed it yet.
+
+Moving and renaming take a signed-in teammate (same-site) or a device signed in to Mayhem, like uploads; the legacy shared upload token cannot. In the library, folders are listed in name order with unfiled recordings after them, newest first within each, and each folder opens and closes. A recording has **Move to folder…** (its folder button in the list, or on its page), and can be dragged onto a folder header; a folder's **⋯** menu renames or deletes it. Edits show at once and are undone with a message if the server refuses them. Mayhem's Team cloud list and Studio's Team logs behave the same.
+
 ## Analysis and display
 
 The parser supports WPILOG 1.0 scalar values, numeric/boolean arrays, and selected common WPILib structs, including Pose2d. Unknown types are listed. Current limits are 250 MB per file and two million decoded samples. Raw samples remain intact; graph decimation preserves bucket minima/maxima so short spikes are visible. Playback uses historical values at the cursor.
@@ -40,7 +51,7 @@ Shared parser, plotting, and analysis sources are copied from Mayhem with `node 
 ## Validation
 
 ```sh
-node --test tests/robot-logs.test.mjs
+node --test tests/robot-logs.test.mjs tests/robot-log-folders.test.mjs
 npx eslint components/robot-logs app/api/robot-logs lib/robot-logs 'app/(app)/logs'
 npm run build
 ```

@@ -154,6 +154,134 @@
 .rl-log .pill {
   flex: none;
 }
+/* Folders in the library */
+.rl-folder + .rl-folder {
+  margin-top: 4px;
+}
+.rl-folder-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  border-radius: 8px;
+  border: 1px dashed transparent;
+}
+.rl-folder-head.is-drop {
+  border-color: var(--purple);
+  background: var(--purple-soft);
+}
+.rl-folder-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px;
+  font-size: 13px;
+  font-weight: 650;
+  text-align: left;
+}
+.rl-folder-chevron {
+  width: 12px;
+  color: var(--muted);
+}
+.rl-folder-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rl-folder-toggle .rl-day-count {
+  font-weight: 400;
+  color: var(--muted);
+}
+.rl-folder-more {
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.rl-folder-more:hover,
+.rl-folder-more[aria-expanded="true"] {
+  background: var(--paper);
+  color: var(--ink);
+}
+.rl-folder-popover {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.rl-folder-popover button {
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  text-align: left;
+}
+.rl-folder-popover button:hover,
+.rl-folder-popover button:focus-visible {
+  background: var(--paper);
+}
+.rl-folder-popover .is-danger {
+  color: var(--bad, #c0392b);
+}
+.rl-folder-more-logs {
+  display: block;
+  margin: 4px 10px 6px;
+}
+.rl-log[draggable="true"] {
+  cursor: grab;
+}
+.rl-log .rl-log-move {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  opacity: 0;
+}
+.rl-log:hover .rl-log-move,
+.rl-log .rl-log-move:focus-visible,
+.rl-log.is-active .rl-log-move {
+  opacity: 1;
+}
+.rl-log .rl-log-move:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+@media (hover: none) {
+  .rl-log .rl-log-move {
+    opacity: 1;
+  }
+}
+.rl-folder-dialog {
+  width: min(440px, calc(100vw - 32px));
+}
+.rl-folder-dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rl-folder-dialog input[aria-invalid="true"] {
+  border-color: var(--bad, #c0392b);
+}
+.rl-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
 .rl-more {
   width: 100%;
   margin-top: 8px;

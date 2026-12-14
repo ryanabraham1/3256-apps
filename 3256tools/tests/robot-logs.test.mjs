@@ -17,6 +17,8 @@ function load(file, imports, extra = {}) {
     exports: loadedModule.exports,
     require: (name) => {
       if (name in imports) return imports[name];
+      // Folder naming rules have no dependencies; every route gets the real ones.
+      if (name === "@/lib/robot-logs/folders") return load("lib/robot-logs/folders.ts", {});
       throw new Error(`Unexpected import ${name}`);
     },
     Request,
@@ -24,6 +26,7 @@ function load(file, imports, extra = {}) {
     URL,
     Buffer,
     AbortSignal,
+    Intl,
     ...extra,
   });
   return loadedModule.exports;

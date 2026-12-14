@@ -80,6 +80,14 @@ export async function uploadAuth(request: Request): Promise<UploadAuth | null> {
   return (await isAuthed()) ? { kind: "team" } : null;
 }
 /**
+ * Who may file team recordings into folders: a signed-in teammate (same-site) or a device token (a
+ * laptop signed in to Mayhem). The legacy shared token stays upload-only.
+ */
+export async function organizeAuth(request: Request): Promise<UploadAuth | null> {
+  const auth = await uploadAuth(request);
+  return auth && auth.kind !== "shared" ? auth : null;
+}
+/**
  * Who may browse and download team recordings: a signed-in teammate, or a revocable device token
  * created by one (Mayhem's Team cloud list). The legacy shared token stays upload-only.
  */
