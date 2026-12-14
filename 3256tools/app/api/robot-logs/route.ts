@@ -9,6 +9,7 @@ import {
   uploadAuth,
   validHash,
 } from "@/lib/robot-logs/access";
+import { SHARED_VERSION } from "@/lib/robot-logs/shared";
 export const runtime = "nodejs";
 const json = (body: unknown, status = 200) =>
   Response.json(body, {
@@ -47,8 +48,25 @@ export async function GET(request: Request) {
         },
         503,
       );
+    // Each log's shared verdict (lib/robot-logs/shared.ts), so the list shows it without opening the log.
+    // A few numbers per log; nothing when the analyses migration isn't applied yet.
+    const hashes = ((data ?? []) as unknown as { sha256: string }[]).map((l) => l.sha256);
+    const verdicts: Record<string, { errors: number; warnings: number; minVoltage?: number; duration: number }> = {};
+    if (hashes.length)
+      try {
+        const { data: rows } = await supabaseAdmin()
+          .from("robot_log_analyses")
+          .select("sha256,errors,warnings,min_voltage,duration")
+          .eq("version", SHARED_VERSION)
+          .in("sha256", hashes);
+        for (const r of rows ?? [])
+          verdicts[r.sha256] = { errors: r.errors, warnings: r.warnings, minVoltage: r.min_voltage ?? undefined, duration: r.duration };
+      } catch {
+        /* The list still works without verdicts. */
+      }
     return json({
       logs: data ?? [],
+      verdicts,
       next: data?.length === 100 ? (data.at(-1) as unknown as { created_at: string }).created_at : null,
     });
   } catch {

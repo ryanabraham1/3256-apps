@@ -86,6 +86,7 @@ export async function teamRequest(request: Request): Promise<boolean> {
 }
 export async function smallJSON(
   request: Request,
+  limit = 8192,
 ): Promise<Record<string, unknown>> {
   const reader = request.body?.getReader();
   if (!reader) throw new Error("Missing request body");
@@ -96,9 +97,9 @@ export async function smallJSON(
       const { done, value } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > 8192) {
+      if (size > limit) {
         await reader.cancel();
-        throw new Error("Request metadata exceeds 8 KB");
+        throw new Error(`Request body exceeds ${Math.round(limit / 1024)} KB`);
       }
       chunks.push(value);
     }

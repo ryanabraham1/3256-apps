@@ -18,6 +18,9 @@ function load(file, imports = {}) {
     },
     TextDecoder,
     TextEncoder,
+    URL,
+    Request,
+    Response,
   });
   return loaded.exports;
 }
@@ -25,6 +28,8 @@ const { parseWPILog, DEFAULT_MAX_SAMPLES } = load("lib/robot-logs/core/wpilog.ts
 const { analyze } = load("lib/robot-logs/core/analysis.ts");
 const version = load("lib/robot-logs/core/version.ts");
 const cache = load("lib/robot-logs/cache.ts", { "@/lib/robot-logs/core/version": version });
+const shared = load("lib/robot-logs/shared.ts", { "@/lib/robot-logs/core/version": version });
+const { currentBreakdown } = load("lib/robot-logs/core/analysis.ts");
 
 /** A synthetic full match log shaped like an AdvantageKit robot at 50 Hz (same shape as Mayhem's
  * app/tests/wpilog-match-size.test.ts): `signals` entries logged every 20 ms for `seconds`, mostly noisy doubles,
@@ -124,6 +129,106 @@ test("a full 152 s, 481-signal, 50 Hz match log (about 3.9M samples) is analyzed
   assert.ok(Math.abs(analysis.power.minVoltage - 6.8) < 1e-9);
   assert.ok(Math.abs(analysis.power.peakCurrent - 180) < 1e-9);
   assert.ok(analysis.findings.length > 0);
+
+  // The team's shared summary of the same match: small, and it still shows the sag, the spike and every finding.
+  const breakdown = currentBreakdown(recording, analysis.mapping.current, 24, analysis.mapping.deviceCurrents);
+  const summary = JSON.parse(JSON.stringify(shared.buildSummary(recording, analysis, breakdown)));
+  const bytes = Buffer.byteLength(JSON.stringify(summary));
+  assert.ok(bytes < 120 * 1024, `summary is ${bytes} bytes`);
+  assert.ok(bytes < shared.MAX_SUMMARY_BYTES);
+  assert.ok(shared.validSummary(summary));
+  const lite = shared.fromSummary(summary);
+  assert.equal(lite.recording.channels.length, recording.channels.length);
+  assert.equal(lite.analysis.findings.length, analysis.findings.length);
+  const voltage = lite.recording.channels.find((c) => c.name === analysis.mapping.voltage);
+  const current = lite.recording.channels.find((c) => c.name === analysis.mapping.current);
+  assert.ok(voltage.samples.length <= 800 && voltage.samples.length > 300);
+  assert.equal(Math.min(...voltage.samples.map((x) => x.value)), 6.8);
+  assert.equal(Math.max(...current.samples.map((x) => x.value)), 180);
+  assert.equal(voltage.samples.find((x) => x.value === 6.8).time, 100);
+  assert.deepEqual({ ...shared.verdictOf(summary) }, {
+    errors: analysis.findings.filter((f) => f.severity === "error").length,
+    warnings: analysis.findings.filter((f) => f.severity === "warning").length,
+    minVoltage: analysis.power.minVoltage,
+    duration: recording.duration,
+  });
+});
+
+test("shared summaries from another analysis version, or malformed ones, are refused", () => {
+  const recording = parseWPILog(matchLog(4, 20).buffer, "tiny.wpilog");
+  const analysis = analyze(recording);
+  const summary = JSON.parse(JSON.stringify(shared.buildSummary(recording, analysis, [])));
+  assert.ok(shared.validSummary(summary));
+  assert.equal(shared.validSummary({ ...summary, version: "old.1" }), false);
+  assert.equal(shared.validSummary({ ...summary, plots: [{ name: "x", type: "double", t: [1, 2], v: [1] }] }), false);
+  assert.equal(shared.validSummary({ ...summary, analysis: { ...summary.analysis, findings: [{ severity: "info" }] } }), false);
+  assert.equal(shared.validSummary(null), false);
+});
+
+test("the shared analysis API: team only, current version only, first save wins, unknown logs refused", async () => {
+  const hash = "c".repeat(64);
+  const recording = parseWPILog(matchLog(4, 20).buffer, "tiny.wpilog");
+  const summary = JSON.parse(JSON.stringify(shared.buildSummary(recording, analyze(recording), [])));
+  const rows = new Map(),
+    upserts = [];
+  let logReady = true;
+  const db = {
+    from(table) {
+      const filters = {};
+      const q = {
+        select: () => q,
+        eq: (k, v) => ((filters[k] = v), q),
+        maybeSingle: async () => {
+          if (table === "robot_logs") return { data: logReady ? { sha256: filters.sha256 } : null, error: null };
+          const row = rows.get(`${filters.sha256}|${filters.version}`);
+          return { data: row ? { summary: row.summary } : null, error: null };
+        },
+        upsert: async (row, options) => {
+          upserts.push(options);
+          const key = `${row.sha256}|${row.version}`;
+          if (!(options.ignoreDuplicates && rows.has(key))) rows.set(key, row);
+          return { error: null };
+        },
+      };
+      return q;
+    },
+  };
+  let authed = true;
+  const route = load("app/api/robot-logs/[id]/analysis/route.ts", {
+    "@/lib/supabase": { supabaseAdmin: () => db },
+    "@/lib/robot-logs/access": {
+      readAuth: async () => authed,
+      validHash: (h) => /^[a-f0-9]{64}$/.test(h),
+      smallJSON: async (request, limit) => {
+        const text = await request.text();
+        if (text.length > limit) throw new Error("too big");
+        return JSON.parse(text);
+      },
+    },
+    "@/lib/robot-logs/shared": shared,
+  });
+  const params = { params: Promise.resolve({ id: hash }) };
+  const url = (v = shared.SHARED_VERSION) => `https://tools.test/api/robot-logs/${hash}/analysis?v=${v}`;
+  const post = (body) => route.POST(new Request(url(), { method: "POST", body: JSON.stringify(body) }), params);
+
+  assert.equal((await route.GET(new Request(url()), params)).status, 404, "nothing shared yet");
+  assert.equal((await route.GET(new Request(url("old.1")), params)).status, 409, "a stale page is told to reload");
+  assert.equal((await post({ ...summary, version: "old.1" })).status, 400);
+  assert.equal((await post(summary)).status, 200);
+  const first = await route.GET(new Request(url()), params);
+  assert.equal(first.status, 200);
+  assert.match(first.headers.get("cache-control"), /immutable/);
+  assert.deepEqual((await first.json()).summary, summary);
+  // A second save for the same version doesn't replace the first.
+  assert.equal((await post({ ...summary, name: "other.wpilog" })).status, 200);
+  assert.equal((await (await route.GET(new Request(url()), params)).json()).summary.name, summary.name);
+  assert.ok(upserts.every((o) => o.ignoreDuplicates));
+  // Only logs in the library, only signed-in teammates or devices.
+  logReady = false;
+  assert.equal((await post(summary)).status, 404);
+  authed = false;
+  assert.equal((await route.GET(new Request(url()), params)).status, 401);
+  assert.equal((await post(summary)).status, 401);
 });
 
 test("saved analyses round-trip exactly and are ignored once the parser or analysis code changes", () => {

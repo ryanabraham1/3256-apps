@@ -86,6 +86,7 @@ test("the shared upload token does not grant team browsing, and invalid tokens f
     false,
   );
   const routes = load("app/api/robot-logs/route.ts", {
+    "@/lib/robot-logs/shared": { SHARED_VERSION: "test" },
     "@/lib/auth": { isAuthed: async () => false },
     "@/lib/supabase": {
       supabaseAdmin: () => {
@@ -118,6 +119,7 @@ test("metadata input is bounded before database access", async () => {
     /8 KB/,
   );
   const routes = load("app/api/robot-logs/route.ts", {
+    "@/lib/robot-logs/shared": { SHARED_VERSION: "test" },
     "@/lib/auth": { isAuthed: async () => true },
     "@/lib/supabase": {
       supabaseAdmin: () => {
@@ -188,6 +190,7 @@ function routesFor({
     },
   };
   const routes = load("app/api/robot-logs/route.ts", {
+    "@/lib/robot-logs/shared": { SHARED_VERSION: "test" },
     "@/lib/auth": { isAuthed: async () => true },
     "@/lib/supabase": { supabaseAdmin: () => db },
     "@/lib/robot-logs/access": access(true),
@@ -364,7 +367,7 @@ test("device tokens browse and download the team library until revoked; the shar
   const library = {
     from() {
       const q = {
-        select: () => q, eq: () => q, order: () => q, limit: () => q, lt: () => q,
+        select: () => q, eq: () => q, order: () => q, limit: () => q, lt: () => q, in: () => q,
         maybeSingle: async () => ({ data: { name: row.name }, error: null }),
         then: (resolve) => resolve({ data: [row], error: null }),
       };
@@ -372,7 +375,7 @@ test("device tokens browse and download the team library until revoked; the shar
     },
     storage: { from: () => ({ createSignedUrl: async () => ({ data: { signedUrl: "https://storage.test/signed" }, error: null }) }) },
   };
-  const imports = { "@/lib/supabase": { supabaseAdmin: () => library }, "@/lib/robot-logs/access": a };
+  const imports = { "@/lib/supabase": { supabaseAdmin: () => library }, "@/lib/robot-logs/access": a, "@/lib/robot-logs/shared": { SHARED_VERSION: "test" } };
   const list = load("app/api/robot-logs/route.ts", imports);
   const file = load("app/api/robot-logs/[id]/file/route.ts", imports);
   const params = { params: Promise.resolve({ id: hash }) };

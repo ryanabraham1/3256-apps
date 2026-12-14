@@ -13,6 +13,14 @@ Production is live at https://3256tools.vercel.app/logs. On 2026-11-10 the migra
 
 Each shared recording has **Open in Studio**, which opens it in Mayhem Studio, the full log viewer from the Mayhem desktop app, hosted on this site (graphs, 2D/3D field, tables, stats, swerve, console, dashboards). Studio also lists the team library itself. See [STUDIO.md](STUDIO.md) for how it is built, updated and secured.
 
+## Shared analyses (less egress)
+
+Logs are parsed and analyzed in the browser. So a log isn't downloaded by every teammate who looks at it, the first person to read a library log saves its analysis summary for the team (`robot_log_analyses`, migration `20261214170000_robot_log_analyses.sql`; `lib/robot-logs/shared.ts`). It holds the findings, power numbers, current breakdown, signal names, and the battery voltage and total current graphs reduced to each slice's low and high: well under 120 KB for a full match, against 8–27 MB for the gzipped log. Opening a library log then shows that summary without touching Storage. Only **Load full log** (any other signal, the field view, the signal mapping editor), a saved custom mapping, or **Open in Studio** downloads the log itself. The library list reads each log's verdict (red flags, warnings, lowest voltage) from the same table.
+
+`GET /api/robot-logs/<hash>/analysis?v=<SHARED_VERSION>` returns it (404 until someone saves one; 409 when the page is out of date) with `Cache-Control: private, max-age=86400, immutable`, so a browser asks once per log. `POST` saves one; signed-in teammates and devices may save, only for ready library logs, only for the current version, and the first save for a version stays. Summaries are keyed by `SHARED_VERSION`, a hash of the synced parser and analysis code plus the summary format: any change to them makes old summaries stale, and the next full open saves a new one. Rows go with their log on delete. Until the migration is applied, the page falls back to downloading the log as before.
+
+Each browser also keeps its last 8 fully read logs (up to 12M samples) in IndexedDB (`lib/robot-logs/cache.ts`), so reopening one reads nothing at all.
+
 ## Upload path
 
 `POST /api/robot-logs` accepts small metadata `{name,size,sha256}` after cookie or upload-token authorization and returns a signed private-storage upload URL. The client uploads the original binary directly with `Content-Type: application/octet-stream`; it does not pass through a Vercel function body. The client then posts `{complete:true,sha256}`. The server checks the stored size and makes the recording visible. A repeated start recovers an interrupted confirmation. Duplicate content is keyed by SHA-256.
