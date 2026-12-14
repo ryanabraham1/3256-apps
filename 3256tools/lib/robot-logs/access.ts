@@ -37,6 +37,25 @@ async function deviceFor(token: string): Promise<{ id: string; name: string } | 
     return null;
   }
 }
+/**
+ * A request with no Origin (not from a browser page), or whose Origin is the site the browser addressed. That is
+ * the Host header (X-Forwarded-Host behind a proxy), not request.url: `next start` builds request.url from its
+ * own hostname, so comparing against it refused every upload from this site's own pages there. A cross-site page
+ * cannot set Host or X-Forwarded-Host, so this still refuses other sites.
+ */
+export function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  let from: string;
+  try {
+    from = new URL(origin).host;
+  } catch {
+    return false;
+  }
+  const forwarded = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const served = forwarded || request.headers.get("host") || new URL(request.url).host;
+  return from === served;
+}
 const bearerToken = (request: Request) => {
   const authorization = request.headers.get("authorization") ?? "";
   return authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : null;
@@ -57,8 +76,7 @@ export async function uploadAuth(request: Request): Promise<UploadAuth | null> {
     const device = await deviceFor(token);
     return device ? { kind: "device", ...device } : null;
   }
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return null;
+  if (!sameOrigin(request)) return null;
   return (await isAuthed()) ? { kind: "team" } : null;
 }
 /**
@@ -80,12 +98,12 @@ export async function mayUploadLogs(request: Request): Promise<boolean> {
 }
 /** Team-only management routes reject cross-site requests even with a valid cookie. */
 export async function teamRequest(request: Request): Promise<boolean> {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return false;
+  if (!sameOrigin(request)) return false;
   return isAuthed();
 }
 export async function smallJSON(
   request: Request,
+  limit = 8192,
 ): Promise<Record<string, unknown>> {
   const reader = request.body?.getReader();
   if (!reader) throw new Error("Missing request body");
@@ -96,9 +114,9 @@ export async function smallJSON(
       const { done, value } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > 8192) {
+      if (size > limit) {
         await reader.cancel();
-        throw new Error("Request metadata exceeds 8 KB");
+        throw new Error(`Request body exceeds ${Math.round(limit / 1024)} KB`);
       }
       chunks.push(value);
     }

@@ -17,11 +17,13 @@ import {
 } from "@/lib/robot-logs/core/analysis";
 import { ConnectMayhem } from "./devices";
 import { packLog } from "@/lib/robot-logs/gzip";
+import { buildSummary, fromSummary, SHARED_VERSION, type SharedSummary } from "@/lib/robot-logs/shared";
 
 interface CloudLog {
   sha256: string;
   name: string;
   size: number;
+  stored_size?: number | null;
   created_at: string;
   device?: { name: string } | null;
 }
@@ -57,6 +59,20 @@ function saveSummary(hash: string, summary: Summary) {
     all[hash] = summary;
     localStorage.setItem(SUMMARY_KEY, JSON.stringify(all));
   } catch {}
+}
+/** Saves this log's default analysis for the team (lib/robot-logs/shared.ts). Best effort: a failure only
+ * means the next teammate reads the log themselves. */
+async function shareAnalysis(hash: string, recording: Recording, analysis: Analysis) {
+  try {
+    const breakdown = currentBreakdown(recording, analysis.mapping.current, 24, analysis.mapping.deviceCurrents);
+    await fetch(`/api/robot-logs/${hash}/analysis`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(buildSummary(recording, analysis, breakdown)),
+    });
+  } catch {
+    /* Not shared this time. */
+  }
 }
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 const fixed = (n: number | undefined, digits = 2) => (n === undefined ? "—" : n.toFixed(digits));
@@ -319,16 +335,28 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
   const [summaries, setSummaries] = useState<Record<string, Summary>>({});
   const [poseMap, setPoseMap] = useState({ x: "", y: "", heading: "" });
   const [currentHash, setCurrentHash] = useState<string | null>(null);
+  /** Set while showing the team's shared analysis of a library log instead of the log itself: the log isn't
+   * downloaded until "Load full log" (or Studio). Holds that analysis' current breakdown. */
+  const [lite, setLite] = useState<{ breakdown: SharedSummary["breakdown"] } | null>(null);
   const atEnd = !!recording && time >= recording.duration;
   const activePlaying = playing && !atEnd;
   const worker = useRef<Worker | null>(null);
   const job = useRef(0);
   const source = useRef<{ blob: Blob; name: string; hash?: string } | null>(null);
+  /** Saved-analysis lookups waiting on the worker, by job id: true when it answered from the cache. */
+  const lookups = useRef(new Map<number, (hit: boolean) => void>());
+  /** The default (unmapped) analysis of the open log, which is what the team shares. */
+  const defaultAnalysis = useRef<Analysis | null>(null);
+  /** A library log the team has no shared analysis of yet: share ours once the log is read. */
+  const shareWhenRead = useRef<string | null>(null);
+  /** The log whose full read should keep the tab and time of its shared analysis. */
+  const upgradeTo = useRef<string | null>(null);
 
   const loadLibrary = useCallback(async (before?: string) => {
     try {
       const data = await requestJSON(`/api/robot-logs${before ? `?before=${encodeURIComponent(before)}` : ""}`);
-      setSummaries(readSummaries());
+      // Shared verdicts first; this browser's own (maybe custom-mapped) ones win.
+      setSummaries((s) => ({ ...s, ...(data.verdicts ?? {}), ...readSummaries() }));
       setLogs((old) => (before ? [...old, ...data.logs] : data.logs));
       setNext(data.next);
     } catch (e) {
@@ -338,56 +366,80 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     }
   }, []);
 
+
+  /** Shows a read log (full, or the team's shared analysis when `shared` is given). */
+  const show = useCallback((r: Recording, defaultA: Analysis, hash: string, shared?: SharedSummary) => {
+    let a = defaultA;
+    // Loading the full log behind the shared analysis keeps the reader where they were.
+    const upgrading = !shared && upgradeTo.current === hash;
+    upgradeTo.current = null;
+    if (!shared) {
+      defaultAnalysis.current = defaultA;
+      try {
+        const saved = localStorage.getItem(`robot-log-mapping:${hash}`);
+        if (saved) a = analyze(r, parsePowerMapping(JSON.parse(saved), r.channels));
+      } catch { /* Ignore outdated mappings; the user can import a corrected profile. */ }
+      if (shareWhenRead.current === hash) {
+        shareWhenRead.current = null;
+        void shareAnalysis(hash, r, defaultA);
+      }
+    }
+    setLite(shared ? { breakdown: shared.breakdown } : null);
+    setMappingJSON(JSON.stringify({ ...a.mapping, deviceCurrents: a.mapping.deviceCurrents ?? r.channels.filter(c => c.name !== a.mapping.current && isDeviceCurrentSignal(c.name)).map(c => c.name) }, null, 2));
+    setMappingError("");
+    setRecording(r);
+    setSignalWindow(undefined);
+    setSearch("");
+    setAnalysis(a);
+    if (!upgrading) {
+      setTime(0);
+      setTab(a.findings.length ? "health" : "power");
+    }
+    if (source.current) source.current.hash = hash;
+    setCurrentHash(hash);
+    const summary = {
+      errors: a.findings.filter((f) => f.severity === "error").length,
+      warnings: a.findings.filter((f) => f.severity === "warning").length,
+      minVoltage: a.power.minVoltage,
+      duration: r.duration,
+    };
+    saveSummary(hash, summary);
+    setSummaries((s) => ({ ...s, [hash]: summary }));
+    const preferred = [a.mapping.voltage, a.mapping.current].filter(Boolean) as string[];
+    setSelected(
+      preferred.length
+        ? preferred
+        : r.channels
+            .filter((c) => c.samples.length)
+            .slice(0, 2)
+            .map((c) => c.name),
+    );
+    const x = r.channels.find((c) => /(?:pose|odometry).*\/x$/i.test(c.name))?.name ?? "";
+    const prefix = x.slice(0, -1);
+    setPoseMap({
+      x,
+      y: r.channels.find((c) => c.name === `${prefix}y`)?.name ?? "",
+      heading: r.channels.find((c) => c.name === `${prefix}heading`)?.name ?? "",
+    });
+  }, []);
+
   useEffect(() => {
     const instance = new Worker(new URL("./parse.worker.ts", import.meta.url));
     worker.current = instance;
     instance.onmessage = (event) => {
-      if (event.data.id !== job.current) return;
+      const lookup = lookups.current.get(event.data.id);
+      lookups.current.delete(event.data.id);
+      if (event.data.miss || event.data.id !== job.current) {
+        lookup?.(false);
+        return;
+      }
+      lookup?.(true);
       setBusy(false);
       if (event.data.error) {
         setError(event.data.error);
         return;
       }
-      const r: Recording = event.data.recording;
-      let a: Analysis = event.data.analysis;
-      try {
-        const saved = localStorage.getItem(`robot-log-mapping:${event.data.hash}`);
-        if (saved) a = analyze(r, parsePowerMapping(JSON.parse(saved), r.channels));
-      } catch { /* Ignore outdated mappings; the user can import a corrected profile. */ }
-      setMappingJSON(JSON.stringify({ ...a.mapping, deviceCurrents: a.mapping.deviceCurrents ?? r.channels.filter(c => c.name !== a.mapping.current && isDeviceCurrentSignal(c.name)).map(c => c.name) }, null, 2));
-      setMappingError("");
-      setRecording(r);
-      setSignalWindow(undefined);
-      setSearch("");
-      setAnalysis(a);
-      setTime(0);
-      setTab(a.findings.length ? "health" : "power");
-      if (source.current) source.current.hash = event.data.hash;
-      setCurrentHash(event.data.hash);
-      const summary = {
-        errors: a.findings.filter((f) => f.severity === "error").length,
-        warnings: a.findings.filter((f) => f.severity === "warning").length,
-        minVoltage: a.power.minVoltage,
-        duration: r.duration,
-      };
-      saveSummary(event.data.hash, summary);
-      setSummaries((s) => ({ ...s, [event.data.hash]: summary }));
-      const preferred = [a.mapping.voltage, a.mapping.current].filter(Boolean) as string[];
-      setSelected(
-        preferred.length
-          ? preferred
-          : r.channels
-              .filter((c) => c.samples.length)
-              .slice(0, 2)
-              .map((c) => c.name),
-      );
-      const x = r.channels.find((c) => /(?:pose|odometry).*\/x$/i.test(c.name))?.name ?? "";
-      const prefix = x.slice(0, -1);
-      setPoseMap({
-        x,
-        y: r.channels.find((c) => c.name === `${prefix}y`)?.name ?? "",
-        heading: r.channels.find((c) => c.name === `${prefix}heading`)?.name ?? "",
-      });
+      show(event.data.recording, event.data.analysis, event.data.hash);
     };
     instance.onerror = () => {
       setBusy(false);
@@ -397,7 +449,7 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
       instance.terminate();
       worker.current = null;
     };
-  }, []);
+  }, [show]);
 
   useEffect(() => {
     // Initial library load; the request's own state updates happen after it resolves.
@@ -455,27 +507,58 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
   };
 
   const openCloud = useCallback(
-    async (hash: string, signal?: AbortSignal) => {
+    async (hash: string, signal?: AbortSignal, full = false) => {
       setBusy(true);
       setPlaying(false);
       setError("");
+      const link = () => {
+        const url = new URL(location.href);
+        url.searchParams.set("log", hash);
+        history.replaceState(null, "", url);
+      };
       try {
+        // 1. A log this browser has already read opens from its own saved copy: nothing to download.
+        const id = ++job.current;
+        source.current = null;
+        const hit = await new Promise<boolean>((resolve) => {
+          if (!worker.current) return resolve(false);
+          lookups.current.set(id, resolve);
+          worker.current.postMessage({ id, lookup: hash });
+        });
+        if (signal?.aborted || id !== job.current) return;
+        if (hit) return link();
+        // 2. The team's shared analysis: a few KB instead of the log. A custom signal mapping needs the log.
+        let mapped = false;
+        try {
+          mapped = !!localStorage.getItem(`robot-log-mapping:${hash}`);
+        } catch {}
+        if (!full && !mapped) {
+          const response = await fetch(`/api/robot-logs/${hash}/analysis?v=${SHARED_VERSION}`, { signal });
+          if (signal?.aborted || id !== job.current) return;
+          if (response.ok) {
+            const { summary } = (await response.json()) as { summary: SharedSummary };
+            const shared = fromSummary(summary);
+            setBusy(false);
+            show(shared.recording, shared.analysis, hash, summary);
+            return link();
+          }
+          if (response.status === 404) shareWhenRead.current = hash;
+        }
+        // 3. Read the log itself.
         const data = await requestJSON(`/api/robot-logs/${hash}/file`, { signal });
         const response = await fetch(data.url, { signal });
         if (!response.ok) throw new Error("Could not download the recording. Try again.");
         const blob = await response.blob();
         if (signal?.aborted) return;
         await openBlob(blob, data.name, hash);
-        const url = new URL(location.href);
-        url.searchParams.set("log", hash);
-        history.replaceState(null, "", url);
+        link();
       } catch (e) {
         if (signal?.aborted) return;
         setBusy(false);
         setError(e instanceof Error ? e.message : String(e));
       }
     },
-    [openBlob],
+    [openBlob, show],
   );
 
   useEffect(() => {
@@ -548,6 +631,7 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
           body: JSON.stringify({ complete: true, sha256: current.hash }),
         });
       }
+      if (current.hash && recording && defaultAnalysis.current) void shareAnalysis(current.hash, recording, defaultAnalysis.current);
       await loadLibrary();
       const url = new URL(location.href);
       // Already shared (e.g. a light copy from Mayhem): link to the library's copy.
@@ -599,8 +683,8 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
   }, [recording, analysis]);
   const totalCurrent = analysis?.mapping.current;
   const breakdown = useMemo(
-    () => (recording ? currentBreakdown(recording, totalCurrent, 24, analysis?.mapping.deviceCurrents) : []),
-    [recording, totalCurrent, analysis?.mapping],
+    () => (lite ? lite.breakdown : recording ? currentBreakdown(recording, totalCurrent, 24, analysis?.mapping.deviceCurrents) : []),
+    [lite, recording, totalCurrent, analysis?.mapping],
   );
   const trail = useMemo(() => {
     const xs = channels.get(poseMap.x),
@@ -634,6 +718,22 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     return acc;
   }, []);
   const inLibrary = !!currentHash && logs.some((l) => l.sha256 === currentHash);
+  const libraryLog = logs.find((l) => l.sha256 === currentHash);
+  const downloadSize = libraryLog ? (libraryLog.stored_size ?? libraryLog.size) : undefined;
+  const loadFull = () => {
+    if (!currentHash) return;
+    upgradeTo.current = currentHash;
+    void openCloud(currentHash, undefined, true);
+  };
+  /** Shown instead of what needs every signal while the page shows the team's shared analysis. */
+  const fullLogPrompt = (why: string) => (
+    <div className="rl-full-log">
+      <p>{why}</p>
+      <button className="btn btn-primary" disabled={busy || !currentHash} onClick={loadFull}>
+        {busy ? "Loading…" : `Load full log${downloadSize ? ` · ${mb(downloadSize)}` : ""}`}
+      </button>
+    </div>
+  );
   const px = valueAt(channels.get(poseMap.x), time),
     py = valueAt(channels.get(poseMap.y), time),
     heading = valueAt(channels.get(poseMap.heading), time);
@@ -869,6 +969,15 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                 </select>
               </div>
 
+              {lite && (
+                <p className="rl-note rl-shared-note">
+                  Team&apos;s saved analysis: the recording itself isn&apos;t downloaded. Graphs show each moment&apos;s lowest and highest values.{" "}
+                  <button className="rl-inline-link" disabled={busy} onClick={loadFull}>
+                    Load full log{downloadSize ? ` (${mb(downloadSize)})` : ""}
+                  </button>
+                </p>
+              )}
+
               <div className="rl-tabs" role="tablist" aria-label="Report sections">
                 {(
                   [
@@ -1022,6 +1131,7 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                     </p>
                   )}
                   <h3 className="rl-subhead">Signal mapping</h3>
+                  {lite ? fullLogPrompt("Changing which signals are battery voltage and current needs the full log.") : (<>
                   <p className="rl-note">Automatic detection uses signal names. Define an explicit mapping to override it; numbers alone do not identify electrical current.</p>
                   <details>
                     <summary>Agent / custom signal mapping</summary>
@@ -1054,10 +1164,12 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                       </label>
                     ))}
                   </div>
+                  </>)}
                 </div>
               )}
 
-              {tab === "signals" && (
+              {tab === "signals" && lite && <div className="rl-section">{fullLogPrompt(`Graphing any of the ${recording.channels.length} signals needs the full log.`)}</div>}
+              {tab === "signals" && !lite && (
                 <section className="rl-section" aria-label="Signal workspace">
                   <div className="rl-signal-toolbar">
                     <h3>Signal workspace</h3>
@@ -1108,7 +1220,8 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                 </section>
               )}
 
-              {tab === "field" && (
+              {tab === "field" && lite && <div className="rl-section">{fullLogPrompt("Replaying the robot on the field needs the full log.")}</div>}
+              {tab === "field" && !lite && (
                 <div className="rl-section">
                   <div className="rl-mapping">
                     {(["x", "y", "heading"] as const).map((key) => (

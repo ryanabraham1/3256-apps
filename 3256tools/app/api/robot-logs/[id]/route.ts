@@ -1,6 +1,6 @@
 import { getWorkUser } from "@/lib/work-auth";
 import { supabaseAdmin } from "@/lib/supabase";
-import { LOG_BUCKET, logPath, validHash } from "@/lib/robot-logs/access";
+import { LOG_BUCKET, logPath, sameOrigin, validHash } from "@/lib/robot-logs/access";
 export const runtime = "nodejs";
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -12,8 +12,7 @@ const json = (body: unknown, status = 200) =>
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (request.headers.has("authorization"))
     return json({ error: "Only signed-in team admins can delete recordings" }, 403);
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return json({ error: "Cross-site request refused" }, 403);
+  if (!sameOrigin(request)) return json({ error: "Cross-site request refused" }, 403);
   const user = await getWorkUser();
   if (!user) return json({ error: "Team sign-in required" }, 401);
   if (user.role !== "admin") return json({ error: "Only team admins can delete recordings" }, 403);

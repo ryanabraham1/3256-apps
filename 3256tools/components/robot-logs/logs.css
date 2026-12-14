@@ -1019,3 +1019,31 @@
   .rl-empty-icon { width: 40px; height: 40px; border-radius: 12px; }
   .rl-empty h2 { font-size: 17px; }
 }
+
+/* Team's shared analysis (no log downloaded): a note with a "Load full log" link, and a prompt in place of
+   what needs every signal. */
+.rl-shared-note .rl-inline-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--purple);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.rl-shared-note .rl-inline-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.rl-full-log {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 0;
+}
+.rl-full-log p {
+  margin: 0;
+  color: var(--muted);
+}
