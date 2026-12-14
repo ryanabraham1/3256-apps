@@ -1,5 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+
+const noSubscribe = () => () => {};
 
 /** Approve or cancel Mayhem's sign-in; either way the browser goes back to Mayhem's loopback address. */
 export function ApproveMayhem({
@@ -19,6 +21,8 @@ export function ApproveMayhem({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<"approved" | "cancelled" | null>(null);
+  // Until React has hydrated, a click would submit the bare form and drop the sign-in link.
+  const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
   const answer = async (approve: boolean) => {
     setBusy(true);
     setError("");
@@ -81,10 +85,10 @@ export function ApproveMayhem({
         </p>
       )}
       <div className="flex gap-2 justify-end">
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void answer(false)}>
+        <button type="button" className="btn btn-ghost" disabled={busy || !hydrated} onClick={() => void answer(false)}>
           Cancel
         </button>
-        <button className="btn btn-primary" disabled={busy || !device.trim()}>
+        <button className="btn btn-primary" disabled={busy || !hydrated || !device.trim()}>
           Approve
         </button>
       </div>

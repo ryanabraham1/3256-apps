@@ -46,7 +46,7 @@ async function signedInPage() {
   return { page, errors, close: () => context.close() };
 }
 
-test("Mayhem signs in through the team site and gets a revocable robot-logs token", async () => {
+test("Mayhem signs in through the team site and gets a revocable robot-logs token", { timeout: 4 * TIMEOUT }, async () => {
   const listener = await loopback();
   const { page, errors, close } = await signedInPage();
   try {
@@ -67,7 +67,10 @@ test("Mayhem signs in through the team site and gets a revocable robot-logs toke
     assert.equal(await page.getByLabel("Name this computer").inputValue(), "Mayhem on E2E laptop");
     await page.screenshot({ path: shotPath("connect-mayhem"), fullPage: true });
     await page.getByRole("button", { name: "Approve" }).click();
-    const back = await listener.hit;
+    const back = await Promise.race([
+      listener.hit,
+      new Promise((_, fail) => setTimeout(() => fail(new Error("Approve never reached the loopback listener")), TIMEOUT).unref()),
+    ]);
     assert.equal(back.get("state"), state);
     const code = back.get("code");
     assert.match(code, /^[A-Za-z0-9_-]{43}$/);
@@ -105,7 +108,7 @@ test("Mayhem signs in through the team site and gets a revocable robot-logs toke
   }
 });
 
-test("a sign-in link that would send the code anywhere but this computer is refused", async () => {
+test("a sign-in link that would send the code anywhere but this computer is refused", { timeout: 4 * TIMEOUT }, async () => {
   const { page, close } = await signedInPage();
   try {
     const query = new URLSearchParams({
