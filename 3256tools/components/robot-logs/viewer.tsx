@@ -302,6 +302,8 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
   const worker = useRef<Worker | null>(null);
   const job = useRef(0);
   const source = useRef<{ blob: Blob; name: string; hash?: string } | null>(null);
+  /** Saved-analysis lookups waiting on the worker, by job id: true when it answered from the cache. */
+  const lookups = useRef(new Map<number, (hit: boolean) => void>());
 
   const loadLibrary = useCallback(async (before?: string) => {
     try {
@@ -320,7 +322,13 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     const instance = new Worker(new URL("./parse.worker.ts", import.meta.url));
     worker.current = instance;
     instance.onmessage = (event) => {
-      if (event.data.id !== job.current) return;
+      const lookup = lookups.current.get(event.data.id);
+      lookups.current.delete(event.data.id);
+      if (event.data.miss || event.data.id !== job.current) {
+        lookup?.(false);
+        return;
+      }
+      lookup?.(true);
       setBusy(false);
       if (event.data.error) {
         setError(event.data.error);
@@ -438,6 +446,21 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
       setPlaying(false);
       setError("");
       try {
+        // A log this browser has already read opens from its saved analysis, without downloading it again.
+        const id = ++job.current;
+        source.current = null;
+        const hit = await new Promise<boolean>((resolve) => {
+          if (!worker.current) return resolve(false);
+          lookups.current.set(id, resolve);
+          worker.current.postMessage({ id, lookup: hash });
+        });
+        if (signal?.aborted || id !== job.current) return;
+        if (hit) {
+          const url = new URL(location.href);
+          url.searchParams.set("log", hash);
+          history.replaceState(null, "", url);
+          return;
+        }
         const data = await requestJSON(`/api/robot-logs/${hash}/file`, { signal });
         const response = await fetch(data.url, { signal });
         if (!response.ok) throw new Error("Could not download the recording. Try again.");
