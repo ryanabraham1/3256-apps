@@ -736,3 +736,19 @@ test("dashboard saves enforce team access, owner and revision, including conflic
   assert.equal((await save()).status, 409);
   assert.deepEqual(filters, { id, owner_id: "owner", revision: 7 });
 });
+
+test("same-origin checks use the host the browser addressed, and still refuse other sites", () => {
+  const { sameOrigin } = access();
+  // `next start` builds request.url from its own hostname, not the address the browser used.
+  const req = (origin, headers = {}) =>
+    new Request("http://localhost:3100/api/robot-logs", { method: "POST", headers: { ...(origin ? { origin } : {}), ...headers } });
+  assert.equal(sameOrigin(req(null)), true, "no Origin: not a browser page");
+  assert.equal(sameOrigin(req("http://127.0.0.1:3100", { host: "127.0.0.1:3100" })), true);
+  assert.equal(sameOrigin(req("https://3256tools.vercel.app", { host: "internal:3000", "x-forwarded-host": "3256tools.vercel.app" })), true);
+  assert.equal(sameOrigin(req("https://attacker.test", { host: "127.0.0.1:3100" })), false);
+  assert.equal(sameOrigin(req("https://attacker.test", { host: "x", "x-forwarded-host": "3256tools.vercel.app" })), false);
+  assert.equal(sameOrigin(req("not a url", { host: "127.0.0.1:3100" })), false);
+  // Without a Host header it falls back to request.url.
+  assert.equal(sameOrigin(req("http://localhost:3100")), true);
+  assert.equal(sameOrigin(req("http://127.0.0.1:3100")), false);
+});
