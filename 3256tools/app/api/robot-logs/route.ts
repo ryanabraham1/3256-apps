@@ -3,6 +3,7 @@ import {
   LOG_BUCKET,
   MAX_LOG_BYTES,
   logPath,
+  maxStoredBytes,
   readAuth,
   smallJSON,
   uploadAuth,
@@ -14,6 +15,7 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { "Cache-Control": "private, no-store" },
   });
+const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 export async function GET(request: Request) {
   if (!(await readAuth(request)))
     return json({ error: "Team sign-in or a device token is required" }, 401);
@@ -31,8 +33,11 @@ export async function GET(request: Request) {
       if (before) query = query.lt("created_at", before);
       return query;
     };
-    // Include the uploading device when the device migration is present; fall back without it.
-    let { data, error } = await page("sha256,name,size,created_at,device:robot_log_devices(name)");
+    // Include the uploading device and compaction details when those migrations are present.
+    let { data, error } = await page(
+      "sha256,name,size,created_at,stored_size,source_sha256,source_size,device:robot_log_devices(name)",
+    );
+    if (error) ({ data, error } = await page("sha256,name,size,created_at,device:robot_log_devices(name)"));
     if (error) ({ data, error } = await page("sha256,name,size,created_at"));
     if (error)
       return json(
@@ -83,20 +88,39 @@ export async function POST(request: Request) {
       },
       400,
     );
+  // What is stored: the WPILOG itself, or (Mayhem, and this site's viewer) a gzipped copy.
+  const encoding = body.encoding === "gzip" ? "gzip" : "identity";
+  const storedSize = encoding === "gzip" ? body.storedSize : body.size;
+  if (body.complete !== true && (!Number.isSafeInteger(storedSize) || Number(storedSize) < 12 || Number(storedSize) > MAX_LOG_BYTES))
+    return json({ error: "Expected the stored (compressed) size" }, 400);
+  const limit = maxStoredBytes();
+  if (body.complete !== true && Number(storedSize) > limit)
+    return json(
+      {
+        error: `This upload is ${mb(Number(storedSize))} and the team website keeps uploads under ${mb(limit)}. In Mayhem choose Light upload detail, or ask an admin to raise ROBOT_LOG_MAX_STORED_MB.`,
+        maxStoredBytes: limit,
+      },
+      413,
+    );
+  const source = validHash(body.sourceSha256) ? body.sourceSha256 : null;
+  const sourceSize = Number.isSafeInteger(body.sourceSize) && Number(body.sourceSize) > 0 ? Number(body.sourceSize) : null;
   try {
     const db = supabaseAdmin(),
       storage = db.storage.from(LOG_BUCKET);
+    /** The library row, with its stored size when the compaction migration is present. */
+    const readRow = async () => {
+      const full = await db.from("robot_logs").select("size,status,stored_size").eq("sha256", hash).maybeSingle();
+      if (!full.error) return full;
+      return db.from("robot_logs").select("size,status").eq("sha256", hash).maybeSingle();
+    };
+    const storedOf = (row: { size: number; stored_size?: number | null }) => row.stored_size ?? row.size;
     if (body.complete === true) {
-      const { data: row, error: rowError } = await db
-        .from("robot_logs")
-        .select("size,status")
-        .eq("sha256", hash)
-        .maybeSingle();
+      const { data: row, error: rowError } = await readRow();
       if (rowError) return json({ error: "Log library is unavailable" }, 503);
       if (!row)
         return json({ error: "Start an upload before confirming it" }, 404);
       const { data: file, error } = await storage.info(logPath(hash));
-      if (error || !file || Number(file.size) !== row.size)
+      if (error || !file || Number(file.size) !== storedOf(row))
         return json(
           { error: "The stored file is missing or its size does not match" },
           409,
@@ -109,18 +133,40 @@ export async function POST(request: Request) {
         return json({ error: "Could not confirm the recording" }, 503);
       return json({ sha256: hash, ready: true });
     }
-    const { error: insert } = await db
+    // The same full recording already shared (by anyone, at any detail): nothing to send.
+    if (source) {
+      try {
+        const { data: same } = await db
+          .from("robot_logs")
+          .select("sha256")
+          .eq("source_sha256", source)
+          .eq("status", "ready")
+          .limit(1)
+          .maybeSingle();
+        if (same?.sha256) return json({ alreadyUploaded: true, sha256: same.sha256 });
+      } catch {}
+    }
+    const base = {
+      sha256: hash,
+      name: body.name,
+      size: body.size,
+      status: "pending",
+      ...(auth.kind === "device" ? { device_id: auth.id } : {}),
+    };
+    let compressed = encoding === "gzip";
+    let { error: insert } = await db
       .from("robot_logs")
       .upsert(
-        {
-          sha256: hash,
-          name: body.name,
-          size: body.size,
-          status: "pending",
-          ...(auth.kind === "device" ? { device_id: auth.id } : {}),
-        },
+        { ...base, stored_size: storedSize, encoding, source_sha256: source, source_size: sourceSize },
         { onConflict: "sha256", ignoreDuplicates: true },
       );
+    if (insert) {
+      // Before the compaction migration the site stores plain WPILOGs; Mayhem then sends one.
+      compressed = false;
+      if (Number(body.size) > limit)
+        return json({ error: `This upload is ${mb(Number(body.size))} and the team website keeps uploads under ${mb(limit)}.`, maxStoredBytes: limit }, 413);
+      ({ error: insert } = await db.from("robot_logs").upsert(base, { onConflict: "sha256", ignoreDuplicates: true }));
+    }
     if (insert)
       return json(
         {
@@ -129,11 +175,7 @@ export async function POST(request: Request) {
         },
         503,
       );
-    const { data: row, error: rowError } = await db
-      .from("robot_logs")
-      .select("size,status")
-      .eq("sha256", hash)
-      .single();
+    const { data: row, error: rowError } = await readRow();
     if (rowError || !row)
       return json({ error: "Could not read upload state" }, 503);
     if (row.size !== body.size)
@@ -143,9 +185,18 @@ export async function POST(request: Request) {
       );
     if (row.status === "ready")
       return json({ alreadyUploaded: true, sha256: hash });
+    const expected = compressed ? Number(storedSize) : Number(body.size);
+    // An earlier attempt may have sent another encoding; this attempt's file is the one to expect.
+    if ("stored_size" in row && row.stored_size !== expected) {
+      const { error } = await db
+        .from("robot_logs")
+        .update({ stored_size: expected, encoding: compressed ? "gzip" : "identity" })
+        .eq("sha256", hash);
+      if (error) return json({ error: "Could not start upload" }, 503);
+    }
     // Recover a successful storage transfer whose confirmation was interrupted.
     const { data: existing } = await storage.info(logPath(hash));
-    if (existing && Number(existing.size) === row.size) {
+    if (existing && Number(existing.size) === expected) {
       const { error } = await db
         .from("robot_logs")
         .update({ status: "ready" })
@@ -163,7 +214,7 @@ export async function POST(request: Request) {
         },
         503,
       );
-    return json({ uploadUrl: data.signedUrl, sha256: hash });
+    return json({ uploadUrl: data.signedUrl, sha256: hash, compressed, maxStoredBytes: limit });
   } catch {
     return json({ error: "Log storage is unavailable" }, 503);
   }

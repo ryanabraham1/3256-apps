@@ -773,6 +773,12 @@
   line-height: 1;
   color: var(--muted);
 }
+.rl-advanced > summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
 .rl-new-device {
   display: flex;
   align-items: flex-end;

@@ -16,6 +16,7 @@ import {
   shortSignalName,
 } from "@/lib/robot-logs/core/analysis";
 import { ConnectMayhem } from "./devices";
+import { packLog } from "@/lib/robot-logs/gzip";
 
 interface CloudLog {
   sha256: string;
@@ -497,16 +498,26 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     setUploading(true);
     setError("");
     try {
+      // Stored gzipped, like Mayhem's uploads; the id stays the hash of the WPILOG itself.
+      const packed = await packLog(current.blob);
       const plan = await requestJSON("/api/robot-logs", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: current.name, size: current.blob.size, sha256: current.hash }),
+        body: JSON.stringify({
+          name: current.name,
+          size: current.blob.size,
+          sha256: current.hash,
+          encoding: "gzip",
+          storedSize: packed.size,
+          sourceSha256: current.hash,
+          sourceSize: current.blob.size,
+        }),
       });
       if (!plan.alreadyUploaded) {
         const response = await fetch(plan.uploadUrl, {
           method: "PUT",
           headers: { "content-type": "application/octet-stream" },
-          body: current.blob,
+          body: plan.compressed ? packed : current.blob,
         });
         if (!response.ok) throw new Error(`File transfer failed (${response.status}). Retry to resume confirmation.`);
         await requestJSON("/api/robot-logs", {
@@ -517,7 +528,8 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
       }
       await loadLibrary();
       const url = new URL(location.href);
-      url.searchParams.set("log", current.hash);
+      // Already shared (e.g. a light copy from Mayhem): link to the library's copy.
+      url.searchParams.set("log", typeof plan.sha256 === "string" ? plan.sha256 : current.hash);
       history.replaceState(null, "", url);
       setNotice("Uploaded. Teammates can open it from the library.");
     } catch (e) {
@@ -639,10 +651,10 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
         <div>
           <p className="eyebrow">Robot logs</p>
           <h1 className="display text-3xl sm:text-4xl">Recordings</h1>
-          <p id="rl-connect-note">Connect Mayhem to auto-upload logs from team laptops</p>
+          <p id="rl-connect-note">Laptops signed in to Mayhem upload their robot logs here</p>
         </div>
         <div className="rl-heading-actions">
-          <button className="btn btn-ghost" title="Give a team laptop an upload token so Mayhem sends its robot logs here" aria-describedby="rl-connect-note" onClick={() => setConnecting(true)}>
+          <button className="btn btn-ghost" title="See which laptops are signed in to Mayhem, revoke one, or make a token for a robot" aria-describedby="rl-connect-note" onClick={() => setConnecting(true)}>
             Connect Mayhem
           </button>
           <label className={`btn btn-primary ${busy ? "is-busy" : ""}`}>

@@ -5,9 +5,17 @@ const nextConfig: NextConfig = {
   // Going back to a page you were just on shows it at once, without asking the server again.
   // components/realtime.tsx re-reads a kept page when the database says its data has changed.
   experimental: { staleTimes: { dynamic: KEEP_PAGES_SECONDS } },
-  // Mayhem Studio's build (public/studio) names its files by content, so browsers keep them for good.
+  // The page that approves Mayhem's sign-in must never be framed (clickjacking an Approve click).
   async headers() {
     return [
+      {
+        source: "/connect/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
       { source: "/studio/assets/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // Season field models (public/studio/ascope): their folder names carry AdvantageScope's version.
       { source: "/studio/ascope/:name/:file", headers: [{ key: "Cache-Control", value: "public, max-age=604800" }] },

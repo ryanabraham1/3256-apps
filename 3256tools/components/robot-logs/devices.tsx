@@ -6,6 +6,9 @@ interface Device {
   name: string;
   created_at: string;
   last_used_at: string | null;
+  /** "sign-in": a Mayhem laptop approved at /connect/mayhem; "token": created here. */
+  kind?: "sign-in" | "token";
+  created_by_name?: string | null;
 }
 async function request(url: string, init?: RequestInit) {
   const response = await fetch(url, { ...init, cache: "no-store" });
@@ -22,7 +25,7 @@ function when(iso: string | null) {
   return `Used ${new Date(iso).toLocaleDateString()}`;
 }
 
-/** Create, copy and revoke Mayhem desktop upload tokens. */
+/** Laptops signed in to Mayhem (revocable), and tokens for robots or scripts that can't sign in. */
 export function ConnectMayhem({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [devices, setDevices] = useState<Device[] | null>(null);
@@ -88,7 +91,10 @@ export function ConnectMayhem({ onClose }: { onClose: () => void }) {
       <header className="rl-dialog-head">
         <div>
           <h2>Connect Mayhem</h2>
-          <p>Give each laptop its own upload token. Mayhem then uploads robot logs here automatically.</p>
+          <p>
+            In Mayhem, open Logs and choose <strong>Sign in with 3256 Tools</strong>. You approve it here, and that
+            laptop can read and upload team robot logs until you revoke it below.
+          </p>
         </div>
         <button className="rl-dialog-close" aria-label="Close" onClick={onClose}>
           ×
@@ -118,11 +124,10 @@ export function ConnectMayhem({ onClose }: { onClose: () => void }) {
           </div>
           <ol className="rl-steps">
             <li>
-              In Mayhem, open <strong>Robot</strong> and find <strong>Team upload</strong>.
+              In Mayhem, open <strong>Robot › Log collection</strong> and find <strong>Team upload</strong>.
             </li>
             <li>
-              Paste the token into <strong>Device upload token</strong> and turn on{" "}
-              <strong>Remember the token on this computer</strong>.
+              Open <strong>Use a device token instead</strong>, paste the token and choose <strong>Use token</strong>.
             </li>
             <li>
               Turn on <strong>Upload new logs automatically</strong>.
@@ -133,6 +138,8 @@ export function ConnectMayhem({ onClose }: { onClose: () => void }) {
           </button>
         </section>
       ) : (
+        <details className="rl-advanced">
+          <summary>Create a token for a robot or script</summary>
         <form
           className="rl-new-device"
           onSubmit={(e) => {
@@ -155,6 +162,7 @@ export function ConnectMayhem({ onClose }: { onClose: () => void }) {
             Create token
           </button>
         </form>
+        </details>
       )}
 
       <section className="rl-devices">
@@ -166,7 +174,11 @@ export function ConnectMayhem({ onClose }: { onClose: () => void }) {
             <div>
               <strong>{device.name}</strong>
               <span>
-                {when(device.last_used_at)} · added {new Date(device.created_at).toLocaleDateString()}
+                {when(device.last_used_at)} ·{" "}
+                {device.kind === "sign-in"
+                  ? `signed in${device.created_by_name ? ` by ${device.created_by_name}` : ""}`
+                  : "token, added"}{" "}
+                {new Date(device.created_at).toLocaleDateString()}
               </span>
             </div>
             {confirming === device.id ? (
@@ -186,8 +198,8 @@ export function ConnectMayhem({ onClose }: { onClose: () => void }) {
           </div>
         ))}
         <p className="rl-note">
-          A device token lets that laptop upload logs and download the team library into Mayhem. Revoking stops both
-          right away. Logs it already uploaded stay in the library.
+          Each device can upload logs and download the team library into Mayhem. Revoking stops both right away. Logs
+          it already uploaded stay in the library.
         </p>
       </section>
     </dialog>

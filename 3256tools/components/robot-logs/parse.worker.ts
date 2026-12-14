@@ -1,5 +1,6 @@
 import { parseWPILog } from "@/lib/robot-logs/core/wpilog";
 import { analyze } from "@/lib/robot-logs/core/analysis";
+import { unpackLog } from "@/lib/robot-logs/gzip";
 self.onmessage = async (
   event: MessageEvent<{
     id: number;
@@ -9,7 +10,9 @@ self.onmessage = async (
   }>,
 ) => {
   try {
-    const { buffer, name, expectedHash } = event.data;
+    const { name, expectedHash } = event.data;
+    // Library copies are stored gzipped; the id is the hash of the WPILOG inside.
+    const buffer = await unpackLog(event.data.buffer);
     const digest = await crypto.subtle.digest("SHA-256", buffer);
     const hash = [...new Uint8Array(digest)]
       .map((b) => b.toString(16).padStart(2, "0"))

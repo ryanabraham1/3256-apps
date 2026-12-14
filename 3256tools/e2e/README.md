@@ -50,6 +50,13 @@ computer.
   watchable; `TUTORIAL_PACE=0` skips the pauses. This file runs before `app.test.mjs`, whose
   last test changes data.
 
+- Mayhem sign-in (`mayhem-sign-in.test.mjs`): the test user approves `/connect/mayhem`, the browser
+  lands on a loopback listener the test runs (standing in for Mayhem's), and the code plus PKCE
+  verifier are exchanged at `/api/robot-logs/token` for a token that lists the library, is listed
+  as a signed-in device with its last-used time, works only once, and stops working after Mayhem's
+  Sign out (`DELETE /api/robot-logs/session`). A link that would send the code anywhere but
+  `http://127.0.0.1` is refused.
+
 - Discord bot (`discord.test.mjs`): requests signed with a throwaway key `run.mjs` makes per run.
   Unsigned requests are refused; an unlinked user can't post; `/link`'s link connects the test
   user on `/discord/link` (a tampered token is refused); `/update` autocompletes and saves an

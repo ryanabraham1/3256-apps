@@ -70,6 +70,11 @@ export async function readAuth(request: Request): Promise<boolean> {
   if (token !== null) return (await deviceFor(token)) !== null;
   return isAuthed();
 }
+/** The device a bearer token belongs to (Mayhem's signed-in session), or null. */
+export async function deviceFromRequest(request: Request): Promise<{ id: string; name: string } | null> {
+  const token = bearerToken(request);
+  return token === null ? null : deviceFor(token);
+}
 export async function mayUploadLogs(request: Request): Promise<boolean> {
   return (await uploadAuth(request)) !== null;
 }
@@ -107,6 +112,15 @@ export async function smallJSON(
 }
 export const LOG_BUCKET = "robot-logs";
 export const MAX_LOG_BYTES = 250 * 1024 * 1024;
+/**
+ * Largest file a recording may take in storage once compacted and compressed by Mayhem (or
+ * compressed by this site's viewer). ROBOT_LOG_MAX_STORED_MB overrides the 50 MB default, up to
+ * the bucket's 250 MB limit.
+ */
+export function maxStoredBytes(env: Record<string, string | undefined> = process.env): number {
+  const mb = Number(env.ROBOT_LOG_MAX_STORED_MB);
+  return Number.isFinite(mb) && mb > 0 ? Math.min(Math.round(mb * 1024 * 1024), MAX_LOG_BYTES) : 50 * 1024 * 1024;
+}
 export const validHash = (value: unknown): value is string =>
   typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 export const logPath = (hash: string) => `${hash}.wpilog`;
