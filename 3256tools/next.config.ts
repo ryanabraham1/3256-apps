@@ -7,7 +7,11 @@ const nextConfig: NextConfig = {
   experimental: { staleTimes: { dynamic: KEEP_PAGES_SECONDS } },
   // Mayhem Studio's build (public/studio) names its files by content, so browsers keep them for good.
   async headers() {
-    return [{ source: "/studio/assets/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] }];
+    return [
+      { source: "/studio/assets/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      // Season field models (public/studio/ascope): their folder names carry AdvantageScope's version.
+      { source: "/studio/ascope/:name/:file", headers: [{ key: "Cache-Control", value: "public, max-age=604800" }] },
+    ];
   },
   // The battery app moved under /battery when fab stock was added; keep old
   // bookmarks and home-screen shortcuts working. `/` itself picks the last-used

@@ -51,3 +51,7 @@ next-env.d.ts
 /e2e/supabase/migrations/
 /e2e/supabase/.temp/
 /e2e/supabase/.branches/
+
+# Mayhem Studio's season field models: fetched at build time (npm run studio:fields, run by prebuild);
+# public/studio/ascope/index.json and LICENSE.txt are committed.
+/public/studio/ascope/Field3d_*/

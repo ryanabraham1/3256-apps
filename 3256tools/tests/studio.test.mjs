@@ -54,3 +54,20 @@ test('the logs page opens recordings in Studio, and old AdvantageScope links sti
   assert.match(page, /\/studio\/index\.html/);
   assert.match(readFileSync('next.config.ts', 'utf8'), /source: "\/logs\/advantagescope", destination: "\/logs\/studio"/);
 });
+
+test('the season 3D fields ship with Studio: listed and licensed in git, fetched at build time', () => {
+  const index = JSON.parse(readFileSync(path.join(root, 'ascope/index.json'), 'utf8'));
+  const field = index.assets.find((a) => a.name === 'Field3d_2026FRCFieldV2');
+  assert.ok(field, 'the 2026 field is listed');
+  assert.equal(field.gzip, true);
+  assert.ok(field.models.includes('model.glb'));
+  assert.match(readFileSync(path.join(root, 'ascope/LICENSE.txt'), 'utf8'), /Littleton Robotics/);
+  // The models themselves stay out of git and come back before every build (and dev server).
+  assert.match(readFileSync('.gitignore', 'utf8'), /^\/public\/studio\/ascope\/Field3d_\*\/$/m);
+  const scripts = JSON.parse(readFileSync('package.json', 'utf8')).scripts;
+  assert.match(scripts.prebuild, /studio:fields/);
+  assert.match(scripts['studio:fields'], /fetch-field-models\.mjs --out public\/studio\/ascope --from-index/);
+  assert.ok(existsSync('scripts/fetch-field-models.mjs'));
+  // Public like Studio's other files, outside the session proxy.
+  assert.match(readFileSync('proxy.ts', 'utf8'), /studio\/\(\?:assets\|licenses\|ascope\)\//);
+});
