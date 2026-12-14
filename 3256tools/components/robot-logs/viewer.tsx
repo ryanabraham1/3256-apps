@@ -327,6 +327,8 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
   const defaultAnalysis = useRef<Analysis | null>(null);
   /** A library log the team has no shared analysis of yet: share ours once the log is read. */
   const shareWhenRead = useRef<string | null>(null);
+  /** The log whose full read should keep the tab and time of its shared analysis. */
+  const upgradeTo = useRef<string | null>(null);
 
   const loadLibrary = useCallback(async (before?: string) => {
     try {
@@ -346,6 +348,9 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
   /** Shows a read log (full, or the team's shared analysis when `shared` is given). */
   const show = useCallback((r: Recording, defaultA: Analysis, hash: string, shared?: SharedSummary) => {
     let a = defaultA;
+    // Loading the full log behind the shared analysis keeps the reader where they were.
+    const upgrading = !shared && upgradeTo.current === hash;
+    upgradeTo.current = null;
     if (!shared) {
       defaultAnalysis.current = defaultA;
       try {
@@ -364,8 +369,10 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     setSignalWindow(undefined);
     setSearch("");
     setAnalysis(a);
-    setTime(0);
-    setTab(a.findings.length ? "health" : "power");
+    if (!upgrading) {
+      setTime(0);
+      setTab(a.findings.length ? "health" : "power");
+    }
     if (source.current) source.current.hash = hash;
     setCurrentHash(hash);
     const summary = {
@@ -692,7 +699,9 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
   const libraryLog = logs.find((l) => l.sha256 === currentHash);
   const downloadSize = libraryLog ? (libraryLog.stored_size ?? libraryLog.size) : undefined;
   const loadFull = () => {
-    if (currentHash) void openCloud(currentHash, undefined, true);
+    if (!currentHash) return;
+    upgradeTo.current = currentHash;
+    void openCloud(currentHash, undefined, true);
   };
   /** Shown instead of what needs every signal while the page shows the team's shared analysis. */
   const fullLogPrompt = (why: string) => (
