@@ -758,8 +758,8 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                     </button>
                   )}
                   {inLibrary && (
-                    <a className="btn btn-ghost" href={`/logs/advantagescope?log=${currentHash}`}>
-                      Open in AdvantageScope
+                    <a className="btn btn-ghost" href={`/logs/studio?log=${currentHash}`}>
+                      Open in Studio
                     </a>
                   )}
                   {inLibrary && canDelete && (
