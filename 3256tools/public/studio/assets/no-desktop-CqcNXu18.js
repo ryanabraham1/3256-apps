@@ -1,0 +1,1 @@
+var e=()=>Promise.reject(Error(`This needs the Mayhem desktop app.`)),t=e,n=e;export{t as invoke,n as listen};

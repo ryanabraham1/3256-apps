@@ -7,14 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "prebuild": "node scripts/vendor-advantagescope.mjs",
-    "predev": "node scripts/vendor-advantagescope.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --test \"tests/*.test.mjs\" \"tests/regressions.mjs\" \"scripts/*.test.mjs\"",
     "verify": "npm run lint && npm run typecheck && npm test && npm run build",
     "check:browser": "node ../tools/browser-check/check.mjs",
     "test:e2e": "node e2e/run.mjs",
     "agent": "node scripts/agent.mjs",
+    "vendor:studio": "node scripts/vendor-studio.mjs",
     "discord:commands": "node --env-file=.env.local scripts/discord-commands.mjs"
   },
   "dependencies": {
