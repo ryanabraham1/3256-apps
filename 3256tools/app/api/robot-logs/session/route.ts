@@ -8,17 +8,19 @@ const json = (body: unknown, status = 200) =>
 export async function GET(request: Request) {
   const device = await deviceFromRequest(request);
   if (!device) return json({ error: "This device's sign-in is not valid. Sign in again from Mayhem." }, 401);
+  let scope = "robot-logs";
   let account: { name: string; email: string } | null = null;
   try {
     // Only devices signed in through /connect/mayhem have an approver (robot-log sign-in migration).
     const { data } = await supabaseAdmin()
       .from("robot_log_devices")
-      .select("created_by,created_by_name")
+      .select("created_by,created_by_name,dashboard_user_id")
       .eq("id", device.id)
       .maybeSingle();
+    if (data?.dashboard_user_id) scope += " dashboards";
     if (data?.created_by) account = { name: data.created_by_name ?? "", email: data.created_by };
   } catch {}
-  return json({ device, account, team: "3256", scope: "robot-logs" });
+  return json({ device, account, team: "3256", scope });
 }
 
 /** Mayhem's Sign out: the token revokes itself. Logs it uploaded stay in the library. */

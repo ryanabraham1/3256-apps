@@ -27,3 +27,11 @@ npm run vendor:studio -- ../../Mayhem
 That builds Studio there (`vite build --config vite.studio.config.ts`), replaces `public/studio/`, writes the meta tags, records the Mayhem commit in `public/studio/VERSION.json` (with `uncommittedChanges` if the checkout had any), and copies Mayhem's `scripts/fetch-field-models.mjs`. Commit the result (git leaves out the field models). `tests/studio.test.mjs` checks the build: the meta tags, that every file the page loads exists, no source maps, and that the first load stays under 300 KB gzipped.
 
 The 2D field and controller images and the 3D field models are from AdvantageScope (BSD 3-Clause, Littleton Robotics); their license ships at `/studio/licenses/AdvantageScope-Assets.txt` and `/studio/ascope/LICENSE.txt`.
+
+## Dashboard sync
+
+Open the cloud icon beside the dashboard tabs and choose **Sync this dashboard**. Each synced tab starts private. Use **Open** on a second device to link that copy. Changes save after a short pause. The active tab checks for newer revisions on focus and every 30 seconds. If two devices edit the same version, open the newer version in a separate tab or sync your edits as a new copy. Stopping sync leaves the cloud copy in place.
+
+**Share with team** makes a layout available to signed-in teammates. **Copy link** includes the team recording when one is open. Teammates open independent copies. **Make private** stops further access to the shared version. It does not retract copies. Layouts contain signal names and view settings. Log data, video files and CAD assets are separate.
+
+Browser requests use the existing Google team session. Desktop users approve access through 3256 Tools. Sign in again if the previous approval covered only recordings. Device upload tokens have no dashboard access. The server checks the account, active team membership, ownership and revision before changing a layout.

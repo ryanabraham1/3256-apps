@@ -102,9 +102,29 @@ test("Mayhem signs in through the team site and gets a revocable robot-logs toke
     assert.equal(row.created_by, "e2e-member@example.com");
     assert.ok(row.last_used_at, "last used is recorded");
 
+    // The signed-in computer and the browser see the same private dashboard.
+    const dashboards = `${base}/api/robot-logs/dashboards`;
+    const write = (body) => fetch(dashboards, {
+      method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    const layout = { id: "dash-test", name: "Practice", root: null, panes: {} };
+    const created = await write({ action: "create", layout });
+    assert.equal(created.status, 201);
+    const { id, revision } = await created.json();
+    const list = await page.request.get(dashboards);
+    const saved = (await list.json()).dashboards.find((d) => d.id === id);
+    assert.equal(saved.mine, true);
+    assert.equal(saved.shared, false);
+    assert.equal((await write({ action: "share", id, revision, shared: true })).status, 200);
+    assert.equal((await write({ action: "save", id, revision, layout })).status, 409);
+    const read = await page.request.post(dashboards, { data: { action: "open", id } });
+    assert.deepEqual((await read.json()).layout, layout);
+    assert.equal((await write({ action: "delete", id, revision: revision + 1 })).status, 200);
+
     // Mayhem's Sign out revokes the token on the site.
     assert.equal((await fetch(`${base}/api/robot-logs/session`, { method: "DELETE", headers: auth })).status, 200);
     assert.equal((await fetch(`${base}/api/robot-logs`, { headers: auth })).status, 401);
+    assert.equal((await fetch(dashboards, { headers: auth })).status, 401);
     assert.deepEqual(errors, []);
   } finally {
     listener.close();

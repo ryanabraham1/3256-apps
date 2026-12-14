@@ -29,7 +29,7 @@ export async function POST(request: Request) {
       .eq("code_hash", hashCode(body.code))
       .is("used_at", null)
       .gt("expires_at", new Date().toISOString())
-      .select("code_challenge,redirect_uri,device_name,email,name")
+      .select("code_challenge,redirect_uri,device_name,email,name,dashboard_user_id")
       .maybeSingle();
     if (error) return json({ error: "temporarily_unavailable" }, 503);
     if (!grant || grant.redirect_uri !== redirect || !verifierMatches(body.codeVerifier, grant.code_challenge))
@@ -43,11 +43,11 @@ export async function POST(request: Request) {
     const { token, hash } = newDeviceToken();
     const { data: device, error: insert } = await db
       .from("robot_log_devices")
-      .insert({ name: grant.device_name, token_hash: hash, kind: "sign-in", created_by: grant.email, created_by_name: grant.name })
+      .insert({ name: grant.device_name, token_hash: hash, kind: "sign-in", created_by: grant.email, created_by_name: grant.name, dashboard_user_id: grant.dashboard_user_id })
       .select("id,name")
       .single();
     if (insert || !device) return json({ error: "temporarily_unavailable" }, 503);
-    return json({ token, device, account: { name: grant.name, email: grant.email }, team: "3256", scope: "robot-logs" });
+    return json({ token, device, account: { name: grant.name, email: grant.email }, team: "3256", scope: grant.dashboard_user_id ? "robot-logs dashboards" : "robot-logs" });
   } catch {
     return json({ error: "temporarily_unavailable" }, 503);
   }
