@@ -60,7 +60,7 @@ test("a full match log opens, is analyzed, and uploading it shares its analysis"
     assert.doesNotMatch(body, /sample limit|No partial analysis/);
     assert.match(body, /152\.0 s · \d+ signals/);
     await page.getByRole("tab", { name: "Power" }).click();
-    await page.getByText("Lowest battery").waitFor();
+    await page.locator(".rl-stats").getByText("Lowest battery").waitFor();
     assert.match(await page.locator(".rl-stats").innerText(), /6\.80\s*V/);
     await page.getByRole("tab", { name: /^Health/ }).click();
     await page.getByText(/^Log coverage/).click();
@@ -74,6 +74,9 @@ test("a full match log opens, is analyzed, and uploading it shares its analysis"
     assert.equal(analysisCalls(calls, "POST").length, 1);
     await page.screenshot({ path: shotPath("robot-logs-2-uploaded"), fullPage: true });
     assert.deepEqual(errors, []);
+  } catch (e) {
+    await page.screenshot({ path: shotPath("robot-logs-failed-upload"), fullPage: true }).catch(() => {});
+    throw e;
   } finally {
     await close();
   }
@@ -124,6 +127,9 @@ test("a teammate opens the shared analysis without downloading the log, then loa
     assert.equal(await page.getByText(/Team's saved analysis/).count(), 0, "the full parse came back");
     await page.screenshot({ path: shotPath("robot-logs-7-reopened-from-cache"), fullPage: true });
     assert.deepEqual(errors, []);
+  } catch (e) {
+    await page.screenshot({ path: shotPath("robot-logs-failed-teammate"), fullPage: true }).catch(() => {});
+    throw e;
   } finally {
     await close();
   }
