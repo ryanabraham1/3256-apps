@@ -67,6 +67,18 @@ test("a full match log opens, is analyzed, and uploading it shares its analysis"
     await page.getByText(/^Large recording:/).waitFor();
     await page.screenshot({ path: shotPath("robot-logs-1-full-match"), fullPage: true });
 
+    // Can this session start an upload? Probed with and without the Origin header a browser POST carries, so a
+    // refusal says whether it is the same-origin check or the sign-in.
+    const probe = async (headers) => {
+      const r = await page.request.post(`${base}/api/robot-logs`, { headers: { "content-type": "application/json", ...headers }, data: { sha256: "x" } });
+      return `${r.status()} ${(await r.json().catch(() => ({}))).error ?? ""}`;
+    };
+    const probes = {
+      withOrigin: await probe({ origin: base }),
+      withoutOrigin: await probe({}),
+      list: String((await page.request.get(`${base}/api/robot-logs`)).status()),
+    };
+    assert.match(probes.withOrigin, /^400 /, `upload start refused: ${JSON.stringify(probes)}`);
     const shared = page.waitForResponse((r) => r.url().endsWith(`/api/robot-logs/${hash}/analysis`) && r.request().method() === "POST", { timeout: 2 * TIMEOUT });
     await page.getByRole("button", { name: "Upload to team" }).click();
     await page.getByText("Uploaded. Teammates can open it from the library.").waitFor({ timeout: 2 * TIMEOUT });
