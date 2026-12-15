@@ -78,6 +78,13 @@ function routeChunkPreload(): Plugin {
 
 export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  // PostHog analytics go through /ingest (src/analytics.ts); vercel.json does the same in production.
+  server: {
+    proxy: {
+      '/ingest/static': { target: 'https://us-assets.i.posthog.com', changeOrigin: true, rewrite: (p) => p.replace(/^\/ingest/, '') },
+      '/ingest': { target: 'https://us.i.posthog.com', changeOrigin: true, rewrite: (p) => p.replace(/^\/ingest/, '') },
+    },
+  },
   plugins: [
     react(),
     routeChunkPreload(),
