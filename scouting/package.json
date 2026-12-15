@@ -38,6 +38,7 @@
     "jszip": "3.10.1",
     "lucide-react": "^1.21.0",
     "perfect-freehand": "^1.2.3",
+    "posthog-js": "^1.462.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

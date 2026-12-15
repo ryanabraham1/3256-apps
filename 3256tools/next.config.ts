@@ -5,6 +5,15 @@ const nextConfig: NextConfig = {
   // Going back to a page you were just on shows it at once, without asking the server again.
   // components/realtime.tsx re-reads a kept page when the database says its data has changed.
   experimental: { staleTimes: { dynamic: KEEP_PAGES_SECONDS } },
+  // PostHog analytics go through this site so ad blockers don't drop them
+  // (instrumentation-client.ts). Its API paths end in a slash.
+  skipTrailingSlashRedirect: true,
+  async rewrites() {
+    return [
+      { source: "/ingest/static/:path*", destination: "https://us-assets.i.posthog.com/static/:path*" },
+      { source: "/ingest/:path*", destination: "https://us.i.posthog.com/:path*" },
+    ];
+  },
   // The page that approves Mayhem's sign-in must never be framed (clickjacking an Approve click).
   async headers() {
     return [
