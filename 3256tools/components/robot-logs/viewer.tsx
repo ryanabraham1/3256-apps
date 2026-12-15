@@ -18,6 +18,8 @@ import {
 import { ConnectMayhem } from "./devices";
 import { packLog } from "@/lib/robot-logs/gzip";
 import { buildSummary, fromSummary, SHARED_VERSION, type SharedSummary } from "@/lib/robot-logs/shared";
+import { folderGroups, folderNames, hiddenByCollapse, LOG_DRAG_TYPE, type FolderCount } from "@/lib/robot-logs/folders";
+import { FolderDialog, FolderHeader, useFolderEdits, type FolderDialogState } from "./folders";
 
 interface CloudLog {
   sha256: string;
@@ -26,6 +28,7 @@ interface CloudLog {
   stored_size?: number | null;
   created_at: string;
   device?: { name: string } | null;
+  folder?: string | null;
 }
 interface Summary {
   errors: number;
@@ -312,6 +315,8 @@ function Timeline({
 export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
   const [logs, setLogs] = useState<CloudLog[]>([]);
   const [next, setNext] = useState<string | null>(null);
+  const [folders, setFolders] = useState<FolderCount[]>([]);
+  const [folderDialog, setFolderDialog] = useState<FolderDialogState | null>(null);
   const [loadingLibrary, setLoadingLibrary] = useState(true);
   const [recording, setRecording] = useState<Recording | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
@@ -357,14 +362,36 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
       const data = await requestJSON(`/api/robot-logs${before ? `?before=${encodeURIComponent(before)}` : ""}`);
       // Shared verdicts first; this browser's own (maybe custom-mapped) ones win.
       setSummaries((s) => ({ ...s, ...(data.verdicts ?? {}), ...readSummaries() }));
-      setLogs((old) => (before ? [...old, ...data.logs] : data.logs));
+      setLogs((old) => (before ? [...old, ...data.logs.filter((l: CloudLog) => !old.some((o) => o.sha256 === l.sha256))] : data.logs));
       setNext(data.next);
+      setFolders(data.folders ?? []);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setLoadingLibrary(false);
     }
   }, []);
+  /** The next page of one folder's recordings, older than those loaded. */
+  const loadFolder = async (path: string) => {
+    const oldest = logs.filter((l) => l.folder === path).at(-1)?.created_at;
+    try {
+      const data = await requestJSON(`/api/robot-logs?folder=${encodeURIComponent(path)}${oldest ? `&before=${encodeURIComponent(oldest)}` : ""}`);
+      setSummaries((s) => ({ ...s, ...(data.verdicts ?? {}), ...readSummaries() }));
+      setLogs((old) => [...old, ...data.logs.filter((l: CloudLog) => !old.some((o) => o.sha256 === l.sha256))].sort((a, b) => b.created_at.localeCompare(a.created_at)));
+      setFolders(data.folders ?? []);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const filing = useFolderEdits({
+    logs,
+    setLogs,
+    folders,
+    setFolders,
+    request: requestJSON,
+    fail: setError,
+    done: setNotice,
+  });
 
 
   /** Shows a read log (full, or the team's shared analysis when `shared` is given). */
@@ -710,13 +737,21 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     return groups;
   }, new Map<string, Finding[]>()).values()];
   const library = logs.filter((l) => l.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const groups = library.reduce<[string, CloudLog[]][]>((acc, log) => {
-    const label = dayLabel(log.created_at);
-    const last = acc.at(-1);
-    if (last && last[0] === label) last[1].push(log);
-    else acc.push([label, [log]]);
-    return acc;
-  }, []);
+  const byDay = (items: CloudLog[]) =>
+    items.reduce<[string, CloudLog[]][]>((acc, log) => {
+      const label = dayLabel(log.created_at);
+      const last = acc.at(-1);
+      if (last && last[0] === label) last[1].push(log);
+      else acc.push([label, [log]]);
+      return acc;
+    }, []);
+  // Folders in name order, then unfiled recordings. While filtering, only folders with a match show.
+  const filtering = !!query.trim();
+  const allFolders = folderGroups(logs, folders);
+  const folderList = folderNames(allFolders);
+  const shownFolders = filtering ? folderGroups(library).filter((g) => g.logs.length) : allFolders;
+  const hasFolders = allFolders.length > 1;
+  const currentLog = logs.find((l) => l.sha256 === currentHash);
   const inLibrary = !!currentHash && logs.some((l) => l.sha256 === currentHash);
   const libraryLog = logs.find((l) => l.sha256 === currentHash);
   const downloadSize = libraryLog ? (libraryLog.stored_size ?? libraryLog.size) : undefined;
@@ -757,6 +792,8 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     <div
       className={`rl ${dragging ? "is-dragging" : ""}`}
       onDragOver={(e) => {
+        // Only files open here; a recording dragged onto a folder is not one.
+        if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         setDragging(true);
       }}
@@ -764,6 +801,7 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
         if (e.currentTarget === e.target) setDragging(false);
       }}
       onDrop={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         setDragging(false);
         void openFile(e.dataTransfer.files?.[0]);
@@ -823,15 +861,42 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
           )}
           <div className="rl-library-list">
             {loadingLibrary && <p className="rl-note">Loading recordings…</p>}
-            {groups.map(([label, items]) => (
-              <section key={label}>
+            {shownFolders.map((group) => {
+              const key = group.path ?? "";
+              const open = filtering || !filing.collapsed.has(key);
+              if (hiddenByCollapse(group.path, filtering ? new Set() : filing.collapsed)) return null;
+              if (group.path === null && hasFolders && !group.logs.length) return null;
+              return (
+              <section key={key} className="rl-folder" style={{ marginLeft: group.depth * 14 }}>
+                {hasFolders && (
+                  <FolderHeader
+                    path={group.path}
+                    label={group.label}
+                    total={filtering ? group.logs.length : group.total}
+                    open={open}
+                    toggle={() => filing.toggle(key)}
+                    onDropLogs={(ids) => void filing.move(ids, group.path)}
+                    rename={() => group.path && setFolderDialog({ kind: "rename", path: group.path })}
+                    remove={() => group.path && setFolderDialog({ kind: "delete", path: group.path, total: group.total })}
+                  />
+                )}
+                {open && byDay(group.logs).map(([label, items]) => (
+              <div key={label}>
                 <h3>
                   {label} <span className="rl-day-count">· {items.length}</span>
                 </h3>
                 {items.map((log) => {
                   const s = summaries[log.sha256];
                   return (
-                    <div key={log.sha256} className={`rl-log ${currentHash === log.sha256 ? "is-active" : ""}`}>
+                    <div
+                      key={log.sha256}
+                      className={`rl-log ${currentHash === log.sha256 ? "is-active" : ""}`}
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData(LOG_DRAG_TYPE, log.sha256);
+                        e.dataTransfer.effectAllowed = "move";
+                      }}
+                    >
                       <button disabled={busy} onClick={() => void openCloud(log.sha256)}>
                         <span className="rl-log-name">{log.name.replace(/\.wpilog$/i, "")}</span>
                         <span className="rl-log-meta">
@@ -850,11 +915,29 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                           <span className="pill pill-good">clean</span>
                         )
                       ) : null}
+                      <button
+                        className="rl-log-move"
+                        aria-label={`Move ${log.name} to a folder`}
+                        title={log.folder ? `In ${log.folder}. Move to another folder…` : "Move to folder…"}
+                        onClick={() => setFolderDialog({ kind: "move", ids: [log.sha256], label: log.name, current: log.folder ?? null })}
+                      >
+                        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                          <path d="M1.5 3.5h5l1.5 1.5h6.5v8h-13z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                        </svg>
+                      </button>
                     </div>
                   );
                 })}
+              </div>
+                ))}
+                {open && !filtering && group.path && group.unloaded > 0 && (
+                  <button className="rl-link rl-folder-more-logs" onClick={() => void loadFolder(group.path!)}>
+                    Show {group.unloaded} older in this folder
+                  </button>
+                )}
               </section>
-            ))}
+              );
+            })}
             {!loadingLibrary && !library.length && (
               <p className="rl-note">
                 {logs.length
@@ -895,6 +978,15 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                     <a className="btn btn-ghost" href={`/logs/studio?log=${currentHash}`}>
                       Open in Studio
                     </a>
+                  )}
+                  {inLibrary && currentLog && (
+                    <button
+                      className="btn btn-ghost"
+                      title={currentLog.folder ? `In ${currentLog.folder}` : "Not in a folder"}
+                      onClick={() => setFolderDialog({ kind: "move", ids: [currentLog.sha256], label: currentLog.name, current: currentLog.folder ?? null })}
+                    >
+                      {currentLog.folder ? `Folder: ${currentLog.folder}` : "Move to folder…"}
+                    </button>
                   )}
                   {inLibrary && canDelete && (
                     confirmDelete ? (
@@ -1294,6 +1386,15 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
         </section>
       </div>
       {connecting && <ConnectMayhem onClose={() => setConnecting(false)} />}
+      {folderDialog && (
+        <FolderDialog
+          state={folderDialog}
+          folders={folderList}
+          onClose={() => setFolderDialog(null)}
+          onMove={(ids, folder) => void filing.move(ids, folder)}
+          onRename={(from, to) => void filing.rename(from, to)}
+        />
+      )}
       {dragging && (
         <div className="rl-drop" aria-hidden="true">
           Drop the .wpilog to open it
