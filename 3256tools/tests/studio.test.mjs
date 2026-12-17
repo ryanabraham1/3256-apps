@@ -52,6 +52,9 @@ test('the logs page opens recordings in Studio, and old AdvantageScope links sti
   const page = readFileSync('app/(scope)/logs/studio/page.tsx', 'utf8');
   assert.match(page, /isAuthed\(\)/);
   assert.match(page, /\/studio\/index\.html/);
+  // Studio's "Copy link to this view" names a shared dashboard too: kept through sign-in and passed on.
+  assert.match(page, /query\.set\("dashboard", dashboard\)/);
+  assert.match(page, /\/login\?next=\$\{encodeURIComponent\("\/logs\/studio" \+ search\)\}/);
   assert.match(readFileSync('next.config.ts', 'utf8'), /source: "\/logs\/advantagescope", destination: "\/logs\/studio"/);
 });
 

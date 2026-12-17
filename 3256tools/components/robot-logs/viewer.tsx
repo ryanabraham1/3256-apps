@@ -36,12 +36,11 @@ interface Summary {
   minVoltage?: number;
   duration: number;
 }
-type Tab = "health" | "power" | "signals" | "field";
+/** Graphs of any signal and the field replay are Studio's (/logs/studio); this page is the health check and power analysis. */
+type Tab = "health" | "power";
 
-const palette = ["var(--purple)", "#158a83", "#d48c30", "#cc5680"];
 const numeric = ["double", "float", "int64", "number"];
 const SUMMARY_KEY = "robot-logs.summaries.v1";
-const FIELD = { width: 16.541, height: 8.069 };
 
 async function requestJSON(url: string, init?: RequestInit) {
   const response = await fetch(url, { ...init, cache: "no-store" });
@@ -326,25 +325,16 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [search, setSearch] = useState("");
-  const [showLibrary, setShowLibrary] = useState(false);
-  const [signalWindow, setSignalWindow] = useState<{ start: number; end: number } | undefined>();
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<string[]>([]);
   const [time, setTime] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(1);
   const [tab, setTab] = useState<Tab>("health");
   const [dragging, setDragging] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [summaries, setSummaries] = useState<Record<string, Summary>>({});
-  const [poseMap, setPoseMap] = useState({ x: "", y: "", heading: "" });
   const [currentHash, setCurrentHash] = useState<string | null>(null);
   /** Set while showing the team's shared analysis of a library log instead of the log itself: the log isn't
    * downloaded until "Load full log" (or Studio). Holds that analysis' current breakdown. */
   const [lite, setLite] = useState<{ breakdown: SharedSummary["breakdown"] } | null>(null);
-  const atEnd = !!recording && time >= recording.duration;
-  const activePlaying = playing && !atEnd;
   const worker = useRef<Worker | null>(null);
   const job = useRef(0);
   const source = useRef<{ blob: Blob; name: string; hash?: string } | null>(null);
@@ -415,8 +405,6 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     setMappingJSON(JSON.stringify({ ...a.mapping, deviceCurrents: a.mapping.deviceCurrents ?? r.channels.filter(c => c.name !== a.mapping.current && isDeviceCurrentSignal(c.name)).map(c => c.name) }, null, 2));
     setMappingError("");
     setRecording(r);
-    setSignalWindow(undefined);
-    setSearch("");
     setAnalysis(a);
     if (!upgrading) {
       setTime(0);
@@ -432,22 +420,6 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     };
     saveSummary(hash, summary);
     setSummaries((s) => ({ ...s, [hash]: summary }));
-    const preferred = [a.mapping.voltage, a.mapping.current].filter(Boolean) as string[];
-    setSelected(
-      preferred.length
-        ? preferred
-        : r.channels
-            .filter((c) => c.samples.length)
-            .slice(0, 2)
-            .map((c) => c.name),
-    );
-    const x = r.channels.find((c) => /(?:pose|odometry).*\/x$/i.test(c.name))?.name ?? "";
-    const prefix = x.slice(0, -1);
-    setPoseMap({
-      x,
-      y: r.channels.find((c) => c.name === `${prefix}y`)?.name ?? "",
-      heading: r.channels.find((c) => c.name === `${prefix}heading`)?.name ?? "",
-    });
   }, []);
 
   useEffect(() => {
@@ -486,7 +458,6 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
 
   const openBlob = useCallback(async (blob: Blob, name: string, expectedHash?: string) => {
     if (blob.size > 250 * 1024 * 1024) throw new Error("Recordings larger than 250 MB can't be opened here yet.");
-    setPlaying(false);
     setError("");
     setBusy(true);
     const id = ++job.current;
@@ -536,7 +507,6 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
   const openCloud = useCallback(
     async (hash: string, signal?: AbortSignal, full = false) => {
       setBusy(true);
-      setPlaying(false);
       setError("");
       const link = () => {
         const url = new URL(location.href);
@@ -597,32 +567,17 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     return () => controller.abort();
   }, [openCloud]);
 
-  useEffect(() => {
-    if (!activePlaying || !recording) return;
-    let last = performance.now();
-    const interval = setInterval(() => {
-      const now = performance.now();
-      setTime((previous) => Math.min(recording.duration, previous + ((now - last) / 1000) * speed));
-      last = now;
-    }, 40);
-    return () => clearInterval(interval);
-  }, [activePlaying, recording, speed]);
-
-  // Space plays/pauses, arrows step one second, when not typing.
+  // Arrows step one second, when not typing.
   useEffect(() => {
     if (!recording) return;
     const handler = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest("input,select,textarea,button,a")) return;
-      if (e.key === " ") {
-        e.preventDefault();
-        if (time >= recording.duration) setTime(0);
-        setPlaying((p) => !p);
-      } else if (e.key === "ArrowRight") setTime((t) => Math.min(recording.duration, t + 1));
+      if (e.key === "ArrowRight") setTime((t) => Math.min(recording.duration, t + 1));
       else if (e.key === "ArrowLeft") setTime((t) => Math.max(0, t - 1));
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [recording, time]);
+  }, [recording]);
 
   const upload = async () => {
     const current = source.current;
@@ -672,14 +627,7 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     }
   };
 
-  const seek = (t: number, finding?: Finding) => {
-    setPlaying(false);
-    setTime(t);
-    if (finding) {
-      setSelected((s) => [finding.channel, ...s.filter((n) => n !== finding.channel)].slice(0, 4));
-      setTab("signals");
-    }
-  };
+  const seek = (t: number) => setTime(t);
   const applyMapping = (mapping: PowerMapping) => {
     if (!recording) return;
     setAnalysis(analyze(recording, mapping));
@@ -713,21 +661,6 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     () => (lite ? lite.breakdown : recording ? currentBreakdown(recording, totalCurrent, 24, analysis?.mapping.deviceCurrents) : []),
     [lite, recording, totalCurrent, analysis?.mapping],
   );
-  const trail = useMemo(() => {
-    const xs = channels.get(poseMap.x),
-      ys = channels.get(poseMap.y);
-    if (!xs || !ys) return "";
-    const step = Math.max(1, Math.floor(xs.samples.length / 800));
-    const points: string[] = [];
-    for (let i = 0; i < xs.samples.length; i += step) {
-      const s = xs.samples[i];
-      const yv = valueAt(ys, s.time);
-      if (typeof s.value === "number" && typeof yv === "number")
-        points.push(`${s.value.toFixed(3)},${(FIELD.height - yv).toFixed(3)}`);
-    }
-    return points.join(" ");
-  }, [channels, poseMap.x, poseMap.y]);
-
   const errors = analysis?.findings.filter((f) => f.severity === "error") ?? [];
   const warnings = analysis?.findings.filter((f) => f.severity === "warning") ?? [];
   // Repeats of the same rule share one card: the advice once, then one compact row per occurrence.
@@ -769,9 +702,6 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
       </button>
     </div>
   );
-  const px = valueAt(channels.get(poseMap.x), time),
-    py = valueAt(channels.get(poseMap.y), time),
-    heading = valueAt(channels.get(poseMap.heading), time);
   const voltage = channels.get(analysis?.mapping.voltage ?? "");
   const current = analysis?.estimatedCurrent ?? channels.get(analysis?.mapping.current ?? "");
   const vMin = analysis?.power.minVoltage;
@@ -841,7 +771,7 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
         </div>
       )}
 
-      <div className={`rl-layout ${tab === "signals" && recording && !showLibrary ? "is-focused" : ""}`}>
+      <div className="rl-layout">
         <aside className="rl-library card" aria-label="Team recordings">
           <div className="rl-library-head">
             <h2>Team library</h2>
@@ -1027,38 +957,11 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
               </div>
 
               <div className="rl-transport">
-                <button
-                  className="rl-play"
-                  aria-label={activePlaying ? "Pause recording" : "Play recording"}
-                  onClick={() => {
-                    if (time >= recording.duration) {
-                      setTime(0);
-                      setPlaying(true);
-                    } else setPlaying((v) => !v);
-                  }}
-                >
-                  {activePlaying ? (
-                    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-                      <path d="M4 2h3v12H4zM9 2h3v12H9z" fill="currentColor" />
-                    </svg>
-                  ) : (
-                    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-                      <path d="M4 2l10 6-10 6z" fill="currentColor" />
-                    </svg>
-                  )}
-                </button>
-                <code className="rl-clock">
+                <code className="rl-clock" aria-label="Time in the recording">
                   {time.toFixed(1)}
                   <small> / {recording.duration.toFixed(1)} s</small>
                 </code>
                 <Timeline findings={analysis.findings} duration={recording.duration} time={time} seek={seek} />
-                <select aria-label="Playback speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
-                  {[0.25, 0.5, 1, 2, 4].map((s) => (
-                    <option key={s} value={s}>
-                      {s}×
-                    </option>
-                  ))}
-                </select>
               </div>
 
               {lite && (
@@ -1075,8 +978,6 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                   [
                     ["health", `Health${analysis.findings.length ? ` · ${analysis.findings.length}` : ""}`],
                     ["power", "Power"],
-                    ["signals", "Signals"],
-                    ["field", "Field"],
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -1089,6 +990,16 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                     {label}
                   </button>
                 ))}
+                {/* Graphs of any signal and the robot on the field are in Studio. */}
+                {inLibrary ? (
+                  <a className="rl-tab-link" href={`/logs/studio?log=${currentHash}`}>
+                    Signals and field in Studio
+                  </a>
+                ) : (
+                  <span className="rl-tab-link is-disabled" title="Upload this recording to the team to open it in Studio">
+                    Signals and field in Studio
+                  </span>
+                )}
               </div>
 
               {tab === "health" && (
@@ -1110,7 +1021,7 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                             {shared && <p>{shared}</p>}
                             <div className="rl-finding-rows">
                               {group.map((g) => (
-                                <button key={g.id} className="rl-finding-row" title={g.detail} onClick={() => seek(g.start, g)}>
+                                <button key={g.id} className="rl-finding-row" title={g.detail} onClick={() => seek(g.start)}>
                                   <code>
                                     {g.start.toFixed(1)}–{g.end.toFixed(1)} s
                                   </code>
@@ -1200,20 +1111,14 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                   {breakdown.length ? (
                     <div className="rl-bars">
                       {breakdown.map((b) => (
-                        <button
-                          key={b.channel}
-                          onClick={() => {
-                            setSelected((s) => [b.channel, ...s.filter((n) => n !== b.channel)].slice(0, 4));
-                            setTab("signals");
-                          }}
-                        >
+                        <div key={b.channel} className="rl-bar">
                           <span className="rl-bar-name">{b.channel}</span>
                           <span className="rl-bar-track">
                             <i style={{ width: `${(b.mAh / (breakdown[0].mAh || 1)) * 100}%` }} />
                           </span>
                           <code>{b.mAh.toFixed(0)} mAh</code>
                           <code className="rl-muted">peak {b.peak.toFixed(0)} A</code>
-                        </button>
+                        </div>
                       ))}
                     </div>
                   ) : (
@@ -1260,109 +1165,6 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                 </div>
               )}
 
-              {tab === "signals" && lite && <div className="rl-section">{fullLogPrompt(`Graphing any of the ${recording.channels.length} signals needs the full log.`)}</div>}
-              {tab === "signals" && !lite && (
-                <section className="rl-section" aria-label="Signal workspace">
-                  <div className="rl-signal-toolbar">
-                    <h3>Signal workspace</h3>
-                    <button className="btn btn-ghost" onClick={() => setShowLibrary((v) => !v)}>{showLibrary ? "Hide library" : "Show library"}</button>
-                  </div>
-                  <div className="rl-signals">
-                    <aside aria-label="Signal browser">
-                      <div className="rl-signal-browser-head"><strong>Signals <small>{recording.channels.length}</small></strong><span>{selected.length} / 4 selected</span></div>
-                      <input className="input" aria-label="Search log signals" placeholder="Search names or paths…" value={search} onChange={(e) => setSearch(e.target.value)} />
-                      <div className="rl-signal-list">
-                        {recording.channels.filter((c) => c.name.toLowerCase().includes(search.toLowerCase())).map((c) => {
-                          const on = selected.includes(c.name);
-                          const parts = c.name.split("/");
-                          const name = parts.pop() || c.name;
-                          const parent = parts.join("/");
-                          return (
-                            <label key={c.name} className={on ? "is-on" : ""} title={c.name}>
-                              <input type="checkbox" checked={on} disabled={!on && selected.length >= 4} onChange={(e) => setSelected((previous) => e.target.checked ? [...previous, c.name].slice(0, 4) : previous.filter((n) => n !== c.name))} />
-                              <span className="rl-signal-name"><strong>{name}</strong><small>{parent || c.type}</small></span>
-                              <code title={String(valueAt(c, time) ?? "No value at this time")}>{typeof valueAt(c, time) === "number" ? Number(valueAt(c, time)).toFixed(2) : String(valueAt(c, time) ?? "—").slice(0, 12)}</code>
-                            </label>
-                          );
-                        })}
-                        {!recording.channels.some((c) => c.name.toLowerCase().includes(search.toLowerCase())) && <p className="rl-signal-no-results">No signals match “{search}”.</p>}
-                      </div>
-                    </aside>
-                    <div className="rl-plots">
-                      <div className="rl-plot-tools">
-                        <span>Time range</span>
-                        <label><span className="sr-only">Range start in seconds</span><input type="number" min="0" max={(signalWindow?.end ?? recording.duration) - 0.1} step="0.1" value={Number((signalWindow?.start ?? 0).toFixed(1))} onChange={(e) => { const start = e.target.valueAsNumber; const end = signalWindow?.end ?? recording.duration; if (Number.isFinite(start) && start >= 0 && start < end) setSignalWindow({ start, end }); }} /> s</label>
-                        <span>to</span>
-                        <label><span className="sr-only">Range end in seconds</span><input type="number" min={(signalWindow?.start ?? 0) + 0.1} max={recording.duration} step="0.1" value={Number((signalWindow?.end ?? recording.duration).toFixed(1))} onChange={(e) => { const end = e.target.valueAsNumber; const start = signalWindow?.start ?? 0; if (Number.isFinite(end) && end > start && end <= recording.duration) setSignalWindow({ start, end }); }} /> s</label>
-                        <button className="rl-link" disabled={!signalWindow} onClick={() => setSignalWindow(undefined)}>Full log</button>
-                        {!!selected.length && <button className="rl-link rl-clear-signals" onClick={() => setSelected([])}>Clear selection</button>}
-                      </div>
-                      {selected.map((name, i) => {
-                        const c = channels.get(name);
-                        return c ? (
-                          <div className="rl-signal-plot" key={name} style={{ "--signal-color": palette[i % palette.length] } as React.CSSProperties}>
-                            <div className="rl-signal-plot-head"><div><h4>{name.split("/").pop() || name}</h4><code>{name}</code></div><button aria-label={`Remove ${name}`} title="Remove signal" onClick={() => setSelected((s) => s.filter((n) => n !== name))}>×</button></div>
-                            <Chart label="Value" channel={c} duration={recording.duration} time={time} seek={seek} window={signalWindow} color={palette[i % palette.length]} height={selected.length === 1 ? 340 : 240} findings={analysis.findings.filter((f) => f.channel === name)} />
-                          </div>
-                        ) : null;
-                      })}
-                      {!selected.length && <div className="rl-plots-empty"><span aria-hidden="true">⌁</span><h4>Pick a signal to plot</h4></div>}
-                    </div>
-                  </div>
-                </section>
-              )}
-
-              {tab === "field" && lite && <div className="rl-section">{fullLogPrompt("Replaying the robot on the field needs the full log.")}</div>}
-              {tab === "field" && !lite && (
-                <div className="rl-section">
-                  <div className="rl-mapping">
-                    {(["x", "y", "heading"] as const).map((key) => (
-                      <label key={key}>
-                        <span className="label">{key === "heading" ? "Heading (rad)" : `${key.toUpperCase()} position (m)`}</span>
-                        <select
-                          className="input"
-                          value={poseMap[key]}
-                          onChange={(e) => setPoseMap((old) => ({ ...old, [key]: e.target.value }))}
-                        >
-                          <option value="">Not mapped</option>
-                          {recording.channels
-                            .filter((c) => c.samples.length && numeric.includes(c.type))
-                            .map((c) => (
-                              <option key={c.name}>{c.name}</option>
-                            ))}
-                        </select>
-                      </label>
-                    ))}
-                  </div>
-                  {typeof px === "number" && typeof py === "number" ? (
-                    <svg
-                      viewBox={`-.3 -.3 ${FIELD.width + 0.6} ${FIELD.height + 0.6}`}
-                      aria-label="Recorded robot pose"
-                      className="rl-field"
-                    >
-                      <image href="/fields/rebuilt-2026.svg" width={FIELD.width} height={FIELD.height} />
-                      {trail && (
-                        <polyline
-                          points={trail}
-                          fill="none"
-                          stroke="var(--purple)"
-                          strokeOpacity=".35"
-                          strokeWidth=".08"
-                          strokeLinejoin="round"
-                        />
-                      )}
-                      <g
-                        transform={`translate(${px},${FIELD.height - py}) rotate(${(-(typeof heading === "number" ? heading : 0) * 180) / Math.PI})`}
-                      >
-                        <rect x="-.42" y="-.42" width=".84" height=".84" rx=".08" fill="var(--purple)" />
-                        <path d="M-.1,-.2 L.2,0 L-.1,.2" stroke="white" strokeWidth=".06" fill="none" />
-                      </g>
-                    </svg>
-                  ) : (
-                    <p className="rl-note">Map X and Y to replay the robot.</p>
-                  )}
-                </div>
-              )}
             </>
           ) : (
             <label className="rl-empty">

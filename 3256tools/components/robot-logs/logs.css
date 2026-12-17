@@ -470,6 +470,16 @@
   color: var(--purple-dark);
   box-shadow: var(--shadow-sm);
 }
+/* Beside the tabs: Signals and the field are Studio's, so this leaves the page. */
+.rl-tab-link {
+  padding: 7px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--purple-dark);
+  white-space: nowrap;
+}
+.rl-tab-link:hover { text-decoration: underline; }
+.rl-tab-link.is-disabled { color: var(--muted); cursor: not-allowed; text-decoration: none; }
 .rl-section {
   display: flex;
   flex-direction: column;
@@ -676,7 +686,7 @@
   flex-direction: column;
   gap: 2px;
 }
-.rl-bars button {
+.rl-bars .rl-bar {
   display: grid;
   grid-template-columns: minmax(140px, 1.3fr) 2fr 80px 84px;
   align-items: center;
@@ -685,9 +695,6 @@
   border-radius: 8px;
   text-align: left;
   font-size: 13px;
-}
-.rl-bars button:hover {
-  background: var(--paper);
 }
 .rl-bar-name {
   font-family: var(--font-mono);
@@ -856,7 +863,7 @@
     order: 5;
     flex-basis: 100%;
   }
-  .rl-bars button {
+  .rl-bars .rl-bar {
     grid-template-columns: 1fr 80px;
   }
   .rl-bar-track,

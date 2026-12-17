@@ -118,13 +118,14 @@ test("a teammate opens the shared analysis without downloading the log, then loa
     await page.getByText("Changing which signals are battery voltage and current needs the full log.").waitFor();
     await page.screenshot({ path: shotPath("robot-logs-4-shared-power"), fullPage: true });
 
-    await page.getByRole("tab", { name: "Signals" }).click();
-    await page.getByText(/Graphing any of the \d+ signals needs the full log\./).waitFor();
-    await page.screenshot({ path: shotPath("robot-logs-5-signals-needs-full"), fullPage: true });
+    // Health and Power only: graphs of any signal and the field are Studio's, a link beside the tabs.
+    assert.deepEqual(await page.getByRole("tablist", { name: "Report sections" }).getByRole("tab").allInnerTexts(), [await page.getByRole("tab", { name: /^Health/ }).innerText(), "Power"]);
+    assert.equal(await page.getByRole("link", { name: "Signals and field in Studio" }).getAttribute("href"), `/logs/studio?log=${hash}`);
+    assert.equal(await page.getByRole("button", { name: /Play recording/ }).count(), 0, "no pose playback");
     assert.deepEqual(fileCalls(calls), []);
 
     await page.locator(".rl-full-log").getByRole("button", { name: /^Load full log/ }).click();
-    await page.getByRole("heading", { name: "Signal workspace" }).waitFor({ timeout: 2 * TIMEOUT });
+    await page.getByText("Agent / custom signal mapping").waitFor({ timeout: 2 * TIMEOUT });
     assert.equal(fileCalls(calls).length, 1, "the log was downloaded once, on request");
     assert.equal(await page.getByText(/Team's saved analysis/).count(), 0);
     await page.screenshot({ path: shotPath("robot-logs-6-full-log-loaded"), fullPage: true });
