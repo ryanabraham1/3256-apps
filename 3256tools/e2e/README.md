@@ -54,7 +54,7 @@ computer.
   2 million the page used to refuse) opens and is analyzed (6.8 V sag found, "Large recording" coverage
   note); **Upload to team** saves the team's shared analysis. A second signed-in browser sees the log's
   verdict in the library, opens it from the shared analysis without downloading the log, gets a
-  "needs the full log" prompt on Signals and the mapping editor, and **Load full log** downloads it once;
+  Health and Power with a "Signals and field in Studio" link (no pose playback), a "needs the full log" prompt on the mapping editor, and **Load full log** downloads it once;
   reopening it then reads that browser's saved copy and downloads nothing.
 
 - Mayhem sign-in (`mayhem-sign-in.test.mjs`): the test user approves `/connect/mayhem`, the browser
