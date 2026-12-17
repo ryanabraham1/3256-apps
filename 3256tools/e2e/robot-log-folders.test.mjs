@@ -109,7 +109,7 @@ test("teammates organize the library into folders on the Logs page", { timeout: 
     await header("E2E Week 2/Quals").waitFor();
 
     // Rename a folder: the folder inside it moves along.
-    await library.getByRole("button", { name: "Folder actions for E2E Week 2" }).click();
+    await library.getByRole("button", { name: "Folder actions for E2E Week 2", exact: true }).click();
     await page.getByRole("menuitem", { name: "Rename folder…" }).click();
     const rename = page.getByRole("dialog", { name: "Rename E2E Week 2" });
     await rename.getByRole("combobox", { name: "New folder name" }).fill("E2E Champs");
