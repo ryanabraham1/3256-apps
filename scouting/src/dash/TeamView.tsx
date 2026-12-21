@@ -1057,7 +1057,10 @@ function TeamDetail(props: {
     const g = conflictByRobotKey.get(robotKey(m));
     return g && g.isConflicted ? g : undefined;
   };
-  const visibleMatches = conflictsOnly ? matches.filter((m) => conflictFor(m)) : matches;
+  // The setting is remembered across teams, but its checkbox only shows on a team
+  // with conflicts, so it must not hide another team's reports.
+  const visibleMatches =
+    conflictsOnly && conflictCount > 0 ? matches.filter((m) => conflictFor(m)) : matches;
   const notedCount = useMemo(
     () => matches.filter((m) => (m.notes ?? '').trim().length > 0).length,
     [matches],
@@ -1351,11 +1354,6 @@ function TeamDetail(props: {
                 ) : null}
               </CardHeader>
               <CardContent className="px-0 sm:px-6">
-                {conflictsOnly && visibleMatches.length === 0 ? (
-                  <div data-testid="team-conflicts-empty" className="text-sm text-zinc-400">
-                    No multi-scout conflicts for this team.
-                  </div>
-                ) : null}
                 <ul data-testid="team-match-list" className="flex flex-col gap-2">
                   {visibleMatches.map((m, i) => {
                     const open = openRow === i;

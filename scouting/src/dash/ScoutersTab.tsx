@@ -56,7 +56,7 @@ import {
   useEventAssignments,
   useEventMatches,
 } from '@/dash/useEventData';
-import { isUnplayed } from '@/dash/matchOrder';
+import { isUnplayed, sortMatchesForSelect } from '@/dash/matchOrder';
 import { useEventPits } from '@/dash/useTeamPit';
 import ReportDetail from '@/dash/ReportDetail';
 import type { MsrRow, MatchScoutCoverage } from '@/dash/types';
@@ -518,7 +518,11 @@ export default function ScoutersTab(props: ScoutersTabProps): JSX.Element {
   const scouts = scoutsQuery.data ?? [];
   const reports = reportsQuery.data ?? [];
   const assignmentRows = assignmentsQuery.data ?? [];
-  const matches = matchesQuery.data ?? [];
+  // Play order: every double-elim semifinal is match_number 1.
+  const matches = useMemo(
+    () => sortMatchesForSelect(matchesQuery.data ?? []),
+    [matchesQuery.data],
+  );
   const eventLoading = !!eventKey && (scoutsQuery.isLoading || reportsQuery.isLoading);
 
   // Pit reports per scout_id: the team numbers each scouter pit-scouted (one pit

@@ -71,6 +71,30 @@ describe('MatchVideo', () => {
     expect(onTimeMs).not.toHaveBeenCalled();
   });
 
+  it('gives each match its own player frame', async () => {
+    // The YouTube player stays bound to the video its iframe first loaded, so a
+    // reused iframe would keep reporting (and seeking) the previous match.
+    tbaGetOptionalMock.mockImplementation(async (path: string) => ({
+      videos: [{ type: 'youtube', key: path.endsWith('qm1') ? 'videoOne' : 'videoTwo' }],
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const video = (matchKey: string) => (
+      <QueryClientProvider client={client}>
+        <MatchVideo matchKey={matchKey} onTimeMs={vi.fn()} />
+      </QueryClientProvider>
+    );
+    const src = () => (view.getByTestId('match-video-frame') as HTMLIFrameElement).src;
+    const view = render(video('2026casnv_qm2'));
+    await waitFor(() => expect(src()).toContain('videoTwo'));
+    view.rerender(video('2026casnv_qm1'));
+    await waitFor(() => expect(src()).toContain('videoOne'));
+    // Both are cached now, so switching back goes straight from one video to the other.
+    const first = view.getByTestId('match-video-frame');
+    view.rerender(video('2026casnv_qm2'));
+    expect(src()).toContain('videoTwo');
+    expect(view.getByTestId('match-video-frame')).not.toBe(first);
+  });
+
   it('shows a loading state before data resolves', () => {
     tbaGetOptionalMock.mockReturnValue(new Promise(() => {}));
     const { getByTestId } = renderWithClient(<MatchVideo matchKey="2026casnv_qm1" />);

@@ -762,6 +762,24 @@ describe('TeamView', () => {
       expect(getAllByTestId('team-conflict-marker').length).toBe(2);
     });
 
+    it("keeps showing another team's reports when conflicts-only was left on", () => {
+      useEventReportsMock.mockReturnValue(
+        querySuccess([
+          ...conflictReports,
+          row({ target_team_number: 1678, match_key: '2026casnv_qm2', station: 2, scout_id: 's1' }),
+        ]),
+      );
+      const { getByTestId, queryByTestId } = render(<TeamView eventKey="2026casnv" />);
+      selectTeam(getByTestId, '254');
+      const toggle = getByTestId('team-conflicts-only') as HTMLInputElement;
+      if (!toggle.checked) fireEvent.click(toggle);
+
+      selectTeam(getByTestId, '1678');
+      // No conflicts on 1678, so there is no checkbox to turn the filter back off.
+      expect(queryByTestId('team-conflicts-only')).toBeNull();
+      expect(getByTestId('team-match-row-0')).toBeTruthy();
+    });
+
     it('shows no summary pill when the team has no conflicts', () => {
       // Default reports = two single-scout matches → no multi-scout coverage.
       const { getByTestId, queryByTestId } = render(<TeamView eventKey="2026casnv" />);

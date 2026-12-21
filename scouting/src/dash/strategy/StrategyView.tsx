@@ -472,7 +472,7 @@ function ManualTeamsEditor({
             type="number"
             inputMode="numeric"
             min={1}
-            max={99999}
+            max={999999}
             placeholder={`${label[0]}${i + 1}`}
             aria-label={`${label} ${i + 1}`}
             data-testid={`manual-team-${label.toLowerCase()}${i + 1}`}

@@ -169,6 +169,7 @@ function StreamFallback({
   return (
     <div className="flex flex-col gap-1">
       <PlayerFrame
+        key={target.videoId}
         ytKey={target.videoId}
         onTimeMs={onTimeMs}
         startSeconds={startSeconds}
@@ -264,7 +265,9 @@ export default function MatchVideo({
     if (key) {
       body = (
         <div className="flex flex-col gap-1">
+          {/* Keyed: the player stays attached to its first video if the frame is reused. */}
           <PlayerFrame
+            key={key}
             ytKey={key}
             onTimeMs={onTimeMs ? (ms) => onTimeRef.current?.(ms) : undefined}
           />
