@@ -621,6 +621,10 @@ export default function ScoutHome() {
           const sp = new URLSearchParams(prev);
           sp.set('tab', 'matches');
           sp.delete('mode');
+          // `prev` is the URL as last rendered, so it still has the `edit` the
+          // deep link just removed. Keeping it re-opens this fix after the scout
+          // has moved on.
+          sp.delete('edit');
           return sp;
         },
         { replace: true },

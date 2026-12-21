@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 let assignmentRows = [
@@ -240,6 +240,11 @@ describe('normalizeManualMatchKey (BUG-1)', () => {
 
 // ScoutHome reads ?mode from the URL via useSearchParams, so renders need a
 // Router. `route` lets a test deep-link into a mode (e.g. /scout?mode=pit).
+/** The URL the screen left behind, read outside ScoutHome. */
+function LocationProbe() {
+  return <output data-testid="location-search">{useLocation().search}</output>;
+}
+
 function renderHome(route = '/scout') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -248,6 +253,7 @@ function renderHome(route = '/scout') {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[route]}>
         <ScoutHome />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -595,6 +601,16 @@ describe('dead-letter correction routing', () => {
       fireEvent.change(screen.getByLabelText('Match'), { target: { value: '9' } });
       fireEvent.click(screen.getByTestId('scout-start-capture'));
       expect(await screen.findByTestId('review-editing-banner')).toBeTruthy();
+    });
+
+    // `edit` left in the URL re-opens the fix on the next refresh of the scout row
+    // (or a reload), over whatever the scout has typed since.
+    it('is opened once: the edit link is gone from the URL', async () => {
+      await openFix();
+      await waitFor(() =>
+        expect(screen.getByTestId('location-search')).toHaveTextContent('tab=matches'),
+      );
+      expect(screen.getByTestId('location-search')).not.toHaveTextContent('edit=');
     });
 
     it('is dropped by "Scout a new match instead"', async () => {
