@@ -4,6 +4,8 @@ import {
   KIND_NAMES,
   PRIORITIES,
   STATUSES,
+  applyTemplate,
+  plausibleDate,
   uniqueStatuses,
   type WorkData,
   type WorkItem,
@@ -81,7 +83,10 @@ export function Field({
     </div>
   );
 }
-/** Saves once the field is finished (blur, Enter, or a picked date) instead of on every keystroke. */
+/**
+ * Saves once the field is finished (blur, Enter, or a picked date) instead of on every keystroke.
+ * A date left half filled in goes back to what it was.
+ */
 export function CommitInput({
   value,
   onCommit,
@@ -106,6 +111,7 @@ export function CommitInput({
     setDraft(null);
     if (next !== value) onCommit(next);
   }
+  const finish = (input: HTMLInputElement) => commit(input.validity.badInput ? value : input.value);
   return (
     <input
       {...rest}
@@ -114,18 +120,20 @@ export function CommitInput({
       onChange={(e) => {
         draftRef.current = e.target.value;
         setDraft(e.target.value);
-        // A date picked from the calendar saves after a short pause; typed digits keep the field open.
+        // A date picked from the calendar saves after a short pause. While a year is being typed the
+        // field holds 0002, 0020, 0202, and a part cleared to retype it holds nothing, so those wait.
         if (rest.type === "date") {
           const next = e.target.value;
           if (timer.current) clearTimeout(timer.current);
-          timer.current = setTimeout(() => commit(next), 700);
+          if (next ? plausibleDate(next) : !e.target.validity.badInput)
+            timer.current = setTimeout(() => commit(next), 700);
         }
       }}
-      onBlur={(e) => commit(e.target.value)}
+      onBlur={(e) => finish(e.target)}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
-          commit(e.currentTarget.value);
+          finish(e.currentTarget);
         }
       }}
     />
@@ -278,12 +286,9 @@ function IssueComposer({
                     (t) => t.id === e.target.value,
                   );
                   if (template) {
-                    setData((d) => ({
-                      ...d,
-                      ...template.data,
-                      targetKind: undefined,
-                    }));
-                    setTitle(template.data.templateTitle ?? "");
+                    setData((d) => applyTemplate(d, template, items));
+                    // Only imported templates carry a title; the rest leave what's typed.
+                    if (template.data.templateTitle) setTitle(template.data.templateTitle);
                   }
                 }}
               >
@@ -502,7 +507,8 @@ export function ItemEditor({
   const [title, setTitle] = useState(item?.title ?? startTitle ?? "");
   const [data, setData] = useState<WorkData>(
     item?.data ?? {
-      status: kind === "issue" ? "Backlog" : "Planned",
+      // A template's status is the one its tasks start in.
+      status: kind === "issue" || kind === "template" ? "Backlog" : "Planned",
       priority: 0,
       ...preset,
     },
@@ -547,7 +553,8 @@ export function ItemEditor({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onSave(title, data);
+          // Blank lines stay while typing, so Enter can start a new status.
+          onSave(title, data.workflow ? { ...data, workflow: data.workflow.map((s) => s.trim()).filter(Boolean) } : data);
         }}
       >
         <div className="work-editor-body">
@@ -910,7 +917,7 @@ export function ItemEditor({
                 rows={4}
                 value={(data.workflow ?? STATUSES).join("\n")}
                 onChange={(e) =>
-                  patch("workflow", e.target.value.split("\n").filter(Boolean))
+                  patch("workflow", e.target.value.split("\n"))
                 }
               />
             </Field>

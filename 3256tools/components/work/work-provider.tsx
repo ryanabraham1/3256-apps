@@ -12,6 +12,8 @@ import { noteChange } from "@/lib/refresh-scope";
 const FULL_READ_MS = 30 * 60_000;
 const FALLBACK_READ_MS = 60_000;
 const LIVE_READ_MS = 15 * FALLBACK_READ_MS;
+/** A read with no answer after this long is dropped, so a hung one can't stop later reads. */
+const READ_TIMEOUT_MS = 20_000;
 
 type WorkContext = {
   snapshot: WorkSnapshot;
@@ -26,7 +28,7 @@ type WorkContext = {
   save: (changes: WorkChange[], optimistic?: boolean) => Promise<SaveResult>;
   saving: boolean;
   /** Re-reads what changed in the workspace, in the background. */
-  refresh: () => Promise<void>;
+  refresh: () => Promise<unknown>;
   /** Robot issues (the shared pit problem log) with this browser's saves applied. */
   problems: PitProblem[];
   /** Reports a robot issue, at the active competition when `atEvent`. */
@@ -51,14 +53,28 @@ async function sendProblem(body: Record<string, unknown>): Promise<{ ok: boolean
 }
 const Context = createContext<WorkContext | null>(null);
 
-async function sendChanges(changes: WorkChange[]): Promise<SaveReply> {
+async function sendChanges(changes: WorkChange[], signal: AbortSignal): Promise<SaveReply> {
   const response = await fetch("/api/work/save", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ changes }),
+    signal,
   });
   if (response.status === 401) return { ok: false, error: "You've been signed out. Reload the page and sign in again." };
   return response.json();
+}
+
+/** Saves still on their way. Counted for the whole tab: they carry on after Work is left for another page. */
+let unsaved = 0;
+/** Closing or reloading the tab drops them, so the browser asks first. */
+function askBeforeLeaving(e: BeforeUnloadEvent) {
+  e.preventDefault();
+  e.returnValue = true; // older browsers
+}
+function countUnsaved(change: 1 | -1) {
+  unsaved += change;
+  if (unsaved) window.addEventListener("beforeunload", askBeforeLeaving);
+  else window.removeEventListener("beforeunload", askBeforeLeaving);
 }
 
 /**
@@ -87,38 +103,46 @@ export function WorkProvider({ children, snapshot: rendered, user, access }: Pic
   useEffect(() => { current.current = snapshot; }, [snapshot]);
   useEffect(() => { left = { userId: user.userId, snapshot: { ...snapshot, items: base } }; }, [user.userId, snapshot, base]);
   // The page's own render was a full read, so the next full one is due 30 minutes after it.
-  const reading = useRef({ busy: false, again: false, fullAt: Date.parse(rendered.now) });
-  const refresh = useCallback(async () => {
+  const reading = useRef({ run: null as Promise<boolean> | null, again: false, fullAt: Date.parse(rendered.now) });
+  /** Resolves once everything saved before the call has been read: false when that read failed. */
+  const refresh = useCallback(() => {
     // One read at a time; a request made meanwhile runs once more afterwards so nothing is missed.
     const state = reading.current;
-    if (state.busy) {
+    if (state.run) {
       state.again = true;
-      return;
+      return state.run;
     }
-    state.busy = true;
-    do {
-      state.again = false;
-      try {
-        // Only what changed since the snapshot on screen (Supabase bills every byte it sends),
-        // with an occasional full read in case anything slipped past.
-        const have = current.current;
-        const full = have.error || Date.now() - state.fullAt > FULL_READ_MS;
-        const url = full ? "/api/work/snapshot" : `/api/work/snapshot?since=${encodeURIComponent(have.now)}`;
-        const response = await fetch(url, { cache: "no-store" });
-        const next: WorkSnapshot | null = response.ok ? await response.json() : null;
-        // A failed read keeps what is on screen rather than blanking the workspace.
-        if (next && !next.error) {
-          if (full) state.fullAt = Date.now();
-          // Merged onto the snapshot it was asked against; a newer page render in the meantime wins.
-          const merged = mergeWorkDelta(have, next);
-          current.current = merged.now > current.current.now ? merged : current.current;
-          setFetched((had) => (had && had.now >= merged.now ? had : merged));
+    const read = async () => {
+      let ok = false;
+      do {
+        state.again = false;
+        ok = false;
+        try {
+          // Only what changed since the snapshot on screen (Supabase bills every byte it sends),
+          // with an occasional full read in case anything slipped past.
+          const have = current.current;
+          const full = have.error || Date.now() - state.fullAt > FULL_READ_MS;
+          const url = full ? "/api/work/snapshot" : `/api/work/snapshot?since=${encodeURIComponent(have.now)}`;
+          const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
+          const next: WorkSnapshot | null = response.ok ? await response.json() : null;
+          // A failed read keeps what is on screen rather than blanking the workspace.
+          if (next && !next.error) {
+            if (full) state.fullAt = Date.now();
+            // Merged onto the snapshot it was asked against; a newer page render in the meantime wins.
+            const merged = mergeWorkDelta(have, next);
+            current.current = merged.now > current.current.now ? merged : current.current;
+            setFetched((had) => (had && had.now >= merged.now ? had : merged));
+            ok = true;
+          }
+        } catch {
+          // Offline: the next focus, ping or timer tries again.
         }
-      } catch {
-        // Offline: the next focus, ping or timer tries again.
-      }
-    } while (state.again);
-    state.busy = false;
+      } while (state.again);
+      state.run = null;
+      return ok;
+    };
+    // Started a tick later, so `read` can't finish and clear `run` before it is set.
+    return (state.run = Promise.resolve().then(read));
   }, []);
   useEffect(() => {
     // Stay in step with teammates: re-read on the database's "changed" ping (Work tables only),
@@ -200,12 +224,16 @@ export function WorkProvider({ children, snapshot: rendered, user, access }: Pic
     const key = ++nextKey.current;
     if (optimistic) setQueued((q) => [...q, { key, changes }]);
     setInFlight((n) => n + 1);
+    countUnsaved(1);
     queue.current ??= createSaveQueue({
       send: sendChanges,
       snapshot: (id) => baseRef.current.find((i) => i.id === id),
       onRows: (rows) => setSaved(new Map(rows)),
+      ids: () => current.current.items.map((i) => i.id),
+      read: async () => ((await refresh()) ? current.current.items : null),
     });
     const result = await queue.current(changes);
+    countUnsaved(-1);
     noteChange("work_items"); // the home page shows tasks too
     // After a refusal, re-read everything in case the server is ahead of what this browser shows.
     if (!result.ok) refresh();

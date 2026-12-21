@@ -109,9 +109,12 @@ export function InlineEdit({ value, onSave, multiline = false, disabled = false,
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
-  function commit() { const next = draft.trim(); setEditing(false); if (next !== value.trim() && (multiline || next)) onSave(next); }
+  // What the field opened with. A teammate's edit can change `value` meanwhile; leaving the field untouched must not undo it.
+  const [opened, setOpened] = useState(value);
+  function edit() { setDraft(value); setOpened(value); setEditing(true); }
+  function commit() { const next = draft.trim(); setEditing(false); if (next !== opened.trim() && next !== value.trim() && (multiline || next)) onSave(next); }
   if (!editing) return <div className="work-inline-edit" data-disabled={disabled}>
-    <div role={disabled ? undefined : "button"} tabIndex={disabled ? undefined : 0} aria-label={disabled ? undefined : `Edit ${label.toLowerCase()}`} onClick={() => { if (!disabled) { setDraft(value); setEditing(true); } }} onKeyDown={e => { if (!disabled && e.key === "Enter") { setDraft(value); setEditing(true); } }}>{children}</div>
+    <div role={disabled ? undefined : "button"} tabIndex={disabled ? undefined : 0} aria-label={disabled ? undefined : `Edit ${label.toLowerCase()}`} onClick={() => { if (!disabled) edit(); }} onKeyDown={e => { if (!disabled && e.key === "Enter") edit(); }}>{children}</div>
   </div>;
   const Field = multiline ? "textarea" : "input";
   return <div className="work-inline-edit work-inline-editing">

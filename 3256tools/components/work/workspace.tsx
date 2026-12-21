@@ -14,7 +14,7 @@ import {
   type WorkItem,
   type WorkKind,
 } from "@/lib/work";
-import { changedData, type WorkChange } from "@/lib/work-store";
+import { formEdits, type WorkChange } from "@/lib/work-store";
 import { Avatar, Collection, Empty } from "./collections";
 import { Timeline } from "./timeline";
 import { ProjectDetail } from "./project-detail";
@@ -389,7 +389,8 @@ export function WorkWorkspace() {
   function navigate(path: string, filter: WorkFilter = {}) {
     setPreviewId(null);
     setError("");
-    setView((v) => ({ ...v, filter }));
+    // Saved views keeps the filters: "New view" there saves them.
+    setView((v) => ({ ...v, filter: path === "views" ? v.filter : filter }));
     setSidebarOpen(false);
     go(`/work/${path}`);
   }
@@ -1295,13 +1296,13 @@ export function WorkWorkspace() {
           onSave={async (title, data, createMore) => {
             const { item, kind } = editor;
             // An edit sends only what the form changed, so it can't undo a teammate's edit to other fields.
-            const edits = item ? changedData(data, item.data) : data;
-            if (item && title.trim() === item.title && !Object.keys(edits).length) {
+            const edits = item && formEdits(item, title, data);
+            if (item && !edits) {
               setEditor(null);
               return true;
             }
             const result = await change(
-              [item ? { id: item.id, title, data: edits } : { kind, title, data }],
+              [item ? { id: item.id, ...edits } : { kind, title, data }],
               item ? "Changes saved" : `${KIND_NAMES[kind]} created`,
             );
             if (result && !item) {

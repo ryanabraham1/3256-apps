@@ -147,3 +147,100 @@ test("a teammate opens the shared analysis without downloading the log, then loa
     await close();
   }
 });
+
+test("opening another log during an upload or a download never mixes the two up", { timeout: 4 * TIMEOUT }, async () => {
+  const { page, errors, close } = await teammate();
+  // The library is played by this test, so the timing is exact and nothing is stored.
+  const bytesOf = (seconds) => Buffer.from(matchLog(seconds, 3).buffer);
+  const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+  const sag = bytesOf(101), // 6.8 V at 100 s
+    healthy = bytesOf(5),
+    other = bytesOf(4);
+  const logs = [{ sha256: sha(other), name: "library.wpilog", size: other.length, created_at: "2026-12-01T20:00:00Z" }];
+  const shared = [];
+  const gate = () => {
+    let open;
+    const opened = new Promise((resolve) => (open = resolve));
+    return { opened, open };
+  };
+  const upload = gate(),
+    download = gate();
+  try {
+    await page.route("**/api/robot-logs", async (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ json: { logs, verdicts: {}, next: null, folders: [] } });
+      const body = route.request().postDataJSON();
+      return route.fulfill({ json: body.complete ? { sha256: body.sha256, ready: true } : { uploadUrl: `${base}/e2e-put`, sha256: body.sha256, compressed: true } });
+    });
+    await page.route("**/e2e-put", async (route) => {
+      await upload.opened;
+      await route.fulfill({ json: {} });
+    });
+    await page.route("**/api/robot-logs/*/analysis*", (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ status: 404, json: { error: "none" } });
+      shared.push([new URL(route.request().url()).pathname.split("/")[3], route.request().postDataJSON()]);
+      return route.fulfill({ json: { saved: true } });
+    });
+    await page.route("**/api/robot-logs/*/file", (route) => route.fulfill({ json: { url: `${base}/e2e-file`, name: "library.wpilog" } }));
+    await page.route("**/e2e-file", async (route) => {
+      await download.opened;
+      await route.fulfill({ body: other, contentType: "application/octet-stream" });
+    });
+    /** Drops a file on the page, which works while something else is loading. */
+    const drop = async (name, bytes) => {
+      const data = await page.evaluateHandle(
+        ([name, text]) => {
+          const transfer = new DataTransfer();
+          transfer.items.add(new File([Uint8Array.from(atob(text), (c) => c.charCodeAt(0))], name));
+          return transfer;
+        },
+        [name, bytes.toString("base64")],
+      );
+      await page.locator(".rl-heading").dispatchEvent("drop", { dataTransfer: data });
+      await page.getByRole("heading", { name }).waitFor();
+    };
+    const linked = () => new URL(page.url()).searchParams.get("log");
+
+    // Upload the log with the voltage sag and open a healthy one before the upload is done.
+    await page.goto(`${base}/logs`);
+    await page.getByRole("heading", { name: "Recordings" }).waitFor();
+    await drop("sag.wpilog", sag);
+    await page.getByRole("button", { name: "Upload to team" }).click();
+    await page.getByRole("button", { name: "Uploading…" }).waitFor();
+    await drop("healthy.wpilog", healthy);
+    upload.open();
+    await page.getByText("Uploaded. Teammates can open it").waitFor();
+    assert.equal(shared.length, 1);
+    assert.equal(shared[0][0], sha(sag));
+    assert.equal(shared[0][1].analysis.power.minVoltage, 6.8, "the shared analysis is the uploaded log's own");
+    assert.equal(linked(), null, "the address doesn't point at a log that isn't on screen");
+
+    // A file dropped while a library log downloads stays on screen.
+    await page.locator(".rl-log").getByRole("button").first().click();
+    await page.waitForRequest("**/e2e-file");
+    await drop("dropped.wpilog", healthy);
+    const downloaded = page.waitForResponse("**/e2e-file");
+    download.open();
+    await (await downloaded).finished();
+    await page.waitForTimeout(500);
+    await page.getByRole("heading", { name: "dropped.wpilog" }).waitFor();
+    assert.equal(linked(), null);
+
+    // Opened from the library, the address is its link; a file opened after it isn't in the library.
+    await page.locator(".rl-log").getByRole("button").first().click();
+    await page.getByRole("heading", { name: "library.wpilog" }).waitFor();
+    await page.waitForURL(new RegExp(`log=${sha(other)}`));
+    await drop("healthy.wpilog", healthy);
+    await page.waitForURL((url) => !url.searchParams.has("log"));
+    // The library's log from a file on this computer still copies the library's link.
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => void (window.copied = text) } }));
+    await drop("from-usb.wpilog", other);
+    await page.getByRole("button", { name: "Copy link" }).click();
+    assert.equal(await page.evaluate(() => window.copied), `${base}/logs?log=${sha(other)}`);
+    assert.deepEqual(errors, []);
+  } catch (e) {
+    await page.screenshot({ path: shotPath("robot-logs-failed-switching"), fullPage: true }).catch(() => {});
+    throw e;
+  } finally {
+    await close();
+  }
+});
