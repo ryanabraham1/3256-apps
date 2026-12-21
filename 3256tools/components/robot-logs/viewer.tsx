@@ -466,6 +466,7 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
     const buffer = await blob.arrayBuffer();
     if (!worker.current) throw new Error("The log reader is not ready yet.");
     worker.current.postMessage({ id, buffer, name, expectedHash }, [buffer]);
+    return id;
   }, []);
 
   const [deleting, setDeleting] = useState(false);
@@ -497,7 +498,11 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
   const openFile = async (file?: File) => {
     if (!file) return;
     try {
-      await openBlob(file, file.name);
+      if ((await openBlob(file, file.name)) !== job.current) return;
+      // The address is for library logs: reloading must not bring back the one that was open before.
+      const url = new URL(location.href);
+      url.searchParams.delete("log");
+      history.replaceState(null, "", url);
     } catch (e) {
       setBusy(false);
       setError(e instanceof Error ? e.message : String(e));
@@ -513,16 +518,19 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
         url.searchParams.set("log", hash);
         history.replaceState(null, "", url);
       };
+      // Another log opened meanwhile (a file can be dropped at any time) wins over this one.
+      const id = ++job.current;
+      const stale = () => signal?.aborted || id !== job.current;
+      let downloaded = false;
       try {
         // 1. A log this browser has already read opens from its own saved copy: nothing to download.
-        const id = ++job.current;
         source.current = null;
         const hit = await new Promise<boolean>((resolve) => {
           if (!worker.current) return resolve(false);
           lookups.current.set(id, resolve);
           worker.current.postMessage({ id, lookup: hash });
         });
-        if (signal?.aborted || id !== job.current) return;
+        if (stale()) return;
         if (hit) return link();
         // 2. The team's shared analysis: a few KB instead of the log. A custom signal mapping needs the log.
         let mapped = false;
@@ -531,9 +539,10 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
         } catch {}
         if (!full && !mapped) {
           const response = await fetch(`/api/robot-logs/${hash}/analysis?v=${SHARED_VERSION}`, { signal });
-          if (signal?.aborted || id !== job.current) return;
+          if (stale()) return;
           if (response.ok) {
             const { summary } = (await response.json()) as { summary: SharedSummary };
+            if (stale()) return;
             const shared = fromSummary(summary);
             setBusy(false);
             show(shared.recording, shared.analysis, hash, summary);
@@ -546,11 +555,11 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
         const response = await fetch(data.url, { signal });
         if (!response.ok) throw new Error("Could not download the recording. Try again.");
         const blob = await response.blob();
-        if (signal?.aborted) return;
-        await openBlob(blob, data.name, hash);
-        link();
+        if (stale()) return;
+        downloaded = true;
+        if ((await openBlob(blob, data.name, hash)) === job.current) link();
       } catch (e) {
-        if (signal?.aborted) return;
+        if (signal?.aborted || (!downloaded && stale())) return;
         setBusy(false);
         setError(e instanceof Error ? e.message : String(e));
       }
@@ -581,6 +590,8 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
 
   const upload = async () => {
     const current = source.current;
+    // The analysis of this log: another one can be opened, and analyzed, before the upload finishes.
+    const analyzed = defaultAnalysis.current;
     if (!current?.hash || uploading) return;
     setUploading(true);
     setError("");
@@ -613,12 +624,14 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
           body: JSON.stringify({ complete: true, sha256: current.hash }),
         });
       }
-      if (current.hash && recording && defaultAnalysis.current) void shareAnalysis(current.hash, recording, defaultAnalysis.current);
+      if (current.hash && recording && analyzed) void shareAnalysis(current.hash, recording, analyzed);
       await loadLibrary();
-      const url = new URL(location.href);
-      // Already shared (e.g. a light copy from Mayhem): link to the library's copy.
-      url.searchParams.set("log", typeof plan.sha256 === "string" ? plan.sha256 : current.hash);
-      history.replaceState(null, "", url);
+      if (source.current === current) {
+        const url = new URL(location.href);
+        // Already shared (e.g. a light copy from Mayhem): link to the library's copy.
+        url.searchParams.set("log", typeof plan.sha256 === "string" ? plan.sha256 : current.hash);
+        history.replaceState(null, "", url);
+      }
       setNotice("Uploaded. Teammates can open it from the library.");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -898,7 +911,10 @@ export function RobotLogs({ canDelete = false }: { canDelete?: boolean }) {
                     <button
                       className="btn btn-ghost"
                       onClick={() => {
-                        void navigator.clipboard?.writeText(location.href).then(() => setNotice("Link copied."));
+                        // Not the page's address: the same log opened from a file isn't in it.
+                        const url = new URL(location.href);
+                        url.searchParams.set("log", currentHash ?? "");
+                        void navigator.clipboard?.writeText(url.href).then(() => setNotice("Link copied."));
                       }}
                     >
                       Copy link
