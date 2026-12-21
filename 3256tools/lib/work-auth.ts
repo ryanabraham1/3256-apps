@@ -89,9 +89,11 @@ export const getWorkUser = cache(async (): Promise<WorkUser | null> => {
 export async function requirePageUser(): Promise<WorkUser> {
   return (await getWorkUser()) ?? redirect("/login");
 }
+/** What signed-out people are told. The offline queue keeps a change that failed with this. */
+export const SIGN_IN_FIRST = "Sign in with Google to access team tools.";
 export async function requireWorkUser(write = false, admin = false) {
   const user = await getWorkUser();
-  if (!user) throw new Error("Sign in with Google to access team tools.");
+  if (!user) throw new Error(SIGN_IN_FIRST);
   if (write && user.role === "viewer")
     throw new Error("Your account has view-only access.");
   if (admin && user.role !== "admin")

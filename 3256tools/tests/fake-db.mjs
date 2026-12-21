@@ -11,7 +11,7 @@ const root = path.resolve(import.meta.dirname, '..');
  */
 export function loadApp(file, stubs = {}, globals = {}) {
   const cache = new Map();
-  const context = vm.createContext({ console, process: { env: {} }, FormData, URL, Response, Headers, setTimeout, clearTimeout, crypto, ...globals });
+  const context = vm.createContext({ console, Error, TypeError, process: { env: {} }, FormData, URL, Response, Headers, setTimeout, clearTimeout, crypto, ...globals });
   const load = (full) => {
     if (cache.has(full)) return cache.get(full).exports;
     const loaded = { exports: {} };
