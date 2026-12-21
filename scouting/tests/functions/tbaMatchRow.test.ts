@@ -4,6 +4,7 @@ import {
   shouldWriteMatchRow,
   tbaMatchToRow,
   teamNum,
+  TEAM_COLUMNS,
   upcomingMatchToRow,
   withoutUnplayedResult,
   type TbaMatch,
@@ -165,19 +166,14 @@ describe('upcomingMatchToRow', () => {
     ).toMatchObject({ comp_level: 'sf', match_number: 1 });
   });
 
-  it('only writes a roster when all six team keys are present', () => {
-    const partial = upcomingMatchToRow({
+  it('never writes a roster, because team_keys does not name the alliances', () => {
+    // Official events send blue first; reading it as red first swapped the lineup.
+    const row = upcomingMatchToRow({
       match_key: '2026cc_qm4',
       event_key: '2026cc',
-      team_keys: ['frc1', 'frc2'],
-    });
-    expect(partial).not.toHaveProperty('red1');
-    const full = upcomingMatchToRow({
-      match_key: '2026cc_qm4',
-      event_key: '2026cc',
-      team_keys: ['frc1', 'frc2', 'frc3', 'frc4', 'frc5', 'frc6'],
-    });
-    expect(full).toMatchObject({ red1: 1, blue3: 6 });
+      team_keys: ['frc4', 'frc5', 'frc6', 'frc1', 'frc2', 'frc3'],
+    })!;
+    for (const column of TEAM_COLUMNS) expect(row).not.toHaveProperty(column);
   });
 
   it('ignores keys it cannot place', () => {

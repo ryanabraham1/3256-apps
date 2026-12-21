@@ -37,6 +37,9 @@ export default defineConfig({
       'tests/functions/ensureEventTeams.test.ts',
       'tests/functions/ingestVerdict.test.ts',
       'tests/functions/toolsSignInToken.test.ts',
+      'tests/functions/readJsonBody.test.ts',
+      'tests/functions/match13-proxy-seasons.test.ts',
+      'tests/functions/autoscout-worker-claim.test.ts',
     ],
     exclude: ['tests/e2e/**', 'node_modules/**'],
     // Coverage guardrail: measured over the app source only (the code this local
