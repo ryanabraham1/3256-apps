@@ -67,6 +67,11 @@ function describeTeamCoverage(
   return `Every team is scouted in ${range} of its matches.`;
 }
 
+/** Who is in which seat, comparable between two loads of the live assignments. */
+function rowsSignature(rows: readonly Assignment[]): string {
+  return rows.map((row) => `${slotKey(row)}=${row.scoutId}`).sort().join('|');
+}
+
 export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardProps): JSX.Element {
   // The base/own team is never scouted (you don't scout yourself), so its slots
   // are excluded. Configurable in Setup; defaults to 3256.
@@ -87,6 +92,8 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
   const [editorEventKey, setEditorEventKey] = useState(eventKey);
   const currentEventKey = useRef(eventKey);
   currentEventKey.current = eventKey;
+  // The live rows the draft was started from; null after a conflict, which already warned the lead.
+  const draftBase = useRef<string | null>(null);
 
   // Auto-generate tuning — surfaced to the lead so they control HOW seats get
   // filled, not just that they do.
@@ -447,6 +454,7 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
       );
     }
     setGenerationNote(noteParts.length > 0 ? noteParts.join(' ') : null);
+    draftBase.current = rowsSignature(publishedRows);
     setPicks(next);
     setGenerated(true);
     setPublished(null);
@@ -516,6 +524,7 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
       const v = (a.scoutId ?? '').trim();
       if (v) next[slotKey(a)] = v;
     }
+    draftBase.current = rowsSignature(publishedMapped);
     setPicks(next);
     setGenerated(true);
     setPublished(null);
@@ -568,6 +577,7 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
         await refreshAuthoritativeSnapshot(false);
         if (currentEventKey.current !== publishEventKey) return;
         if (clearingAll) setConfirmClearAll(false);
+        draftBase.current = null;
         setError(
           'Another lead changed match assignments. Your draft was kept; review the refreshed live coverage before publishing again.',
         );
@@ -578,6 +588,7 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
       // and returned revision/count are therefore the authoritative post-RPC
       // snapshot even if the optional read-back below cannot reach the server.
       setPublishedRows(assignments);
+      draftBase.current = rowsSignature(assignments);
       setBatchRevision(result.revision);
       setPublished(result.count);
       updatePublishedCaches(publishEventKey, assignments);
@@ -636,6 +647,17 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
   }
 
   async function onPublish(): Promise<void> {
+    // A server check can load another lead's newer rows under this draft. The revision
+    // then matches, so the server would let the draft replace them without a conflict.
+    const live = rowsSignature(publishedRows);
+    if (draftBase.current !== null && draftBase.current !== live) {
+      draftBase.current = live;
+      setPublished(null);
+      setError(
+        'Live match assignments changed after you started this draft. Your draft was kept; review the live coverage, then publish again to replace them.',
+      );
+      return;
+    }
     const assignments: Assignment[] = slots
       .map((s) => ({ ...s, scoutId: picks[slotKey(s)] ?? '' }))
       .filter((s) => s.scoutId !== '')

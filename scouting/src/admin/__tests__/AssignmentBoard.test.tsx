@@ -181,6 +181,29 @@ describe('AssignmentBoard', () => {
     expect(screen.getByTestId('publish-assignments-btn')).not.toBeDisabled();
   });
 
+  it('warns before an offline draft replaces assignments another lead published', async () => {
+    const seat = { matchKey: '2026casnv_qm1', allianceColor: 'red', station: 1, targetTeamNumber: 254 } as const;
+    assignmentServers.set('2026casnv', { revision: 7, assignments: [{ ...seat, scoutId: 's2' }] });
+    loadMatchAssignmentSnapshot.mockRejectedValueOnce(new Error('offline'));
+    autoAssign.mockReturnValue([{ ...seat, scoutId: 's1' }]);
+    render(<AssignmentBoard eventKey="2026casnv" matches={MATCHES} scouts={SCOUTS} />);
+    await screen.findByTestId('assignments-authority-status');
+    fireEvent.click(screen.getByTestId('auto-generate-btn'));
+    await screen.findByTestId('assignment-grid');
+
+    fireEvent.click(screen.getByRole('button', { name: /retry server check/i }));
+    await waitFor(() => expect(screen.getByTestId('publish-assignments-btn')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('publish-assignments-btn'));
+    expect(await screen.findByTestId('assignments-publish-error')).toHaveTextContent(
+      /changed after you started this draft/i,
+    );
+    expect(publishAssignments).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('publish-assignments-btn'));
+    await screen.findByTestId('assignments-published');
+    expect(publishAssignments).toHaveBeenCalledWith('2026casnv', [{ ...seat, scoutId: 's1' }], 7);
+  });
+
   it('keeps an applied publish successful when its follow-up refresh fails', async () => {
     const generated: Assignment[] = [
       {
