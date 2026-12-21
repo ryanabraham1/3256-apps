@@ -6,6 +6,8 @@ import { ACTIVE_EVENT_KEY } from '../useActiveEvent';
 
 let eventRows: { event_key: string; is_active: boolean }[] = [];
 let eventError: Error | null = null;
+/** While set, a request stays in flight until it resolves. */
+let eventHold: Promise<void> | null = null;
 const from = vi.fn();
 
 vi.mock('@/lib/supabase', () => ({
@@ -14,7 +16,10 @@ vi.mock('@/lib/supabase', () => ({
       from(...args);
       return {
         select: () => ({
-          eq: () => Promise.resolve({ data: eventRows, error: eventError }),
+          eq: async () => {
+            if (eventHold) await eventHold;
+            return { data: eventRows, error: eventError };
+          },
         }),
       };
     },
@@ -44,6 +49,7 @@ function wrapper({ children }: { children: ReactNode }) {
 beforeEach(() => {
   eventRows = [];
   eventError = null;
+  eventHold = null;
   stored = null;
   from.mockClear();
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
@@ -132,6 +138,29 @@ describe('useActiveEvent', () => {
     await waitFor(() => expect(result.current.eventKey).toBe('2026demo'));
     expect(result.current.serverUnreachable).toBe(false);
     expect(result.current.authoritative).toBe(true);
+  });
+
+  it('does not go back to verifying when it re-polls after a failed check', async () => {
+    stored = '2026casnv';
+    eventError = new Error('Failed to fetch');
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrap = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useActiveEvent(), { wrapper: wrap });
+    await waitFor(() => expect(result.current.serverUnreachable).toBe(true), { timeout: 4_000 });
+
+    let release = (): void => {};
+    eventHold = new Promise((resolve) => (release = resolve));
+    act(() => {
+      void qc.invalidateQueries({ queryKey: ACTIVE_EVENT_KEY });
+    });
+    await waitFor(() => expect(qc.isFetching({ queryKey: ACTIVE_EVENT_KEY })).toBe(1));
+    // ScoutHome gates on `verifying`, so a poll must not blank the scout's screen.
+    expect(result.current.verifying).toBe(false);
+    expect(result.current.serverUnreachable).toBe(true);
+    expect(result.current.authoritative).toBe(true);
+    await act(async () => release());
   });
 
   it('resolves from the server when nothing is stored', async () => {

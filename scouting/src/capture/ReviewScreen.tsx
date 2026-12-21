@@ -52,6 +52,8 @@ export function ReviewScreen(props: {
    * escape. The draft auto-saves, so exiting is non-destructive and resumable.
    */
   onExit?: () => void;
+  /** Return to the running match (To Review was tapped early). First step only. */
+  onBackToLive?: () => void;
   /**
    * Set when this Review is correcting a previously-submitted report. Renders an
    * "Editing · rev N -> N+1" banner in place of the plain "Review" heading so the
@@ -457,11 +459,11 @@ export function ReviewScreen(props: {
           size="big"
           variant="outline"
           className="flex-1"
-          disabled={isFirst}
-          onClick={goBack}
+          disabled={isFirst && !props.onBackToLive}
+          onClick={isFirst ? props.onBackToLive : goBack}
         >
           <ArrowLeft />
-          Back
+          {isFirst && props.onBackToLive ? 'Back to live' : 'Back'}
         </Button>
         {isLast && (              <Button
                 data-testid="review-save"

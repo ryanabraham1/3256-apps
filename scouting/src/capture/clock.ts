@@ -91,18 +91,16 @@ export function useMatchClock(now: () => number = () => Date.now()) {
     return () => clearInterval(id);
   }, []);
 
-  const autoElapsedMs =
-    suspendedElapsed !== null
-      ? suspendedElapsed.autoElapsedMs
-      : state.autoStartedAt === null
-        ? 0
-        : nowRef.current() - state.autoStartedAt;
-  const teleopElapsedMs =
-    suspendedElapsed !== null
-      ? suspendedElapsed.teleopElapsedMs
-      : state.teleopAnchoredAt === null
-        ? 0
-        : nowRef.current() - state.teleopAnchoredAt;
+  // Reads the clock at the moment it's called. The values below are only as fresh
+  // as the last render (up to one 200ms tick old), which is fine for a readout
+  // but not for timing a tap.
+  const readElapsed = (): { autoElapsedMs: number; teleopElapsedMs: number } =>
+    suspendedElapsed ?? {
+      autoElapsedMs: state.autoStartedAt === null ? 0 : nowRef.current() - state.autoStartedAt,
+      teleopElapsedMs:
+        state.teleopAnchoredAt === null ? 0 : nowRef.current() - state.teleopAnchoredAt,
+    };
+  const { autoElapsedMs, teleopElapsedMs } = readElapsed();
 
   // Auto auto-advances to 'pause' once AUTO_MS has elapsed.
   useEffect(() => {
@@ -124,11 +122,16 @@ export function useMatchClock(now: () => number = () => Date.now()) {
     const pauseElapsedMs = nowRef.current() - (state.autoStartedAt + AUTO_MS);
     const id = setTimeout(() => {
       setState((s) =>
-        s.phase === 'pause'
+        s.phase === 'pause' && s.autoStartedAt !== null
           ? {
               ...s,
               phase: 'teleop',
-              teleopAnchoredAt: nowRef.current(),
+              // A sleeping phone fires this timer late, so anchor to when it was
+              // due, not to when the screen came back on.
+              teleopAnchoredAt: Math.min(
+                nowRef.current(),
+                s.autoStartedAt + AUTO_MS + PAUSE_FALLBACK_MS,
+              ),
               teleopClockUnconfirmed: true,
             }
           : s,
@@ -240,6 +243,7 @@ export function useMatchClock(now: () => number = () => Date.now()) {
     state,
     autoElapsedMs,
     teleopElapsedMs,
+    readElapsed,
     window,
     startAuto,
     markGo,

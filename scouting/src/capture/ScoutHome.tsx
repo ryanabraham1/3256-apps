@@ -49,7 +49,7 @@ import {
 } from '@/db/preloadClient';
 import { OfflineReadyBadge } from '@/offline/OfflineReadyBadge';
 import { cn } from '@/lib/utils';
-import { reportMatchesScoutScope } from '@/scout/reportScope';
+import { normalizeScouterName, reportMatchesScoutScope } from '@/scout/reportScope';
 import { usePitBpsSuggestion } from '@/pit/usePitBpsSuggestion';
 import { pullScoutReports } from '@/sync/pullReports';
 import { ScoutHeader } from '@/scout/ScoutHeader';
@@ -122,7 +122,8 @@ export function deriveSlotForTeam(
 }
 
 /**
- * Only schedule/target foreign-key failures need the manual match/team form.
+ * Only schedule/target failures need the manual match/team form: the report names
+ * a match, team or station the schedule doesn't have.
  * Payload validation failures (fuel bursts, auto paths, timers, etc.) can be
  * repaired by the normal edit-save boundary and should open Review directly.
  */
@@ -135,7 +136,9 @@ export function deadLetterNeedsTargetCorrection(error: string | null): boolean {
     message.includes('match_scouting_report_target_team_number_fkey') ||
     (message.includes('foreign key') &&
       (message.includes('match_key') || message.includes('target_team_number'))) ||
-    message.includes('match report seat is invalid')
+    message.includes('match report seat is invalid') ||
+    message.includes('match does not belong to event') ||
+    message.includes('target team does not occupy the reported station')
   );
 }
 
@@ -256,6 +259,8 @@ export default function ScoutHome() {
   // Pit view is deep-linkable via ?mode=pit (the Home tab's pit card links there).
   const [searchParams, setSearchParams] = useSearchParams();
   const mode: ScoutMode = searchParams.get('mode') === 'pit' ? 'pit' : 'match';
+  const view: 'home' | 'matches' | 'pit' =
+    mode === 'pit' ? 'pit' : searchParams.get('tab') === 'matches' ? 'matches' : 'home';
   const [picked, setPicked] = useState<ScoutRow | null>(null);
   // Logout override: when true, force the sign-in screen to show regardless of what
   // useSession resolves (the device's anonymous auth.uid stays bound to a scout
@@ -325,8 +330,16 @@ export default function ScoutHome() {
   const [manualWarning, setManualWarning] = useState<string | null>(null);
   // When correcting a DEAD-LETTERED report whose match/team is wrong, the manual
   // pick re-saves IN PLACE under this id (instead of creating a new report). Set by
-  // the edit deep-link for an 'error' report; cleared once the capture starts.
+  // the edit deep-link for an 'error' report; cleared once the capture starts, or
+  // when the scout moves on, so the next manual pick can't overwrite that report.
   const [fixingReportId, setFixingReportId] = useState<string | null>(null);
+  const stopFixing = () => {
+    if (!fixingReportId) return;
+    setFixingReportId(null);
+    setMatchKey('');
+    setTeam('');
+    setManualWarning(null);
+  };
 
   // Loaded event schedule + team list (from the offline preload cache) used to
   // validate a manual pick before it can dead-letter on the match/team FK (BUG-1)
@@ -345,7 +358,13 @@ export default function ScoutHome() {
       const storedTarget = captureTargetFromDraftState(draft.state);
       const keyScout = draft.draftKey.split(':')[1] ?? '';
       const draftScout = storedTarget?.scoutId || keyScout;
-      return draftScout === scoutId && (!draftEvent || draftEvent === scope);
+      // Reconciliation can give this scout a new row id mid-event, so a draft
+      // started under the old id is still theirs if the name matches.
+      const draftName = normalizeScouterName(storedTarget?.scoutName);
+      const isOwn =
+        draftScout === scoutId ||
+        (draftName !== '' && draftName === normalizeScouterName(effective?.display_name));
+      return isOwn && (!draftEvent || draftEvent === scope);
     });
     setDrafts(currentDrafts);
     setReports(
@@ -583,6 +602,7 @@ export default function ScoutHome() {
     }
     setEditingRev(r.rowRevision ?? 1);
     setEditReturn(returnTo);
+    stopFixing();
     if (r.syncState === 'error' && deadLetterNeedsTargetCorrection(r.lastSyncError)) {
       // A dead-lettered report is most likely stuck on a bad match/team FK
       // (BUG-1). The capture/review flow can't change the target match/team, so
@@ -654,6 +674,51 @@ export default function ScoutHome() {
     };
   }, [effective, editId, setSearchParams]);
 
+  // Leaving the Matches tab abandons a match/team fix. (Compared with the previous
+  // view because opening a fix from My Data starts on another tab.)
+  const prevViewRef = useRef(view);
+  useEffect(() => {
+    if (prevViewRef.current === 'matches' && view !== 'matches') stopFixing();
+    prevViewRef.current = view;
+  });
+
+  // Match capture takes over the whole screen; it's only reachable in match mode.
+  // It comes BEFORE the scouter gate: `effective` drops to null whenever the active
+  // event is re-checked or switched, and unmounting a running capture loses the
+  // match. The target carries its own event and scout, so it needs neither.
+  if (active && mode === 'match') {
+    const isEdit = Boolean(active.editingReportId);
+    // Navigation is owned ENTIRELY by ScoutHome (CaptureFlow has no router access):
+    // an edit save re-uploads an existing report, so jump to My Data with the
+    // updated flag; a fresh capture/exit clears the active target in place.
+    // An edit opened from the Done tab lands back on this screen (with a saved
+    // notice); one opened from My Data's deep link returns there.
+    const leaveEdit = (saved: boolean) => {
+      setActive(null);
+      setEditingRev(undefined);
+      if (editReturn === 'home') {
+        if (saved) setSavedNotice('updated');
+        void refreshLocal();
+        return;
+      }
+      navigate(saved ? '/my-data?updated=1' : '/my-data');
+    };
+    const leaveFresh = () => {
+      setActive(null);
+      void refreshLocal();
+    };
+    return (
+      <CaptureFlow
+        target={active}
+        suggestedBps={suggestedBps}
+        startStage={isEdit ? 'review' : 'live'}
+        editingRevision={isEdit ? editingRev : undefined}
+        onDone={isEdit ? () => leaveEdit(true) : () => { setSavedNotice('saved'); leaveFresh(); }}
+        onExit={isEdit ? () => leaveEdit(false) : leaveFresh}
+      />
+    );
+  }
+
   // Gate: no scouter selected yet on this device → pick a name (or wait for an event).
   if (!effective) {
     return (
@@ -723,45 +788,12 @@ export default function ScoutHome() {
     );
   }
 
-  // Match capture takes over the whole screen; it's only reachable in match mode.
-  if (active && mode === 'match') {
-    const isEdit = Boolean(active.editingReportId);
-    // Navigation is owned ENTIRELY by ScoutHome (CaptureFlow has no router access):
-    // an edit save re-uploads an existing report, so jump to My Data with the
-    // updated flag; a fresh capture/exit clears the active target in place.
-    // An edit opened from the Done tab lands back on this screen (with a saved
-    // notice); one opened from My Data's deep link returns there.
-    const leaveEdit = (saved: boolean) => {
-      setActive(null);
-      setEditingRev(undefined);
-      if (editReturn === 'home') {
-        if (saved) setSavedNotice('updated');
-        void refreshLocal();
-        return;
-      }
-      navigate(saved ? '/my-data?updated=1' : '/my-data');
-    };
-    const leaveFresh = () => {
-      setActive(null);
-      void refreshLocal();
-    };
-    return (
-      <CaptureFlow
-        target={active}
-        suggestedBps={suggestedBps}
-        startStage={isEdit ? 'review' : 'live'}
-        editingRevision={isEdit ? editingRev : undefined}
-        onDone={isEdit ? () => leaveEdit(true) : () => { setSavedNotice('saved'); leaveFresh(); }}
-        onExit={isEdit ? () => leaveEdit(false) : leaveFresh}
-      />
-    );
-  }
-
   // Prefer the ACTIVE event over the (possibly stale) cached row's event so a
   // capture can never bind to a previous event. `effective` is non-null here.
   const eventKey = activeEvent || effective.event_key || '';
 
   const startFromAssignment = (a: AssignmentRow) => {
+    stopFixing();
     setActive({
       eventKey: a.event_key,
       matchKey: a.match_key,
@@ -858,10 +890,6 @@ export default function ScoutHome() {
     setLoggedOut(true);
   };
 
-
-  const requestedTab = searchParams.get('tab');
-  const view: 'home' | 'matches' | 'pit' =
-    mode === 'pit' ? 'pit' : requestedTab === 'matches' ? 'matches' : 'home';
   // Home and pit get the wide two-column desktop layout; the Matches tab keeps
   // its single reading column. Phones are max-w-2xl either way.
   const pageWidth = view === 'matches' ? 'max-w-2xl' : 'max-w-2xl md:max-w-6xl';
@@ -879,6 +907,7 @@ export default function ScoutHome() {
                 variant="outline"
                 className="min-h-[52px] w-full justify-start gap-2 rounded-xl border-warning/40 text-sm text-warning"
                 onClick={() => {
+                  stopFixing();
                   const stored = captureTargetFromDraftState(d.state);
                   if (stored) {
                     setActive(stored);
@@ -999,6 +1028,16 @@ export default function ScoutHome() {
         <p data-testid="scout-manual-warning" className="mt-2 text-sm text-destructive">
           {manualWarning}
         </p>
+      ) : null}
+      {fixingReportId ? (
+        <Button
+          data-testid="scout-stop-fixing"
+          variant="outline"
+          className="mt-3 min-h-[44px] w-full rounded-xl text-sm"
+          onClick={stopFixing}
+        >
+          Scout a new match instead
+        </Button>
       ) : null}
       <Button
         data-testid="scout-start-capture"

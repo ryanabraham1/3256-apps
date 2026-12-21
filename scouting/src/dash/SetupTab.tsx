@@ -1,7 +1,7 @@
 // src/dash/SetupTab.tsx — lead event setup: import an event (which becomes the
 // ACTIVE event and persists across sessions), set the BASE team the dashboard is
 // built around, and assign scouters. Folds the old /admin page in.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { TeamLink } from '@/components/ui/TeamLink';
 import { EventSetup } from '@/admin/EventSetup';
 import { useEventMatches, useEventReports } from '@/dash/useEventData';
+import { isUnplayed } from '@/dash/matchOrder';
 import { validateMatchVsTba } from '@/dash/validateVsTba';
 import { formatMatchKeyRaw } from '@/lib/formatMatch';
 import { MatchPlanner } from '@/admin/MatchPlanner';
@@ -39,6 +40,8 @@ interface MatchRow {
   blue1: number;
   blue2: number;
   blue3: number;
+  actual_red_score: number | null;
+  actual_blue_score: number | null;
 }
 
 interface ScoutRow {
@@ -91,6 +94,15 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
   const queryClient = useQueryClient();
   const { eventKey: activeEvent } = useActiveEvent();
   const [matches, setMatches] = useState<AssignMatch[]>([]);
+  // Results keep arriving while this page is open, so take "played" from the live
+  // query too: re-generating must not touch a match that has just been played.
+  const { data: liveMatches } = useEventMatches(activeEvent);
+  const plannerMatches = useMemo(() => {
+    const played = new Set(
+      (liveMatches ?? []).filter((m) => !isUnplayed(m)).map((m) => m.match_key),
+    );
+    return matches.map((m) => (played.has(m.matchKey) ? { ...m, played: true } : m));
+  }, [matches, liveMatches]);
   const [scouts, setScouts] = useState<AssignScout[]>([]);
   const [teams, setTeams] = useState<AssignTeam[]>([]);
   const [loadedEventKey, setLoadedEventKey] = useState<string | null>(null);
@@ -98,6 +110,7 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
   const [failedEventKey, setFailedEventKey] = useState<string | null>(null);
   const loadGeneration = useRef(0);
   const [events, setEvents] = useState<EventOption[]>([]);
+  const [eventsError, setEventsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Two-step delete: first click arms the confirm for one event_key, second
   // click runs it. `deletingKey` disables the row while the RPC is in flight.
@@ -153,7 +166,9 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
     const [matchRes, scoutRes, teamRes] = await Promise.all([
       supabase
         .from('match')
-        .select('match_key,match_number,scheduled_time,red1,red2,red3,blue1,blue2,blue3')
+        .select(
+          'match_key,match_number,scheduled_time,red1,red2,red3,blue1,blue2,blue3,actual_red_score,actual_blue_score',
+        )
         .eq('event_key', key)
         .order('match_number', { ascending: true }),
       supabase.from('scout').select('id,display_name').eq('event_key', key),
@@ -170,6 +185,7 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
       scheduledTime: m.scheduled_time,
       redTeams: [m.red1, m.red2, m.red3] as [number, number, number],
       blueTeams: [m.blue1, m.blue2, m.blue3] as [number, number, number],
+      played: m.actual_red_score != null || m.actual_blue_score != null,
     }));
     const scoutRows = (scoutRes.data as ScoutRow[] | null) ?? [];
     const nextScouts = scoutRows.map((s) => ({ id: s.id, displayName: s.display_name }));
@@ -222,15 +238,42 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
       });
   }, [activeEvent, loadEventData]);
 
+  // Re-importing the active event updates its schedule and teams without changing the
+  // key the effect above watches. The planner stays mounted so an unpublished draft
+  // survives, and scouts are left alone because an import doesn't touch them.
+  const refreshImportedEvent = useCallback(
+    async (key: string) => {
+      const generation = ++loadGeneration.current;
+      try {
+        const loaded = await loadEventData(key);
+        if (loadGeneration.current !== generation) return;
+        setMatches(loaded.matches);
+        setTeams(loaded.teams);
+        if (loadedEventKey !== key) setScouts(loaded.scouts);
+        setLoadedEventKey(key);
+        setFailedEventKey(null);
+      } catch (err) {
+        if (loadGeneration.current !== generation) return;
+        setFailedEventKey(key);
+        setError(err instanceof Error ? err.message : 'Failed to load event assignments.');
+      } finally {
+        if (loadGeneration.current === generation) setEventDataLoading(false);
+      }
+    },
+    [loadEventData, loadedEventKey],
+  );
+
   // All already-imported events, so the lead can switch the active one WITHOUT
   // re-importing: switching flips is_active atomically via the `set_active_event`
   // RPC (see setActiveEvent.ts / migration 0037), not a direct anon `event` UPDATE.
   const loadEvents = useCallback(async () => {
-    const { data } = await supabase
+    const { data, error: listError } = await supabase
       .from('event')
       .select('event_key,name,is_active')
       .order('event_key', { ascending: true });
-    setEvents((data as EventOption[] | null) ?? []);
+    // A failed read says nothing about which events exist, so keep the last list.
+    setEventsError(listError ? listError.message : null);
+    if (!listError) setEvents((data as EventOption[] | null) ?? []);
   }, []);
 
   useEffect(() => {
@@ -315,7 +358,7 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
     <div data-testid="setup-tab" className="lead-settings flex flex-col gap-4">
       <h1 className="lead-settings-title">Settings</h1>
       <section><h2 className="lead-section-label">Event</h2><div className="lead-settings-panel">
-        <div id="active-event" className="lead-setting-row"><div><h3>Active event</h3><p>Every device follows this event</p></div><select aria-label="Active event" value={activeEvent ?? ''} onChange={e => void makeActive(e.target.value)}><option value="" disabled>Select an event</option>{events.map(ev => <option key={ev.event_key} value={ev.event_key}>{ev.event_key}{ev.name ? ` · ${ev.name}` : ''}</option>)}</select><span data-testid="setup-active-event" className="sr-only">{activeEvent ?? '— none —'}</span></div>
+        <div id="active-event" className="lead-setting-row"><div><h3>Active event</h3><p>Every device follows this event</p></div><select aria-label="Active event" value={activeEvent ?? ''} onChange={e => void makeActive(e.target.value)}><option value="" disabled>Select an event</option>{activeEvent && !events.some((ev) => ev.event_key === activeEvent) ? <option value={activeEvent}>{activeEvent}</option> : null}{events.map(ev => <option key={ev.event_key} value={ev.event_key}>{ev.event_key}{ev.name ? ` · ${ev.name}` : ''}</option>)}</select><span data-testid="setup-active-event" className="sr-only">{activeEvent ?? '— none —'}</span></div>
         <div data-testid="setup-base-team" className="lead-setting-row"><div><h3>Base team</h3><p>Whose matches “ours” means</p></div><div>        <div className="flex flex-wrap items-center gap-2">
           <Input
             data-testid="setup-base-team-input"
@@ -350,11 +393,19 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
             embedded
             onImported={(key) => {
               void makeActive(key);
+              if (key === activeEvent) void refreshImportedEvent(key);
             }}
           /></div></div>
       </div></section>
-      <section data-testid="setup-events"><h2 className="lead-section-label">Events on this account</h2><div className="lead-settings-panel lead-event-list">        {events.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No events imported yet.</p>
+      <section data-testid="setup-events"><h2 className="lead-section-label">Events on this account</h2><div className="lead-settings-panel lead-event-list">        {eventsError ? (
+          <p role="alert" data-testid="setup-events-error" className="text-sm text-destructive">
+            Could not load the event list: {eventsError}
+          </p>
+        ) : null}
+        {events.length === 0 ? (
+          eventsError ? null : (
+            <p className="text-sm text-muted-foreground">No events imported yet.</p>
+          )
         ) : (
           <ul className="flex flex-col gap-2">
             {events.map((ev) => {
@@ -523,7 +574,7 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
         <MatchPlanner
           key={activeEvent}
           eventKey={activeEvent}
-          matches={matches}
+          matches={plannerMatches}
           scouts={scouts}
           teams={teams}
         />

@@ -188,7 +188,8 @@ export const PIT_NUMERIC_LIMITS = {
   ballsPerSecond: 100,
   ballCapacity: 500,
   autoPoints: 500,
-  teamNumber: 99_999,
+  // Lettered offseason robots are stored as 100254 (254B); see lib/teamKey.
+  teamNumber: 999_999,
 } as const;
 
 function recordValue(value: unknown): Record<string, unknown> | null {
@@ -496,7 +497,12 @@ export function pitUpsertPayload(
   baseRevision?: number | null,
 ): Record<string, unknown> {
   const questionnaire = report.questionnaire;
-  const firstAuto = report.autoRoutines?.[0];
+  // The preferred_auto_* columns mirror the first routine for older readers. Only a
+  // report from before routines existed sends its own values: falling back to them
+  // for a deleted or cleared auto would bring it back on the next load.
+  const preferredAuto = Array.isArray(report.autoRoutines)
+    ? report.autoRoutines[0]
+    : { startPosition: report.preferredAutoStartPosition, path: report.preferredAutoPath };
   const photos = normalizePhotos(report).photos.map((photo, index) => ({
     id: photo.id,
     path: photo.path,
@@ -521,10 +527,8 @@ export function pitUpsertPayload(
       brand: report.batteryBrand,
       connector: report.batteryConnector,
     },
-    preferred_auto_start_position: roundPoint(
-      firstAuto?.startPosition ?? report.preferredAutoStartPosition,
-    ),
-    preferred_auto_path: roundFieldPath(firstAuto?.path ?? report.preferredAutoPath),
+    preferred_auto_start_position: roundPoint(preferredAuto?.startPosition),
+    preferred_auto_path: roundFieldPath(preferredAuto?.path),
     match_strategy: report.matchStrategy,
     robot_dimensions: {
       lengthIn: report.robotLengthIn,
