@@ -221,9 +221,17 @@ function canon(v: unknown): unknown {
 
 // ── Pieces ───────────────────────────────────────────────────────────────────
 
-async function updatePiece(id: string, patch: Record<string, unknown>): Promise<Snap> {
-  const { data, error } = await db().from("fab_pieces").update(patch).eq("id", id).select("*").single();
+/** Saves a change to the piece as it was read, so two people cutting one piece can't both take the same length. */
+async function updatePiece(piece: FabPiece, patch: Record<string, unknown>): Promise<Snap> {
+  const { data, error } = await db()
+    .from("fab_pieces")
+    .update(patch)
+    .eq("id", piece.id)
+    .eq("updated_at", piece.updated_at)
+    .select("*")
+    .maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error("Someone else just changed that piece. Check it and try again.");
   return pieceSnap(data);
 }
 
@@ -247,27 +255,40 @@ export async function receivePieces(fd: FormData): Promise<FabResult> {
       length = r.l;
     }
     const location_id = str(fd, "location_id") || null;
-    const created = await insertPieces(
-      Array.from({ length: count }, () => ({
-        material_id: m.id,
-        length_mm: length,
-        width_mm: width,
-        location_id,
-        notes: str(fd, "notes"),
-      })),
-    );
-    const undo: Undo = { pieces: created.map((after) => ({ before: null, after })) };
+    const undo: Undo = {};
     const orderId = str(fd, "order_id");
+    let order: Snap | null = null;
     if (orderId) {
-      const { data: before } = await db().from("fab_orders").select("*").eq("id", orderId).maybeSingle();
+      const { data: before, error: be } = await db().from("fab_orders").select("*").eq("id", orderId).maybeSingle();
+      if (be) throw be;
+      // Marked received before any piece is added, and only once: two people receiving it add one lot.
       const { data: after, error: oe } = await db()
         .from("fab_orders")
         .update({ status: "received", received_at: new Date().toISOString() })
         .eq("id", orderId)
+        .neq("status", "received")
         .select("*")
-        .single();
+        .maybeSingle();
       if (oe) throw oe;
-      if (before) undo.orders = [{ before: orderSnap(before), after: orderSnap(after) }];
+      if (!before || !after) throw new Error("That order was already received or removed");
+      order = orderSnap(before);
+      undo.orders = [{ before: order, after: orderSnap(after) }];
+    }
+    try {
+      const created = await insertPieces(
+        Array.from({ length: count }, () => ({
+          material_id: m.id,
+          length_mm: length,
+          width_mm: width,
+          location_id,
+          notes: str(fd, "notes"),
+        })),
+      );
+      undo.pieces = created.map((after) => ({ before: null, after }));
+    } catch (e) {
+      // Nothing was added, so the order is still open.
+      if (order) await db().from("fab_orders").update({ status: order.status, received_at: order.received_at }).eq("id", orderId);
+      throw e;
     }
     await logEvent(
       m.id,
@@ -298,7 +319,7 @@ export async function cutLinear(fd: FormData): Promise<FabResult<{ leftover_mm: 
     const scrap = str(fd, "scrap") === "1";
     const tiny = leftover < 1; // under a millimetre is nothing
     const status = tiny ? "used" : scrap ? "scrapped" : "stock";
-    const after = await updatePiece(piece.id, status === "stock" ? { length_mm: leftover } : { status });
+    const after = await updatePiece(piece, status === "stock" ? { length_mm: leftover } : { status });
     await logEvent(
       material.id,
       piece.id,
@@ -333,14 +354,14 @@ export async function cutSheet(fd: FormData): Promise<FabResult> {
     let remaining: { w: number; l: number }[] = [];
     let added: Zone[] = [];
     if (mode === "whole") {
-      changes.push({ before: pieceSnap(piece), after: await updatePiece(piece.id, { status: "used" }) });
+      changes.push({ before: pieceSnap(piece), after: await updatePiece(piece, { status: "used" }) });
     } else if (mode === "cutouts") {
       const note = str(fd, "cutout_note");
       const notes = [piece.notes, note].filter(Boolean).join(" · ");
       added = zonesFrom(fd, "zones", before.l, before.w);
       const patch: Record<string, unknown> = { has_cutouts: true, notes };
       if (added.length) patch.dead_zones = [...piece.dead_zones, ...added];
-      changes.push({ before: pieceSnap(piece), after: await updatePiece(piece.id, patch) });
+      changes.push({ before: pieceSnap(piece), after: await updatePiece(piece, patch) });
     } else if (mode === "remaining") {
       try {
         remaining = (JSON.parse(str(fd, "remaining") || "[]") as { w: number; l: number }[])
@@ -358,7 +379,7 @@ export async function cutSheet(fd: FormData): Promise<FabResult> {
       const [first, ...rest] = remaining;
       changes.push({
         before: pieceSnap(piece),
-        after: await updatePiece(piece.id, {
+        after: await updatePiece(piece, {
           width_mm: first.w,
           length_mm: first.l,
           has_cutouts: false,
@@ -394,7 +415,7 @@ export async function movePiece(fd: FormData): Promise<FabResult> {
     const { piece, material } = await loadPiece(str(fd, "piece_id"));
     const to = str(fd, "location_id") || null;
     if (to === piece.location_id) return;
-    const after = await updatePiece(piece.id, { location_id: to });
+    const after = await updatePiece(piece, { location_id: to });
     await logEvent(
       material.id,
       piece.id,
@@ -430,7 +451,7 @@ export async function editPiece(fd: FormData): Promise<FabResult> {
       notes: str(fd, "notes"),
     };
     if (zones) next.dead_zones = zones;
-    const after = await updatePiece(piece.id, next);
+    const after = await updatePiece(piece, next);
     const before = pieceLabel(material, piece);
     const afterLabel = pieceLabel(material, next);
     await logEvent(
@@ -451,7 +472,7 @@ export async function editPiece(fd: FormData): Promise<FabResult> {
 export async function scrapPiece(fd: FormData): Promise<FabResult> {
   return run(async () => {
     const { piece, material } = await loadPiece(str(fd, "piece_id"));
-    const after = await updatePiece(piece.id, { status: "scrapped" });
+    const after = await updatePiece(piece, { status: "scrapped" });
     await logEvent(
       material.id,
       piece.id,

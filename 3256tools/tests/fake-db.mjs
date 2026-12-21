@@ -38,10 +38,12 @@ const compare = (a, b) => (a === b ? 0 : a === null || a === undefined ? 1 : b =
 /**
  * An in-memory stand-in for the Supabase client. Like the real one it returns at most 1,000 rows per
  * request without saying so, and returns rows that tie in the requested order in no fixed order.
- * `fail({ table, op, values })` may return an error for a request.
+ * Rows get created_at and updated_at as the triggers would. `fail({ table, op, values })` may return
+ * an error for a request, or change the tables first to act as someone else saving at that moment.
  */
 export function fakeDb(tables, { fail = () => null } = {}) {
   let nextId = 1;
+  let clock = 0;
   const requests = [];
   const from = (table) => {
     const rows = (tables[table] ??= []);
@@ -56,10 +58,11 @@ export function fakeDb(tables, { fail = () => null } = {}) {
       if (error) return { data: null, error };
       const match = rows.filter((row) => q.filters.every((f) => f(row)));
       let out = match;
+      const now = new Date(clock = Math.max(clock + 1, Date.now())).toISOString(); // never the same twice, as in Postgres
       if (q.op === 'insert') {
-        out = [q.values].flat().map((v) => ({ id: `new-${nextId++}`, ...structuredClone(v) }));
+        out = [q.values].flat().map((v) => ({ id: `new-${nextId++}`, created_at: now, updated_at: now, ...structuredClone(v) }));
         rows.push(...out);
-      } else if (q.op === 'update') for (const row of match) Object.assign(row, structuredClone(q.values));
+      } else if (q.op === 'update') for (const row of match) Object.assign(row, structuredClone(q.values), 'updated_at' in row ? { updated_at: now } : {});
       else if (q.op === 'delete') for (const row of match) rows.splice(rows.indexOf(row), 1);
       else {
         out = match.map((row) => [Math.random(), row]).sort((a, b) => a[0] - b[0]).map(([, row]) => row);
@@ -81,7 +84,6 @@ export function fakeDb(tables, { fail = () => null } = {}) {
       eq: filter((a, b) => a === b), neq: filter((a, b) => a !== b), is: filter((a, b) => (a ?? null) === b),
       in: filter((a, b) => b.includes(a)),
       gte: filter((a, b) => Date.parse(a) >= Date.parse(b)), lt: filter((a, b) => Date.parse(a) < Date.parse(b)), lte: filter((a, b) => Date.parse(a) <= Date.parse(b)),
-      not: set((column, op, value) => q.filters.push((row) => op === 'in' ? !value.slice(1, -1).split(',').includes(read(row, column)) : (read(row, column) ?? null) !== value)),
       order: set((column, o) => q.orders.push([column, o?.ascending !== false])),
       range: set((a, b) => Object.assign(q, { from: a, to: b })), limit: set((n) => { q.to = q.from + n - 1; }),
       single: set(() => { q.one = 'one'; }), maybeSingle: set(() => { q.one = 'maybe'; }),
