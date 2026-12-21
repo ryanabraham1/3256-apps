@@ -91,7 +91,14 @@ vi.mock('@/dash/CombinedAutoField', () => ({
   overlayForAutoOption: () => ({ color: '#fff', startPosition: null, path: null }),
 }));
 
+const postStrategyToDiscordMock = vi.fn();
+vi.mock('@/dash/strategy/discordPost', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/dash/strategy/discordPost')>()),
+  postStrategyToDiscord: (input: unknown) => postStrategyToDiscordMock(input),
+}));
+
 import StrategyView from '@/dash/strategy/StrategyView';
+import { saveStrategyCanvas } from '@/dash/strategy/strategyCanvasClient';
 
 // The jsdom-compat shim lacks a full localStorage — install an in-memory one
 // (same pattern as RankingView.test.tsx) for the manual-teams persistence.
@@ -680,6 +687,40 @@ describe('StrategyView', () => {
     const { getByTestId } = render(<StrategyView eventKey="2026evt" />);
     expect((getByTestId('dash-next-match-select') as HTMLSelectElement).value).toBe('2026evt_qm4');
     expect(getByTestId('dash-next-tracking')).toBeTruthy();
+  });
+
+  it('saves the latest ink before posting the boards to Discord', async () => {
+    setupHappyPath(true);
+    const events: string[] = [];
+    vi.mocked(saveStrategyCanvas).mockImplementationOnce(async () => {
+      events.push('save started');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      events.push('saved');
+    });
+    postStrategyToDiscordMock.mockImplementation(async () => {
+      events.push('posted');
+      return { postedPhases: ['auto'], imageAttached: true };
+    });
+    const view = render(<StrategyView eventKey="2026evt" />);
+    const surface = view.getByTestId('wb-surface');
+    surface.setPointerCapture = () => {};
+    // Mouse defaults: jsdom has no PointerEvent.
+    fireEvent.pointerDown(surface, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(surface);
+    expect(view.getAllByTestId(/^wb-stroke-/)).toHaveLength(1);
+
+    // Posted right away, well inside the whiteboard's autosave delay.
+    fireEvent.click(view.getByTestId('dash-strategy-post-discord'));
+    await waitFor(() => expect(events).toEqual(['save started', 'saved', 'posted']));
+  });
+
+  it('takes a lettered team, stored as 100254 for 254B, in a manual lineup', () => {
+    setupHappyPath(true);
+    const { getByTestId } = render(<StrategyView eventKey="2026evt" />);
+    fireEvent.click(getByTestId('dash-strategy-edit-teams'));
+    const input = getByTestId('manual-team-red1') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '100254' } });
+    expect(input.validity.valid).toBe(true);
   });
 
   it('manual team entry overrides the lineup and drives the prediction', () => {

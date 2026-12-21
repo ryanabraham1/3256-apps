@@ -26,6 +26,7 @@ import { formatTeam } from '@/lib/teamKey';
 import {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useReducer,
@@ -80,6 +81,9 @@ export interface FieldWhiteboardProps {
   /** Fires when a stroke starts/ends — the parent defers match auto-switching
    *  while ink is mid-air so the board never swaps out under a moving pen. */
   onDrawingActiveChange?: (active: boolean) => void;
+  /** Set to a function that saves ink still waiting on the debounce, so the
+   *  parent can read the finished board back (Post to Discord). */
+  flushRef?: React.Ref<() => Promise<void>>;
 }
 
 // First three = the robot colors assigned to OUR alliance's start squares
@@ -158,6 +162,7 @@ export default function FieldWhiteboard({
   underlays,
   robotSeeds,
   onDrawingActiveChange,
+  flushRef,
 }: FieldWhiteboardProps): JSX.Element {
   const [state, dispatch] = useReducer(whiteboardReducer, INITIAL_WHITEBOARD);
   const [tool, setTool] = useState<'pen' | 'erase'>('pen');
@@ -241,27 +246,27 @@ export default function FieldWhiteboard({
     dispatch(action);
   }, []);
 
-  const flushSave = useCallback(() => {
+  const flushSave = useCallback(async (): Promise<void> => {
     if (!userDirtyRef.current) return;
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
     const snapshot = docOf(stateRef.current);
-    void saveStrategyCanvas(eventKey, matchKey, phase, snapshot).then(() => {
-      if (canvasDocsEqual(snapshot, docOf(stateRef.current))) {
-        userDirtyRef.current = false;
-        setSaveState('saved');
-      }
-    });
+    await saveStrategyCanvas(eventKey, matchKey, phase, snapshot);
+    if (canvasDocsEqual(snapshot, docOf(stateRef.current))) {
+      userDirtyRef.current = false;
+      setSaveState('saved');
+    }
   }, [eventKey, matchKey, phase]);
+  useImperativeHandle(flushRef, () => flushSave, [flushSave]);
 
   useEffect(() => {
     if (!userDirtyRef.current) return;
     setSaveState('pending');
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(() => {
-      flushSave();
+      void flushSave();
     }, SAVE_DEBOUNCE_MS);
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -272,7 +277,7 @@ export default function FieldWhiteboard({
   // last dirty snapshot during that transition and on unmount.
   useEffect(
     () => () => {
-      flushSave();
+      void flushSave();
     },
     [flushSave],
   );
@@ -281,7 +286,7 @@ export default function FieldWhiteboard({
   useEffect(() => {
     function flush(): void {
       if (document.visibilityState === 'hidden') {
-        flushSave();
+        void flushSave();
       }
     }
     document.addEventListener('visibilitychange', flush);

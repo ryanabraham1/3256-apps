@@ -759,10 +759,13 @@ export default function StrategyView({ eventKey }: StrategyViewProps): JSX.Eleme
   const [postState, setPostState] = useState<
     { kind: 'idle' } | { kind: 'posting' } | { kind: 'done'; text: string } | { kind: 'error'; text: string }
   >({ kind: 'idle' });
+  const flushInkRef = useRef<() => Promise<void>>(null);
   const postToDiscord = async (): Promise<void> => {
     if (postState.kind === 'posting') return;
     setPostState({ kind: 'posting' });
     try {
+      // The post reads the saved boards, so save strokes drawn a moment ago first.
+      await flushInkRef.current?.();
       const result = await postStrategyToDiscord({
         eventKey,
         boardMatchKey,
@@ -1053,6 +1056,7 @@ export default function StrategyView({ eventKey }: StrategyViewProps): JSX.Eleme
               underlays={underlays}
               robotSeeds={robotSeeds}
               onDrawingActiveChange={setDrawingActive}
+              flushRef={flushInkRef}
             />
             {/* Per-team auto-option switcher — flip any preview to another
                 routine that team has been scouted running (A/B/C = the same
