@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "./supabase";
 import { getMaterials } from "./fab-data";
+import { allRows } from "./paged";
 import { toPart } from "./parts-data";
 import { matchMaterial, sizesFromText, STOCK_KINDS, type FabPart } from "./parts";
 
@@ -24,12 +25,11 @@ export interface RematchResult {
  */
 export async function rematchParts(): Promise<RematchResult> {
   const db = supabaseAdmin();
-  const [{ data, error }, materials] = await Promise.all([
-    db.from("fab_parts").select("*").in("kind", STOCK_KINDS).eq("missing", false),
+  const [rows, materials] = await Promise.all([
+    allRows((from, to) => db.from("fab_parts").select("*").in("kind", STOCK_KINDS).eq("missing", false).order("id").range(from, to)),
     getMaterials(),
   ]);
-  if (error) throw error;
-  const all = (data ?? []).map(toPart);
+  const all = rows.map(toPart);
   const todo = all.filter((p) => !p.material_locked && p.cut_qty === 0);
   const updates: { id: string; material_id: string | null }[] = [];
   let matched = 0;

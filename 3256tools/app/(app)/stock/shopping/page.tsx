@@ -1,11 +1,13 @@
 import { getLocations, getMaterials, getOrders, getStockPieces, getUnits } from "@/lib/fab-data";
+import { requirePageUser } from "@/lib/work-auth";
 import { FabShopping } from "@/components/fab-shopping";
 import { PageHead, UnitsToggle } from "@/components/fab-ui";
 
 export const dynamic = "force-dynamic";
 
 export default async function ShoppingPage() {
-  const [materials, pieces, orders, locations, units] = await Promise.all([
+  const [, materials, pieces, orders, locations, units] = await Promise.all([
+    requirePageUser(),
     getMaterials({ includeArchived: true }),
     getStockPieces(),
     getOrders({ open: true }),

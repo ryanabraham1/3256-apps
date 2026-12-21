@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
 import { getBatteryByName } from "@/lib/data";
+import { requirePageUser } from "@/lib/work-auth";
 import { BatteryForm } from "@/components/battery-form";
 
 export const dynamic = "force-dynamic";
 
 export default async function EditBatteryPage(props: PageProps<"/battery/batteries/[name]/edit">) {
   const { name } = await props.params;
-  const battery = await getBatteryByName(decodeURIComponent(name));
+  const [, battery] = await Promise.all([requirePageUser(), getBatteryByName(decodeURIComponent(name))]);
   if (!battery) notFound();
   return (
     <>

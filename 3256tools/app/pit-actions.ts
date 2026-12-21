@@ -348,15 +348,23 @@ export async function importPitItems(fd: FormData) {
         sort: (n + 1) * 10,
       };
     });
-    if (fd.get("replace") === "on")
-      await ok(supabaseAdmin().from("pit_items").update({ archived_at: new Date().toISOString() }).is("archived_at", null));
-    else {
+    const replace = fd.get("replace") === "on";
+    if (!replace) {
       // Append after what's there.
       const last = await ok(supabaseAdmin().from("pit_items").select("sort").order("sort", { ascending: false }).limit(1));
       const base = (last?.[0]?.sort as number) ?? 0;
       for (const c of clean) c.sort += base;
     }
-    await ok(supabaseAdmin().from("pit_items").insert(clean));
+    const added = await ok(supabaseAdmin().from("pit_items").insert(clean).select("created_at"));
+    // Only once the new checks are in, so a failed import leaves the old checklist as it was.
+    if (replace)
+      await ok(
+        supabaseAdmin()
+          .from("pit_items")
+          .update({ archived_at: new Date().toISOString() })
+          .is("archived_at", null)
+          .lt("created_at", added[0].created_at),
+      );
     return clean.length;
   });
 }

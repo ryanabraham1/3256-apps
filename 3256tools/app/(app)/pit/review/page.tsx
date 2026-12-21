@@ -1,4 +1,4 @@
-import { getWorkUser } from "@/lib/work-auth";
+import { requirePageUser } from "@/lib/work-auth";
 import { getPitChecks, getPitEvents, getPitItems, getPitProblems, getPitRuns } from "@/lib/pit-data";
 import { PageHead } from "@/components/fab-ui";
 import { PitReview } from "@/components/pit-review";
@@ -8,7 +8,7 @@ export const metadata = { title: "Pit review · 3256 Tools" };
 
 export default async function PitReviewPage(props: PageProps<"/pit/review">) {
   const sp = await props.searchParams;
-  const [events, items, user] = await Promise.all([getPitEvents(), getPitItems(), getWorkUser()]);
+  const [events, items, user] = await Promise.all([getPitEvents(), getPitItems(), requirePageUser()]);
   // Defaults to the active (or most recent) competition; ?event=all reviews every one.
   const asked = typeof sp.event === "string" ? sp.event : undefined;
   const eventId = asked === "all" ? "" : (events.find((e) => e.id === asked) ?? events.find((e) => e.active) ?? events[0])?.id ?? "";
@@ -20,7 +20,7 @@ export default async function PitReviewPage(props: PageProps<"/pit/review">) {
   return (
     <>
       <PageHead eyebrow="Pit" title="Review" />
-      <PitReview events={events} eventId={eventId} items={items} runs={runs} checks={checks} problems={problems} canWrite={user?.role !== "viewer"} />
+      <PitReview events={events} eventId={eventId} items={items} runs={runs} checks={checks} problems={problems} canWrite={user.role !== "viewer"} />
     </>
   );
 }

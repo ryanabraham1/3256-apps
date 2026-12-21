@@ -24,7 +24,7 @@ const MAX_RETRY_MS = 60_000;
 interface OfflineCtx {
   offline: boolean;
   outbox: OutboxEntry[];
-  /** Last server-side rejection during replay (the entry is dropped). */
+  /** Last server-side rejection during replay (the entry is dropped), or why the queue is still waiting. */
   replayError: string | null;
   /**
    * Run a registered action, or queue it when offline. A network failure
@@ -72,6 +72,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   const [offline, setOffline] = useState(false);
   const [outbox, setOutbox] = useState<OutboxEntry[]>([]);
   const [replayError, setReplayError] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<string | null>(null);
   const draining = useRef(false);
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -89,19 +90,29 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       let list = readOutbox();
       while (list.length) {
         const e = list[0];
-        let r: { ok: boolean; error?: string };
+        // For when the action never answers: signed out, a server error, or a new version of the site is out.
+        let r: { ok: boolean; error?: string; retry?: boolean } = {
+          ok: false,
+          retry: true,
+          error: "Reload the page, and sign in if it asks.",
+        };
         try {
-          r = await ACTIONS[e.name](e.batteryId, fromFields(e.fields));
+          const fd = fromFields(e.fields);
+          // Its age, not its time: the server's clock is the one to go by.
+          fd.set("queued_ms_ago", String(Date.now() - Date.parse(e.queuedAt)));
+          r = (await ACTIONS[e.name](e.batteryId, fd)) ?? r;
         } catch (err) {
           if (isNetworkError(err)) {
             setOffline(true);
             return; // still offline — keep the entry, try again later
           }
-          r = {
-            ok: false,
-            error: err instanceof Error ? err.message : String(err),
-          };
         }
+        if (!r.ok && r.retry) {
+          // Nothing wrong with the change itself, so it and the ones after it stay queued.
+          setWaiting(`${list.length} queued change${list.length === 1 ? "" : "s"} not sent yet. ${r.error}`);
+          return;
+        }
+        setWaiting(null);
         if (!r.ok) setReplayError(`${e.name} for a queued change was rejected: ${r.error}`);
         // Another change may have been queued while the request was in flight.
         // Remove only the completed entry from the latest persisted queue.
@@ -155,6 +166,13 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       activeProbe?.abort();
     };
   }, [offline, drain]);
+
+  // Changes that are still waiting (signed out, or a server problem) go again every minute.
+  useEffect(() => {
+    if (offline || !outbox.length) return;
+    const timer = setInterval(() => void drain(), MAX_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [offline, outbox.length, drain]);
 
   useEffect(() => {
     const on = () => setOffline(false);
@@ -216,12 +234,12 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     () => ({
       offline,
       outbox,
-      replayError,
+      replayError: replayError ?? waiting,
       run,
       pendingState,
-      dismissError: () => setReplayError(null),
+      dismissError: () => (replayError ? setReplayError(null) : setWaiting(null)),
     }),
-    [offline, outbox, replayError, run, pendingState],
+    [offline, outbox, replayError, waiting, run, pendingState],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -256,7 +274,7 @@ export function OfflineBanner() {
       }}
     >
       <span className="w-2 h-2 rounded-full shrink-0" style={{ background: `var(--${tone})` }} />
-      <span className="flex-1 min-w-0 truncate">
+      <span className={`flex-1 min-w-0 ${replayError ? "" : "truncate"}`}>
         {replayError
           ? replayError
           : offline

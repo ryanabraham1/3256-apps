@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getFabEvents, getMaterials, getUnits } from "@/lib/fab-data";
 import { describeEvent, FAB_EVENT_LABEL, FAB_EVENT_TONE, FAB_EVENT_TYPES, sizeLabel } from "@/lib/fab";
 import { fmtDateTime } from "@/lib/format";
+import { requirePageUser } from "@/lib/work-auth";
 import { MobileCollapse } from "@/components/mobile-collapse";
 import { PageHead, UnitsToggle } from "@/components/fab-ui";
 import { UndoButton } from "@/components/fab-undo";
@@ -15,7 +16,8 @@ export default async function StockLogPage(props: PageProps<"/stock/log">) {
   const from = typeof sp.from === "string" ? sp.from : "";
   const to = typeof sp.to === "string" ? sp.to : "";
 
-  const [materials, events, units] = await Promise.all([
+  const [, materials, events, units] = await Promise.all([
+    requirePageUser(),
     getMaterials({ includeArchived: true }),
     getFabEvents({ type: type || undefined, materialId: materialId || undefined, from: from || undefined, to: to || undefined }),
     getUnits(),

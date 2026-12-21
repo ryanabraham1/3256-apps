@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "./supabase";
 import { getWorkUser } from "./work-auth";
+import { allRows } from "./paged";
 import { SUGGEST } from "./tracker";
 import {
   DEFAULT_PARTS_SETTINGS,
@@ -95,15 +96,18 @@ export const PART_COLUMNS_WITHOUT_GEOMETRY =
 
 /** `outlines: false` leaves out each part's geometry (it comes back null) for pages that never draw it. */
 export async function getParts(opts: { designId?: string; includeMissing?: boolean; outlines?: boolean } = {}): Promise<FabPart[]> {
-  let q = supabaseAdmin()
-    .from("fab_parts")
-    .select(opts.outlines === false ? PART_COLUMNS_WITHOUT_GEOMETRY : "*")
-    .order("name");
-  if (opts.designId) q = q.eq("design_id", opts.designId);
-  if (!opts.includeMissing) q = q.eq("missing", false);
-  const { data, error } = await q.limit(2000);
-  if (error) throw error;
-  return ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => toPart(opts.outlines === false ? { ...r, geometry: null } : r));
+  const rows = await allRows<unknown>((from, to) => {
+    let q = supabaseAdmin()
+      .from("fab_parts")
+      .select(opts.outlines === false ? PART_COLUMNS_WITHOUT_GEOMETRY : "*")
+      .order("name")
+      .order("id")
+      .range(from, to);
+    if (opts.designId) q = q.eq("design_id", opts.designId);
+    if (!opts.includeMissing) q = q.eq("missing", false);
+    return q;
+  });
+  return (rows as Record<string, unknown>[]).map((r) => toPart(opts.outlines === false ? { ...r, geometry: null } : r));
 }
 
 export async function getPart(id: string): Promise<FabPart | null> {
@@ -114,19 +118,20 @@ export async function getPart(id: string): Promise<FabPart | null> {
 }
 
 export async function getPartFiles(partId?: string): Promise<FabPartFile[]> {
-  let q = supabaseAdmin().from("fab_part_files").select("*").order("created_at", { ascending: false });
-  if (partId) q = q.eq("part_id", partId);
-  const { data, error } = await q.limit(5000);
-  if (error) throw error;
-  return (data ?? []) as FabPartFile[];
+  return allRows<FabPartFile>((from, to) => {
+    let q = supabaseAdmin().from("fab_part_files").select("*").order("created_at", { ascending: false }).order("id").range(from, to);
+    if (partId) q = q.eq("part_id", partId);
+    return q;
+  });
 }
 
 /** How many files each part has, by part id. */
 export async function getPartFileCounts(): Promise<Map<string, number>> {
-  const { data, error } = await supabaseAdmin().from("fab_part_files").select("part_id").limit(5000);
-  if (error) throw error;
+  const files = await allRows<{ part_id: string }>((from, to) =>
+    supabaseAdmin().from("fab_part_files").select("part_id").order("id").range(from, to),
+  );
   const counts = new Map<string, number>();
-  for (const { part_id } of data ?? []) counts.set(part_id, (counts.get(part_id) ?? 0) + 1);
+  for (const { part_id } of files) counts.set(part_id, (counts.get(part_id) ?? 0) + 1);
   return counts;
 }
 
