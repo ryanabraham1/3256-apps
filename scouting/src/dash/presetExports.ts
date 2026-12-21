@@ -11,9 +11,20 @@
 import { supabase } from '@/lib/supabase';
 import { csvRow } from '@/dash/exportDash';
 import type { TeamAgg } from '@/dash/aggregate';
-import type { PicklistEntry } from '@/dash/picklistClient';
+import { entryList, type PicklistEntry } from '@/dash/picklistClient';
+import { formatTeam } from '@/lib/teamKey';
 
 const EM_DASH = '—';
+
+/** Which part of the sheet a row belongs to, in the order they are listed. */
+const PRESET_LISTS = ['first', 'second', 'dnp'] as const;
+type PresetList = (typeof PRESET_LISTS)[number];
+
+const LIST_LABEL: Record<PresetList, string> = {
+  first: '1st pick',
+  second: '2nd pick',
+  dnp: 'DO NOT PICK',
+};
 
 /** Team identity for the export sheets, read from the open-SELECT `team` table. */
 export interface TeamMetadata {
@@ -26,7 +37,8 @@ export interface TeamMetadata {
 
 /** One fully-resolved export row (one picklist entry). */
 export interface PresetRow {
-  rank: number; // 1-based index in the picklist
+  rank: number | null; // 1-based index within its list; null for do-not-pick
+  list: PresetList;
   teamNumber: number;
   nickname: string | null;
   city: string | null;
@@ -75,6 +87,9 @@ export async function fetchTeamMetadata(
 /**
  * Build the ordered preset rows. PURE — fully testable with plain Maps.
  *
+ * Rows run 1st-pick list, 2nd-pick list, then do-not-pick teams. Each pick list
+ * ranks from 1 (a team may be on both); do-not-pick teams are listed, not ranked.
+ *
  * EPA matches RankingView: match-results only (local model → match13), never
  * scouting — a team without one exports `epa: null` / `epaSource: 'none'`; the
  * scouted expectation is its own `expPts` column. The per-row source label uses
@@ -91,7 +106,13 @@ export function buildPresetRows(
   metaByTeam: Map<number, TeamMetadata>,
   sourceByTeam?: Map<number, 'match13' | 'local' | 'none'>,
 ): PresetRow[] {
-  return entries.map((entry, i) => {
+  const listOf = (e: PicklistEntry): PresetList => (e.dnp ? 'dnp' : entryList(e));
+  const ordered = PRESET_LISTS.flatMap((list) =>
+    entries
+      .filter((e) => listOf(e) === list)
+      .map((entry, i) => ({ entry, list, rank: list === 'dnp' ? null : i + 1 })),
+  );
+  return ordered.map(({ entry, list, rank }) => {
     const team = entry.teamNumber;
     const agg = aggByTeam.get(team);
     const meta = metaByTeam.get(team);
@@ -101,7 +122,8 @@ export function buildPresetRows(
       epa == null ? 'none' : sourceByTeam?.get(team) ?? eventSource;
 
     return {
-      rank: i + 1,
+      rank,
+      list,
       teamNumber: team,
       nickname: meta?.nickname ?? null,
       city: meta?.city ?? null,
@@ -133,7 +155,7 @@ function pct(n: number | null, dash: string): string {
 }
 
 const ALLIANCE_HEADER =
-  'Rank,Team,Nickname,Location,Tier,Note,Matches,Exp Pts,FUEL Pts,Defense,Reliability,BSR,BSR Source';
+  'List,Rank,Team,Nickname,Location,Tier,Note,Matches,Exp Pts,FUEL Pts,Defense,Reliability,BSR,BSR Source';
 
 /**
  * Human-readable, printable alliance-selection sheet CSV. Numbers formatted for
@@ -145,8 +167,9 @@ export function allianceSheetToCsv(rows: PresetRow[], _eventKey?: string): strin
   for (const r of rows) {
     lines.push(
       csvRow([
-        r.rank,
-        r.teamNumber,
+        LIST_LABEL[r.list],
+        r.rank ?? EM_DASH,
+        formatTeam(r.teamNumber),
         r.nickname ?? EM_DASH,
         location(r) || EM_DASH,
         r.tier ?? EM_DASH,
@@ -165,13 +188,13 @@ export function allianceSheetToCsv(rows: PresetRow[], _eventKey?: string): strin
 }
 
 const TOOL_HEADER =
-  'rank,team_number,nickname,tier,note,epa,epa_source,exp_points,fuel_points,defense,reliability,matches_scouted';
+  'rank,team_number,nickname,tier,note,epa,epa_source,exp_points,fuel_points,defense,reliability,matches_scouted,list';
 
 /**
  * Machine-friendly, snake_case flat CSV keyed by team_number for import into a
  * generic picklist tool/spreadsheet. Null numerics render as EMPTY fields (not
  * the em-dash) so a spreadsheet reads them as blank, not text. Rates are raw
- * 0..1 decimals.
+ * 0..1 decimals. `list` is first / second / dnp; a dnp row has no rank.
  */
 export function picklistToolCsv(rows: PresetRow[]): string {
   const lines = [TOOL_HEADER];
@@ -190,6 +213,7 @@ export function picklistToolCsv(rows: PresetRow[]): string {
         fixed(r.defense, 1, ''),
         r.reliability == null ? '' : String(r.reliability),
         r.matchesScouted == null ? '' : String(r.matchesScouted),
+        r.list,
       ]),
     );
   }
@@ -222,7 +246,8 @@ export function epaBannerText(
 /**
  * Self-contained, print-optimized HTML document (inline styles, works offline).
  * Header + generated-at timestamp + EPA-source note (when not live match13) +
- * a table mirroring the alliance-sheet columns, top-3 rows emphasized.
+ * a table mirroring the alliance-sheet columns, top-3 rows of each list
+ * emphasized and do-not-pick rows in red.
  */
 export function allianceSheetToHtml(
   rows: PresetRow[],
@@ -237,6 +262,7 @@ export function allianceSheetToHtml(
     : '';
 
   const headerCols = [
+    'List',
     'Rank',
     'Team',
     'Nickname',
@@ -255,10 +281,11 @@ export function allianceSheetToHtml(
 
   const body = rows
     .map((r) => {
-      const cls = r.rank <= 3 ? ' class="top"' : '';
+      const cls = r.list === 'dnp' ? ' class="dnp"' : r.rank != null && r.rank <= 3 ? ' class="top"' : '';
       const cells = [
-        String(r.rank),
-        String(r.teamNumber),
+        LIST_LABEL[r.list],
+        r.rank ?? EM_DASH,
+        formatTeam(r.teamNumber),
         r.nickname ?? EM_DASH,
         location(r) || EM_DASH,
         r.tier ?? EM_DASH,
@@ -289,6 +316,7 @@ export function allianceSheetToHtml(
   th, td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; }
   th { background: #f3f4f6; }
   tr.top td { font-weight: 600; }
+  tr.dnp td { color: #b91c1c; }
   @media print { @page { size: landscape; } body { margin: 0; } }
 </style>
 </head>
