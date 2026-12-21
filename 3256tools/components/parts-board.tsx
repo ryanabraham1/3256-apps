@@ -8,7 +8,7 @@ import { KIND_HINT, KIND_LABEL, PART_KINDS, trackerOf, type PartKind } from "@/l
 import { isDone, priorityLabel, STATUS_LABEL, STATUS_TONE, STATUSES, type JobStatus } from "@/lib/tracker";
 import type { Level } from "@/lib/dfm";
 import { materialName, type FabMaterial } from "@/lib/fab";
-import { fmtLength, type Units } from "@/lib/units";
+import { fmtExact, fmtLength, type Units } from "@/lib/units";
 import { timeAgo } from "@/lib/format";
 import { copyText, useContextMenu } from "./context-menu";
 import { Sheet } from "./sheet";
@@ -280,7 +280,7 @@ export function PartsBoard({
 function sizeText(p: BoardPart, units: Units): string {
   const [l, w, t] = p.size;
   if (l === null) return "";
-  if (p.kind === "plate") return `${fmtLength(w, units)} × ${fmtLength(l, units)}${t !== null ? ` · ${fmtLength(t, units)} thk` : ""}`;
+  if (p.kind === "plate") return `${fmtLength(w, units)} × ${fmtLength(l, units)}${t !== null ? ` · ${fmtExact(t, units)} thk` : ""}`;
   if (p.kind === "tube" || p.kind === "shaft") return `${fmtLength(l, units)} long`;
   return [l, w, t].map((d) => fmtLength(d, units)).join(" × ");
 }

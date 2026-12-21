@@ -4,7 +4,7 @@ import { useCallback, useRef, useState, useTransition, type FormEvent, type Reac
 import { useRouter } from "next/navigation";
 import type { FabResult } from "@/app/fab-actions";
 import { changedFields } from "@/lib/parts";
-import { fmtLength, lengthIn, savedLength, typedLength, UNITS_COOKIE, type Units } from "@/lib/units";
+import { fmtExact, lengthIn, savedLength, typedLength, UNITS_COOKIE, type Units } from "@/lib/units";
 
 /** A save that never reached the server (the request itself failed). */
 export const noConnection = () => ({ ok: false as const, error: "Couldn't reach the server. Check your connection and try again." });
@@ -134,7 +134,7 @@ export function LengthInput({
       </div>
       <input type="hidden" name={name} value={mm ?? ""} />
       <span className="block mt-1 text-xs mono" style={{ color: text && mm === null ? "var(--bad)" : "var(--muted)" }}>
-        {text ? (mm === null ? `Can't read that — try ${units === "in" ? `27 1/2, 2' 3", or 700mm` : `700, 70cm, or 27.5"`}` : `= ${fmtLength(mm, other)}`) : hint}
+        {text ? (mm === null ? `Can't read that — try ${units === "in" ? `27 1/2, 2' 3", or 700mm` : `700, 70cm, or 27.5"`}` : `= ${fmtExact(mm, other)}`) : hint}
       </span>
     </label>
   );

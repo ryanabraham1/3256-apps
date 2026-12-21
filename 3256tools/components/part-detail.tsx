@@ -10,7 +10,7 @@ import { isJobStatus, priorityLabel, PRIORITIES, STATUS_LABEL, STATUSES, type Jo
 import type { DfmResult } from "@/lib/dfm";
 import { sheetFabability } from "@/lib/fabable";
 import { materialName, type FabMaterial } from "@/lib/fab";
-import { fmtArea, fmtLength, type Units } from "@/lib/units";
+import { fmtArea, fmtExact, fmtLength, type Units } from "@/lib/units";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { Sheet } from "./sheet";
@@ -245,7 +245,7 @@ export function PartDetail({
           <section className="card p-4">
             <h2 className="text-xl font-medium tracking-tight mb-2">Size</h2>
             <p className="mono text-sm">
-              {p.size_l_mm === null ? "Unknown" : [p.size_l_mm, p.size_w_mm, p.size_t_mm].map((d) => L(d)).join(" × ")}
+              {p.size_l_mm === null ? "Unknown" : [L(p.size_l_mm), L(p.size_w_mm), fmtExact(p.size_t_mm, units)].join(" × ")}
             </p>
             {p.kind === "plate" && (
               <p className="text-sm mt-2 flex items-center gap-2 flex-wrap">

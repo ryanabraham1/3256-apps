@@ -113,6 +113,12 @@ export function lengthInputValue(mm: number | null | undefined, units: Units): s
   return units === "mm" ? trim(mm, 3) : fmtNominal(mm, "in");
 }
 
+/** A thickness, or anything else a sixteenth matters on: 3/32" stays `3/32"`, where `fmtLength` says `1/8"`. */
+export function fmtExact(mm: number | null | undefined, units: Units): string {
+  const text = lengthInputValue(mm, units);
+  return text ? `${text}${units === "mm" ? " mm" : '"'}` : "—";
+}
+
 /** What a length box shows, and the exact length behind it. */
 export interface LengthField {
   text: string;

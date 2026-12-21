@@ -12,7 +12,7 @@ function load(file, imports = {}) {
   vm.runInNewContext(js, { module: mod, exports: mod.exports, require: (n) => imports[n] });
   return mod.exports;
 }
-const { lengthIn, lengthInputValue, parseLength, savedLength, typedLength } = load('lib/units.ts');
+const { fmtExact, lengthIn, lengthInputValue, parseLength, savedLength, typedLength } = load('lib/units.ts');
 
 const reads = (text, inches) => assert.ok(Math.abs(parseLength(text, 'in') / 25.4 - inches) < 1e-4, `${text} read as ${parseLength(text, 'in') / 25.4}`);
 
@@ -53,6 +53,11 @@ test('a length box never shows a size it is not', () => {
   assert.equal(lengthInputValue(2.38125, 'mm'), '2.381');
   // and what it shows reads back as that length
   for (const mm of [2.38125, 2.286, 699.262, 4, 0.2]) assert.ok(Math.abs(parseLength(lengthInputValue(mm, 'in'), 'in') - mm) < 0.03, String(mm));
+});
+
+test('a thickness is shown as the size it is', () => {
+  assert.deepEqual([2.38125, 1.016, 6.35, null].map((mm) => fmtExact(mm, 'in')), ['3/32"', '.04"', '1/4"', '—']);
+  assert.equal(fmtExact(2.38125, 'mm'), '2.381 mm');
 });
 
 test('the in / mm switch keeps the length and rewrites the text', () => {
