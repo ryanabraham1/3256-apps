@@ -50,6 +50,15 @@ describe('robot paths', () => {
     expect(second.runs[0][0]).toMatchObject({ x: 15, y: 2 });
   });
 
+  it('orders a team\'s playoff matches after its quals', () => {
+    const rows = ['2026x_f1m1', '2026x_sf2m1', '2026x_qm9'].map((match_key) => ({
+      match_key,
+      robot: paths.robots.frc254,
+      timing: paths,
+    }));
+    expect(teamTraces(rows, (k) => k).map((t) => t.id)).toEqual(['2026x_qm9', '2026x_sf2m1', '2026x_f1m1']);
+  });
+
   it('says whether a position was seen, guessed or unknown', () => {
     expect(positionAt(blue.runs, -1)).toBeNull();
     expect(positionAt(blue.runs, 0.1)).toMatchObject({ seen: true, x: expect.closeTo(14.9) });

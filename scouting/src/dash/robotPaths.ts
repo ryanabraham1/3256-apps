@@ -5,6 +5,7 @@
 // works in VIEW meters: the app's field picture, red on the left.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { compareMatchKeys } from '@/lib/formatMatch';
 
 /** [first sample number, [x0, y0, x1, y1, ...]]: one stretch a camera saw without a break. */
 type WireRun = [number, number[]];
@@ -184,7 +185,7 @@ export interface TeamPathRow {
 
 export function teamTraces(rows: TeamPathRow[], label: (matchKey: string) => string): Trace[] {
   return [...rows]
-    .sort((a, b) => a.match_key.localeCompare(b.match_key, undefined, { numeric: true }))
+    .sort((a, b) => compareMatchKeys(a.match_key, b.match_key))
     .map((row, i) => ({
       id: row.match_key,
       label: label(row.match_key),

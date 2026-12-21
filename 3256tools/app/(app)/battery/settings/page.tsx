@@ -1,10 +1,11 @@
 import { getSettings } from "@/lib/data";
+import { requirePageUser } from "@/lib/work-auth";
 import { SettingsForm } from "@/components/settings-form";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const settings = await getSettings();
+  const [, settings] = await Promise.all([requirePageUser(), getSettings()]);
   return (
     <>
       <p className="eyebrow" style={{ color: "var(--muted)" }}>Batteries</p>

@@ -14,9 +14,18 @@ const nextConfig: NextConfig = {
       { source: "/ingest/:path*", destination: "https://us.i.posthog.com/:path*" },
     ];
   },
-  // The page that approves Mayhem's sign-in must never be framed (clickjacking an Approve click).
   async headers() {
     return [
+      // First, so the stricter rules below win where both set a header.
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+        ],
+      },
+      // The page that approves Mayhem's sign-in must never be framed (clickjacking an Approve click).
       {
         source: "/connect/:path*",
         headers: [

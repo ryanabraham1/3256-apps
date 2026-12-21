@@ -179,17 +179,23 @@ export async function syncOnce(
       //   stale    → the server already holds a newer revision of THIS report.
       //              If that revision is a delete/supersede, the server is
       //              right: drop the local copy (exactly what the pull path
-      //              does for synced rows). Otherwise this device holds an
-      //              unsent edit the server never saw — adopting only the
-      //              revision number silently lost it and left this device
-      //              showing content the server did not have — so rebase and
-      //              resend like a conflict.
-      //   conflict → same revision, different content; rebase onto the server
-      //              revision + 1 and resend once (scout's device wins). Only an
-      //              identity conflict (same id, different match/scout) or a
-      //              second conflict in the same drain stays dead-lettered.
+      //              does for synced rows). If this copy is still revision 1 it
+      //              was never edited here: the upload landed earlier (its reply
+      //              was lost, or a teammate relayed it by QR) and the report
+      //              was corrected elsewhere since, so it is done. Resending it
+      //              put the original back over the correction. Otherwise this
+      //              device holds an unsent edit the server never saw — adopting
+      //              only the revision number silently lost it and left this
+      //              device showing content the server did not have — so rebase
+      //              and resend like a conflict.
+      //   conflict → same revision, different content. A deleted server row is
+      //              right here too: resending brought a replaced report back
+      //              and deleted its replacement. Otherwise rebase onto the
+      //              server revision + 1 and resend once (scout's device wins).
+      //              Only an identity conflict (same id, different match/scout)
+      //              or a second conflict in the same drain stays dead-lettered.
       let serverState: ServerReportState | null = null;
-      if (verdict.status === 'stale' && !verdict.identity_conflict) {
+      if (!verdict.identity_conflict) {
         try {
           serverState = await readServerState(report.id);
         } catch (thrown) {
@@ -203,6 +209,11 @@ export async function syncOnce(
             summary.synced += 1;
             continue;
           }
+        } else if (verdict.status === 'stale' && serverState && uploadedRevision === 1) {
+          // pullReports now sees a newer server revision and fetches it.
+          await markSynced(report.id, uploadedRevision);
+          summary.synced += 1;
+          continue;
         } else if (
           !verdict.identity_conflict &&
           (rebased.get(report.id) ?? 0) < REBASE_RETRIES_PER_DRAIN

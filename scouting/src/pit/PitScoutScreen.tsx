@@ -580,6 +580,9 @@ export default function PitScoutScreen(props: PitScoutScreenProps): JSX.Element 
         ...normalizePitQuestionnaire(reportRef.current.questionnaire),
         ...patch,
       },
+      // Loading falls back to `notes` when the comments are empty, so clearing the
+      // comments has to clear their old copy as well.
+      ...(patch.additionalComments !== undefined ? { notes: patch.additionalComments } : {}),
     });
   }
 
@@ -609,7 +612,13 @@ export default function PitScoutScreen(props: PitScoutScreenProps): JSX.Element 
 
   function removeAuto(id: string): void {
     const routines = (reportRef.current.autoRoutines ?? []).filter((routine) => routine.id !== id);
-    update({ autoRoutines: routines });
+    // Drop the old single-auto copy too, or reopening the draft rebuilds the auto
+    // from it once the list is empty.
+    update({
+      autoRoutines: routines,
+      preferredAutoStartPosition: null,
+      preferredAutoPath: null,
+    });
     setActiveAutoId(routines[0]?.id ?? null);
   }
 
@@ -623,7 +632,7 @@ export default function PitScoutScreen(props: PitScoutScreenProps): JSX.Element 
     const files = Array.from(e.target.files ?? []);
     e.target.value = '';
     if (!files.length || processingPhotos) return;
-    const available = MAX_PIT_PHOTOS - report.photos.length;
+    const available = MAX_PIT_PHOTOS - reportRef.current.photos.length;
     if (available <= 0) {
       setPhotoError(`You can attach up to ${MAX_PIT_PHOTOS} photos.`);
       return;
@@ -640,7 +649,7 @@ export default function PitScoutScreen(props: PitScoutScreenProps): JSX.Element 
         additions.push({
           id,
           path: null,
-          order: report.photos.length + additions.length,
+          order: reportRef.current.photos.length + additions.length,
           mimeType: processed.blob.type || 'image/jpeg',
           width: processed.width,
           height: processed.height,
@@ -651,7 +660,11 @@ export default function PitScoutScreen(props: PitScoutScreenProps): JSX.Element 
     }
     try {
       if (additions.length > 0) {
-      const photos = [...report.photos, ...additions];
+      // Read the list now: photos can be removed or reordered while these process.
+      const photos = [...reportRef.current.photos, ...additions].map((photo, index) => ({
+        ...photo,
+        order: index,
+      }));
       update({ photos, photoPath: photos[0]?.path ?? null });
       props.onAction?.('photo');
       }

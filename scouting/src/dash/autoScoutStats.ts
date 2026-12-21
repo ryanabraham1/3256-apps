@@ -2,6 +2,7 @@
 // data. Deliberately not folded into TeamAgg: estimates stay labelled and never count as a second
 // observation of a match a scout already covered.
 import type { AutoScoutResultRow, AutoScoutTeam } from '@/dash/autoScoutClient';
+import { compareMatchKeys } from '@/lib/formatMatch';
 
 /** Below this the bumper read is a guess, so the row is marked rather than trusted. */
 export const LOW_IDENTITY_CONFIDENCE = 0.6;
@@ -65,7 +66,7 @@ export function teamAutoScout(results: AutoScoutResultRow[] | undefined, teamNum
   const matches = (results ?? [])
     .filter((row) => row.teams?.[teamNumber])
     .map((row) => toTeamMatch(row, row.teams[teamNumber]))
-    .sort((a, b) => a.matchKey.localeCompare(b.matchKey, undefined, { numeric: true }));
+    .sort((a, b) => compareMatchKeys(a.matchKey, b.matchKey));
   if (matches.length === 0) return null;
   // A guessed identity may be another robot's work, so it stays visible but out of the average.
   const trusted = matches.filter((m) => !m.lowConfidence);

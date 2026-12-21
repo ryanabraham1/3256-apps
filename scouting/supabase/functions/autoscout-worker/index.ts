@@ -76,22 +76,32 @@ async function sync(body: Record<string, unknown>): Promise<Response> {
 
   const open = await db
     .from("autoscout_job")
-    .select("id,event_key,kind,match_keys,source_url,stream_starts,force,scout,created_at,status,cancel_requested")
+    .select("id,event_key,kind,match_keys,source_url,stream_starts,force,scout,created_at,status,cancel_requested,claimed_at")
     .in("status", ["queued", "running"])
     .order("created_at", { ascending: true })
     .limit(200);
   if (open.error) throw open.error;
   const rows = open.data ?? [];
 
-  const jobs = rows.filter((j) => j.status === "queued" && !j.cancel_requested).slice(0, MAX_JOBS_PER_SYNC);
-  if (jobs.length > 0) {
+  const ready = rows.filter((j) => j.status === "queued" && !j.cancel_requested).slice(0, MAX_JOBS_PER_SYNC);
+  const unclaimed = ready.filter((j) => !j.claimed_at).map((j) => j.id);
+  let claimed: string[] = [];
+  if (unclaimed.length > 0) {
     const claim = await db
       .from("autoscout_job")
       .update({ claimed_at: now })
-      .in("id", jobs.map((j) => j.id))
-      .is("claimed_at", null);
+      .in("id", unclaimed)
+      .eq("status", "queued")
+      .is("claimed_at", null)
+      .select("id");
     if (claim.error) throw claim.error;
+    claimed = (claim.data ?? []).map((j) => j.id);
   }
+  // A job claimed on an earlier sync is sent again until the computer reports it. A new one only
+  // goes out if the claim took: a lead may have cancelled it since the read above.
+  const jobs = ready
+    .filter((j) => j.claimed_at || claimed.includes(j.id))
+    .map(({ claimed_at: _, ...job }) => job);
   const handed = await db
     .from("autoscout_command")
     .update({ status: "running", updated_at: now })

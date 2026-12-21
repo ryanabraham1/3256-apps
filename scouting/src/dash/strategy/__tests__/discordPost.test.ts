@@ -74,6 +74,14 @@ describe('buildStrategyMessage', () => {
     expect(msg.allowed_mentions).toEqual({ parse: [] });
   });
 
+  it('names a second robot by its letter', () => {
+    const lettered: MatchPrediction = { ...pred, blue: { teams: [tp(100254, 35)], score: 35 } };
+    const msg = buildStrategyMessage({ ...base, blueTeams: [100254], pred: lettered, postedPhases: [] });
+    const embed = (msg.embeds as { title: string; fields: { value: string }[] }[])[0];
+    expect(embed.title).toContain('vs Blue 254B');
+    expect(embed.fields[2].value).toContain('**254B** · exp 35');
+  });
+
   it('omits the image and says so when no board has content', () => {
     const msg = buildStrategyMessage({ ...base, postedPhases: [], imageName: null });
     const embed = (msg.embeds as Record<string, unknown>[])[0];

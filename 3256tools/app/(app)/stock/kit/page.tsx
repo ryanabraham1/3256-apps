@@ -1,11 +1,13 @@
 import { getKits, getLocations, getMaterials, getStockPieces, getUnits } from "@/lib/fab-data";
+import { requirePageUser } from "@/lib/work-auth";
 import { FabKits } from "@/components/fab-kits";
 import { PageHead, UnitsToggle } from "@/components/fab-ui";
 
 export const dynamic = "force-dynamic";
 
 export default async function KitPage() {
-  const [{ kits, items }, materials, pieces, locations, units] = await Promise.all([
+  const [, { kits, items }, materials, pieces, locations, units] = await Promise.all([
+    requirePageUser(),
     getKits(),
     getMaterials(),
     getStockPieces(),

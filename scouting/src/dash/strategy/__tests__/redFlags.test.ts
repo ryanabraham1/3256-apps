@@ -116,6 +116,22 @@ describe('teamRedFlags', () => {
     );
   });
 
+  it('counts a match watched by two scouts once', () => {
+    const seen = (match: string, scout: string, extra: Partial<MsrRow> = {}) =>
+      row({ match_key: `2026evt_${match}`, scout_id: scout, ...extra });
+    const flags = teamRedFlags([
+      seen('qm1', 'a', { died: true, fouls_major: 1 }),
+      seen('qm1', 'b', { died: true, fouls_major: 1 }),
+      seen('qm2', 'a'),
+      seen('qm3', 'a'),
+      seen('qm4', 'a'),
+    ]);
+    const died = flags.find((f) => f.kind === 'died');
+    expect(died?.text).toContain('1 of 4');
+    expect(died?.severity).toBe('med');
+    expect(flags.find((f) => f.kind === 'major-fouls')?.text).toMatch(/^1 major foul across 4/);
+  });
+
   it('orders high-severity flags first', () => {
     const flags = teamRedFlags([
       row({ dropped_fuel: true, fouls_major: 1 }),
@@ -193,6 +209,25 @@ describe('defenseTimeShare', () => {
   it('null for unscouted teams and for reports with no timed defense data', () => {
     expect(defenseTimeShare([])).toBeNull();
     expect(defenseTimeShare([row({}), row({ defense_rating: 3 })])).toBeNull();
+  });
+
+  it('null when defense was rated but the timer was never pressed', () => {
+    // The app saves [] and 0 ms for an unused timer.
+    const untimed = { defense_duration_ms: 0, defense_intervals: [] };
+    const rated = [row({ ...untimed, defense_rating: 4 }), row({ ...untimed, defense_rating: 3 })];
+    expect(defenseTimeShare(rated)).toBeNull();
+    expect(teamRedFlags(rated).find((f) => f.kind === 'defense-specialist')?.text).toMatch(/2 of 2/);
+    // Nobody saw any defense: a real 0%.
+    expect(defenseTimeShare([row(untimed), row(untimed)])).toBe(0);
+  });
+
+  it('counts a match watched by two scouts once', () => {
+    const share = defenseTimeShare([
+      row({ scout_id: 'a', defense_duration_ms: 27_000 }),
+      row({ scout_id: 'b', defense_duration_ms: 27_000 }),
+      row({ scout_id: 'a', match_key: '2026evt_qm2' }),
+    ]);
+    expect(share).toBeCloseTo(0.1, 3);
   });
 
   it('pools duration over ALL scouted matches (~135s teleop each)', () => {

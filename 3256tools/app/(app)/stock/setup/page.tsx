@@ -1,11 +1,13 @@
 import { getFabSettings, getLocations, getMaterials, getStockPieces, getUnits } from "@/lib/fab-data";
+import { requirePageUser } from "@/lib/work-auth";
 import { FabSetup } from "@/components/fab-setup";
 import { PageHead, UnitsToggle } from "@/components/fab-ui";
 
 export const dynamic = "force-dynamic";
 
 export default async function StockSetupPage() {
-  const [settings, locations, materials, pieces, units] = await Promise.all([
+  const [, settings, locations, materials, pieces, units] = await Promise.all([
+    requirePageUser(),
     getFabSettings(),
     getLocations(),
     getMaterials({ includeArchived: true }),

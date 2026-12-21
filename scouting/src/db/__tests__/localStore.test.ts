@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { LocalMatchReport, CaptureDraft } from '../types';
-import type { FuelBurst } from '@/scoring';
+import { SCHEMA_VERSION, type FuelBurst } from '@/scoring';
 import {
   db,
   ScoutingDb,
@@ -111,6 +111,16 @@ describe('STORE reports', () => {
     expect(all).toHaveLength(1);
     expect(all[0].id).toBe('rt1');
     expect(all[0].fuelBursts[0].window).toBe('shift1');
+  });
+
+  it('re-scales version 1 ratings once: reads stamp the current version', async () => {
+    await saveReport(makeReport({ id: 'v1', schemaVersion: 1, driverSkill: 1, defenseRating: 3 }));
+    const [read] = await listReports();
+    expect(read).toMatchObject({ schemaVersion: SCHEMA_VERSION, driverSkill: 3, defenseRating: 10 });
+
+    // Saving what was read (auto-repair, backup import) must not scale it again.
+    await saveReport(read);
+    expect(await listReports()).toEqual([read]);
   });
 
   it('saveReport defaults syncState to dirty when unset', async () => {

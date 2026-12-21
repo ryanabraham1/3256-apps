@@ -1,12 +1,13 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { getBoardData } from "@/lib/data";
+import { requirePageUser } from "@/lib/work-auth";
 import { BatteriesTable } from "@/components/batteries-table";
 
 export const dynamic = "force-dynamic";
 
 export default async function BatteriesPage() {
-  const { items } = await getBoardData();
+  const [, { items }] = await Promise.all([requirePageUser(), getBoardData()]);
   return (
     <>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">

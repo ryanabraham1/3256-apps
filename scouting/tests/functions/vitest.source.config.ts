@@ -13,6 +13,8 @@ export default defineConfig({
       'tests/functions/seed-demo-scoring.test.ts',
       'tests/functions/tbaMatchRow.test.ts',
       'tests/functions/ingestVerdict.test.ts',
+      'tests/functions/match13-proxy-seasons.test.ts',
+      'tests/functions/autoscout-worker-claim.test.ts',
     ],
   },
 });

@@ -2,12 +2,13 @@ import { notFound } from "next/navigation";
 import { getFabEvents, getFabSettings, getLocations, getMaterial, getOrders, getStockPieces, getUnits } from "@/lib/fab-data";
 import { FabMaterialDetail } from "@/components/fab-material-detail";
 import { getMachines, getPartsSettings } from "@/lib/parts-data";
+import { requirePageUser } from "@/lib/work-auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function MaterialPage(props: PageProps<"/stock/[id]">) {
   const { id } = await props.params;
-  const material = await getMaterial(id);
+  const [, material] = await Promise.all([requirePageUser(), getMaterial(id)]);
   if (!material) notFound();
   const [pieces, locations, orders, events, settings, units, machines, partsSettings] = await Promise.all([
     getStockPieces(id),

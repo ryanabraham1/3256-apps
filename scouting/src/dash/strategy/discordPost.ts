@@ -285,7 +285,7 @@ function clip(s: string, max: number): string {
 }
 
 function teamLine(t: TeamPrediction, agg: TeamAgg | undefined, baseTeam: number): string {
-  const name = t.teamNumber === baseTeam ? `**${t.teamNumber}** (us)` : `**${t.teamNumber}**`;
+  const name = `**${formatTeam(t.teamNumber)}**${t.teamNumber === baseTeam ? ' (us)' : ''}`;
   const exp = t.source === 'none' ? '—' : `${num(t.expected)} (${t.source})`;
   const scouted = agg && agg.matchesScouted > 0
     ? `scouted ${num(agg.scoutingExpectedPoints)} · n=${agg.matchesScouted}`
@@ -357,7 +357,8 @@ export function buildStrategyMessage(input: StrategyMessageInput): Record<string
     fields.push({ name: 'Matchup notes', value: clip(noteLines.join('\n'), EMBED_FIELD_MAX), inline: false });
   }
 
-  const lineup = `Red ${redTeams.join(', ') || '—'} vs Blue ${blueTeams.join(', ') || '—'}`;
+  const names = (teams: number[]) => teams.map(formatTeam).join(', ') || '—';
+  const lineup = `Red ${names(redTeams)} vs Blue ${names(blueTeams)}`;
   const boards = postedPhases.length > 0
     ? `Whiteboard: ${postedPhases.map((p) => PHASE_LABEL[p]).join(' · ')}`
     : 'Whiteboard: no drawings yet';

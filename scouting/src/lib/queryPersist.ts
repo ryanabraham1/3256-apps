@@ -126,6 +126,27 @@ function queryRevision(query: DehydratedState['queries'][number]): number {
   return Math.max(data, error);
 }
 
+/**
+ * After the device clock moves back, saved queries can be stamped in the future.
+ * They would count as fresh, and outrank newer fetches in the merge below, until
+ * the clock caught up. Mark them oldest instead of dropping the cache, which can
+ * be all an offline device has.
+ */
+function repairFutureStamps(client: PersistedQueryClient, now: number): PersistedQueryClient {
+  return {
+    ...client,
+    timestamp: Math.min(client.timestamp, now),
+    clientState: {
+      ...client.clientState,
+      queries: client.clientState.queries.map((query) =>
+        queryRevision(query) > now
+          ? { ...query, state: { ...query.state, dataUpdatedAt: 0, errorUpdatedAt: 0 } }
+          : query,
+      ),
+    },
+  };
+}
+
 function serializedRichness(value: unknown): number {
   try {
     return JSON.stringify(value, replacer).length;
@@ -284,7 +305,8 @@ export function createMergeSafePersister(
     async persistClient(client) {
       let materiallyChanged = false;
       await storage.update((current) => {
-        const stored = parsePersisted(current);
+        const parsed = parsePersisted(current);
+        const stored = parsed && repairFutureStamps(parsed, now());
         const merged = enforceCacheBudget(mergePersistedQueryClients(stored, client), maxBytes);
         materiallyChanged =
           !stored ||
@@ -306,14 +328,13 @@ export function createMergeSafePersister(
         if (
           !restored ||
           restored.buster !== buster ||
-          restored.timestamp > now() ||
           now() - restored.timestamp > maxAge
         ) {
           if (raw !== undefined) await storage.remove();
           return undefined;
         }
         // Never hydrate more than the budget even from an older build's blob.
-        return enforceCacheBudget(restored, maxBytes);
+        return enforceCacheBudget(repairFutureStamps(restored, now()), maxBytes);
       };
       let timedOut = true;
       const bounded = withTimeout(

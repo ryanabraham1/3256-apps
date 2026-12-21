@@ -5,13 +5,15 @@ import { checkPart } from "@/lib/dfm";
 import { svgPath } from "@/lib/geom";
 import { sizeLabel } from "@/lib/fab";
 import { isMade } from "@/lib/parts";
+import { requirePageUser } from "@/lib/work-auth";
 import { PartsBoard, type BoardPart } from "@/components/parts-board";
 import { PageHead, UnitsToggle } from "@/components/fab-ui";
 
 export const dynamic = "force-dynamic";
 
 export default async function PartsPage() {
-  const [parts, designs, materials, machines, settings, fileCount, units, person] = await Promise.all([
+  const [, parts, designs, materials, machines, settings, fileCount, units, person] = await Promise.all([
+    requirePageUser(),
     getParts(),
     getDesigns({ includeArchived: true }),
     getMaterials({ includeArchived: true }),

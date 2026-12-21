@@ -509,6 +509,171 @@ describe('useCaptureSession reAnchorCue', () => {
   });
 });
 
+describe('useCaptureSession saves what the live screen counted', () => {
+  const ballsIn = (bursts: { rate: number; startMs: number; endMs: number }[]): number =>
+    Math.round(bursts.reduce((sum, b) => sum + (b.rate * (b.endMs - b.startMs)) / 1000, 0));
+
+  /** A session on a hand-cranked clock. `play` lets time pass, then repaints. */
+  async function startMatch() {
+    let now = 1_000;
+    const view = renderHook(() => useCaptureSession(target, { now: () => now }));
+    await waitFor(() => expect(view.result.current.hydrationStatus).toBe('ready'));
+    const play = (ms: number): void => {
+      now += ms;
+      view.rerender();
+    };
+    act(() => view.result.current.clock.startAuto());
+    return {
+      result: view.result,
+      play,
+      /** Time passes with no repaint, as it does between two clock ticks. */
+      playUnseen: (ms: number): void => {
+        now += ms;
+      },
+    };
+  }
+
+  /** Teleop, `elapsedMs` after GO. */
+  async function startTeleop(elapsedMs: number) {
+    const match = await startMatch();
+    match.play(20_000);
+    act(() => match.result.current.clock.markGo());
+    match.play(elapsedMs);
+    return match;
+  }
+
+  async function saveAndRead(result: { current: ReturnType<typeof useCaptureSession> }) {
+    await act(async () => {
+      await result.current.save();
+    });
+    return (await listReports())[0];
+  }
+
+  it('keeps fuel and feeding recorded after Auto but before the GO tap', async () => {
+    const { result, play } = await startMatch();
+    play(20_000);
+    expect(result.current.clock.state.phase).toBe('pause');
+    play(4_000);
+
+    act(() => {
+      result.current.holdStart();
+      result.current.feedHoldStart();
+    });
+    act(() => {
+      result.current.holdSample(10);
+      result.current.feedHoldSample(4);
+    });
+    play(5_000);
+    expect(result.current.liveFuelCount).toBe(50);
+    act(() => {
+      result.current.holdEnd(10);
+      result.current.feedHoldEnd(4);
+    });
+    expect(result.current.committedFuelCount).toBe(50);
+
+    const report = await saveAndRead(result);
+    expect(ballsIn(report.fuelBursts)).toBe(50);
+    expect(report.autoFuel).toBe(0);
+    expect(report.teleopFuelActive + report.teleopFuelInactive + report.endgameFuel).toBeCloseTo(50);
+    expect(ballsIn(report.feedingBursts)).toBe(20);
+    // GO still works and still confirms the clock.
+    act(() => result.current.clock.markGo());
+    expect(result.current.clock.state.teleopClockUnconfirmed).toBe(false);
+  });
+
+  it('keeps every ball of an Auto hold that is committed just after Auto ends', async () => {
+    const { result, play } = await startMatch();
+    play(18_000);
+    act(() => result.current.holdStart());
+    act(() => result.current.holdSample(10));
+    play(2_200);
+    expect(result.current.clock.state.phase).toBe('pause');
+    act(() => result.current.holdEnd());
+
+    const report = await saveAndRead(result);
+    expect(report.fuelBursts).toEqual([
+      { startMs: 17_800, endMs: 20_000, rate: 10, window: 'auto' },
+    ]);
+    expect(report.autoFuel).toBeCloseTo(22);
+  });
+
+  it('keeps fuel held past 2:20 on a clock that runs ahead of the match', async () => {
+    const { result, play } = await startTeleop(139_000);
+    act(() => result.current.holdStart());
+    act(() => result.current.holdSample(10));
+    play(3_000);
+    act(() => result.current.holdEnd(10));
+
+    const report = await saveAndRead(result);
+    expect(ballsIn(report.fuelBursts)).toBe(30);
+    expect(report.fuelBursts[0].endMs).toBe(140_000);
+  });
+
+  it.each([
+    ['forwards', 60_000],
+    ['backwards', 112_000],
+  ])('counts a hold once when the 0:30 cue moves the clock %s mid-hold', async (_way, elapsed) => {
+    const { result, play } = await startTeleop(elapsed);
+    act(() => result.current.holdStart());
+    act(() => result.current.holdSample(10));
+    play(2_000);
+    act(() => result.current.reAnchorCue());
+    play(2_000);
+    expect(result.current.liveFuelCount).toBe(40);
+    act(() => result.current.holdEnd(10));
+    expect(result.current.committedFuelCount).toBe(40);
+    expect(result.current.bursts[0]).toMatchObject({ endMs: 112_000, window: 'endgame' });
+  });
+
+  it('times a defense interval by real time when the 0:30 cue lands inside it', async () => {
+    const { result, play } = await startTeleop(105_000);
+    act(() => result.current.beginDefense());
+    play(2_000);
+    act(() => result.current.reAnchorCue());
+    play(2_000);
+    act(() => result.current.endDefense());
+    expect(result.current.defenseDurationMs).toBe(4_000);
+    expect(result.current.defenseIntervals).toEqual([
+      { startMs: 108_000, endMs: 112_000, phase: 'teleop' },
+    ]);
+  });
+
+  it('times a hold from the taps, not from the last clock tick', async () => {
+    const { result, playUnseen } = await startTeleop(30_000);
+    playUnseen(150);
+    act(() => result.current.holdStart());
+    act(() => result.current.holdSample(20));
+    playUnseen(1_000);
+    act(() => result.current.holdEnd(20));
+    expect(result.current.bursts[0]).toMatchObject({ startMs: 30_150, endMs: 31_150, rate: 20 });
+  });
+
+  it('splits a defense interval that runs from Auto into Teleop, and undoes it whole', async () => {
+    const { result, play } = await startMatch();
+    play(2_000);
+    act(() => result.current.beginDefense());
+    play(1_000);
+    act(() => result.current.endDefense());
+    play(14_000);
+    act(() => result.current.beginDefense());
+    play(3_000);
+    act(() => result.current.clock.markGo());
+    play(4_000);
+    act(() => result.current.endDefense());
+
+    expect(result.current.defenseIntervals).toEqual([
+      { startMs: 2_000, endMs: 3_000, phase: 'auto' },
+      { startMs: 17_000, endMs: 20_000, phase: 'auto' },
+      { startMs: 0, endMs: 4_000, phase: 'teleop' },
+    ]);
+    expect(result.current.defenseDurationMs).toBe(8_000);
+
+    act(() => result.current.undoLastDefenseInterval());
+    expect(result.current.defenseIntervals).toHaveLength(1);
+    expect(result.current.defenseDurationMs).toBe(1_000);
+  });
+});
+
 describe('adjustIntervalsTotal (Review duration-edit interval re-fit)', () => {
   const iv = (startMs: number, endMs: number) =>
     ({ startMs, endMs, phase: 'teleop' as const });

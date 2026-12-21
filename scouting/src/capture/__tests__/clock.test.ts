@@ -163,6 +163,27 @@ describe('useMatchClock pause -> teleop fallback timer', () => {
     expect(result.current.state.teleopClockUnconfirmed).toBe(true);
   });
 
+  it('anchors teleop to when the fallback was due, not to when a sleeping phone woke up', () => {
+    const now = fakeNow();
+    const { result } = renderHook(() => useMatchClock(now));
+
+    act(() => {
+      now.set(1000);
+      result.current.startAuto();
+    });
+    // Screen off: 57s pass with no timer firing.
+    act(() => {
+      now.advance(57_000);
+      vi.advanceTimersByTime(250);
+    });
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    expect(result.current.state.phase).toBe('teleop');
+    expect(result.current.teleopElapsedMs).toBe(57_000 - AUTO_MS - PAUSE_FALLBACK_MS);
+    expect(result.current.state.teleopClockUnconfirmed).toBe(true);
+  });
+
   it('a GO tap within the window cancels the fallback (stays confirmed)', () => {
     const now = fakeNow();
     const { result } = renderHook(() => useMatchClock(now));

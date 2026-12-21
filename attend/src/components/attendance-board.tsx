@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { unstable_isUnrecognizedActionError, useRouter } from "next/navigation";
 import { Check, Clock3, MessageSquareText, ShieldCheck, UserX } from "lucide-react";
 import { saveAttendance, saveTodayAttendance } from "@/app/actions";
+import { entryFor, newBoard, withResult, withServerRows, withTaps } from "@/lib/board";
 import type { AttendanceEntry, AttendanceStatus, Member } from "@/lib/types";
 
 const options: Array<{ value: AttendanceStatus; label: string; icon: typeof Check }> = [
@@ -13,9 +14,8 @@ const options: Array<{ value: AttendanceStatus; label: string; icon: typeof Chec
   { value: "absent", label: "Absent", icon: UserX },
 ];
 
-type Status = AttendanceStatus | "unmarked";
-type EntryState = Record<string, { status: Status; note: string }>;
-type SaveEntry = { member_id: string; status: AttendanceStatus; note: string };
+/** How often an open board checks for other leads' taps, and for a new day. */
+const REFRESH_MS = 5 * 60_000;
 
 export function AttendanceBoard({ practiceId, members, existing, todayMode = false }: {
   practiceId?: string;
@@ -24,126 +24,123 @@ export function AttendanceBoard({ practiceId, members, existing, todayMode = fal
   todayMode?: boolean;
 }) {
   const memberNames = useMemo(() => new Map(members.map((member) => [member.id, member.name])), [members]);
-  const [activePracticeId, setActivePracticeId] = useState(practiceId);
-  const [initialized, setInitialized] = useState(existing.length > 0);
-  const [entries, setEntries] = useState<EntryState>(() => {
-    const savedByMember = new Map(existing.map((entry) => [entry.member_id, entry]));
-    return Object.fromEntries(members.map((member) => {
-      const saved = savedByMember.get(member.id);
-      return [member.id, { status: saved?.status ?? "unmarked", note: saved?.note ?? "" }];
-    })) as EntryState;
-  });
+  const [board, setBoard] = useState(() => newBoard(existing));
+  // New rows arrive when the page refreshes: another lead's taps, a changed roster, a new day.
+  if (board.server !== existing) setBoard(withServerRows(board, existing));
+  // Notes being typed, kept until they're saved.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState(existing.length ? "Changes save automatically" : "Tap Here to start today’s meeting");
+  const [message, setMessage] = useState("");
   const router = useRouter();
   // Taps show at once and save in the background, one request at a time. Changes made while a
   // request is out wait here (the latest per member) and all go in the next request, so nothing
   // on the board is ever disabled.
-  const queue = useRef(new Map<string, SaveEntry>());
+  const queue = useRef(new Map<string, AttendanceEntry>());
   const flushing = useRef(false);
-  // What the server is known to hold, to go back to if a save fails.
-  const confirmed = useRef<{ started: boolean; status: Record<string, Status> }>(null);
-  confirmed.current ??= {
-    started: existing.length > 0,
-    status: Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, entry.status])),
-  };
+  const lastMessages = useRef({ saved: "", failed: "" });
   const refreshTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(refreshTimer.current), []);
-  const unmarked = Object.values(entries).filter((entry) => entry.status === "unmarked").length;
-  const here = Object.values(entries).filter((entry) => entry.status === "present" || entry.status === "late").length;
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible" && navigator.onLine && !flushing.current) router.refresh();
+    };
+    const timer = setInterval(refresh, REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [router]);
 
-  async function persist(rows: SaveEntry[]) {
+  const entries = new Map(members.map((member) => [member.id, entryFor(board, member.id)]));
+  const begun = board.started || existing.length > 0;
+  const unmarked = [...entries.values()].filter((entry) => entry.status === "unmarked").length;
+  const here = [...entries.values()].filter((entry) => entry.status === "present" || entry.status === "late").length;
+  const noteFor = (memberId: string) => drafts[memberId] ?? entries.get(memberId)!.note;
+
+  async function persist(rows: AttendanceEntry[]) {
     if (todayMode) {
-      const result = await saveTodayAttendance(JSON.stringify(rows));
-      setActivePracticeId(result.practiceId);
+      await saveTodayAttendance(JSON.stringify(rows));
       return;
     }
-    if (!activePracticeId) throw new Error("No meeting selected.");
-    await saveAttendance(activePracticeId, JSON.stringify(rows));
+    if (!practiceId) throw new Error("No meeting selected.");
+    await saveAttendance(practiceId, JSON.stringify(rows));
   }
 
-  function save(rows: SaveEntry[], savedMessage: string, failedMessage: string) {
+  function save(rows: AttendanceEntry[], savedMessage: string, failedMessage: string) {
     for (const row of rows) queue.current.set(row.member_id, row);
+    // The first save of today's meeting also marks everyone else absent on the server.
+    setBoard((current) => withTaps(current, rows, todayMode && !begun));
     lastMessages.current = { saved: savedMessage, failed: failedMessage };
     void flush();
   }
-  const lastMessages = useRef({ saved: "", failed: "" });
 
   async function flush() {
     if (flushing.current) return;
     flushing.current = true;
     setSaving(true);
     clearTimeout(refreshTimer.current);
-    const known = confirmed.current!;
+    let saved = false;
     while (queue.current.size) {
       const batch = [...queue.current.values()];
       queue.current = new Map();
       try {
         await persist(batch);
-        // The first save of today's meeting also marks everyone else absent on the server.
-        if (todayMode && !known.started) {
-          for (const id of Object.keys(known.status)) if (known.status[id] === "unmarked") known.status[id] = "absent";
-        }
-        known.started = true;
-        for (const row of batch) known.status[row.member_id] = row.status;
+        saved = true;
+        setBoard((current) => withResult(current, batch, true));
+        // A note typed further since this save went out is still a draft.
+        setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([id, text]) =>
+          !batch.some((row) => row.member_id === id && row.note === text.trim()))));
         if (!queue.current.size) setMessage(lastMessages.current.saved);
-      } catch {
-        // Put back what the server has, except for members with a newer change still waiting.
-        const waiting = queue.current;
-        setEntries((current) => Object.fromEntries(Object.entries(current).map(([id, entry]) => [
-          id, waiting.has(id) ? entry : { ...entry, status: known.status[id] },
-        ])) as EntryState);
-        setInitialized(known.started || waiting.size > 0);
-        setMessage(lastMessages.current.failed);
+      } catch (error) {
+        // Goes back to what the server has, except for members with a newer change still waiting.
+        setBoard((current) => withResult(current, batch, false));
+        setMessage(unstable_isUnrecognizedActionError(error)
+          ? "Not saved: the app was updated. Reload this page, then try again."
+          : lastMessages.current.failed);
       }
     }
     flushing.current = false;
     setSaving(false);
-    // Bring the rest of the page (the tally in the header) up to date once the taps stop.
-    refreshTimer.current = setTimeout(() => router.refresh(), 1500);
+    // Bring the rest of the page (the tally in the header) up to date once the taps stop. Not after
+    // a failure: refreshing without a connection would replace the board with a browser error.
+    if (saved) refreshTimer.current = setTimeout(() => router.refresh(), 1500);
   }
 
   function updateStatus(memberId: string, status: AttendanceStatus) {
-    if (entries[memberId].status === status) return;
-    const firstSave = todayMode && !initialized;
-    const next = firstSave
-      ? Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, {
-          ...entry,
-          status: id === memberId ? status : entry.status === "unmarked" ? "absent" : entry.status,
-        }])) as EntryState
-      : { ...entries, [memberId]: { ...entries[memberId], status } };
+    if (entries.get(memberId)!.status === status) return;
     const memberName = memberNames.get(memberId) ?? "Attendance";
-    setEntries(next);
-    if (firstSave) setInitialized(true);
     const label = options.find((option) => option.value === status)?.label.toLowerCase() ?? "saved";
     save(
-      [{ member_id: memberId, status, note: next[memberId].note }],
-      firstSave ? `Meeting started · ${memberName} marked ${label}` : `${memberName} saved`,
+      [{ member_id: memberId, status, note: noteFor(memberId).trim() }],
+      todayMode && !begun ? `Meeting started · ${memberName} marked ${label}` : `${memberName} saved`,
       `${memberName} was not saved. Tap again to retry.`,
     );
   }
 
   function markEveryonePresent() {
-    const firstSave = todayMode && !initialized;
-    const next = Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, { ...entry, status: "present" }])) as EntryState;
-    setEntries(next);
-    setInitialized(true);
     save(
-      members.map((member) => ({ member_id: member.id, status: "present", note: next[member.id].note })),
-      firstSave ? "Meeting started · everyone is here" : "Everyone is marked here",
+      members.map((member) => ({ member_id: member.id, status: "present", note: noteFor(member.id).trim() })),
+      todayMode && !begun ? "Meeting started · everyone is here" : "Everyone is marked here",
       "The roster was not saved. Try again.",
     );
   }
 
   function saveNote(memberId: string) {
-    const entry = entries[memberId];
+    const entry = entries.get(memberId)!;
+    const note = noteFor(memberId).trim();
+    // Leaving a note as it was must not send this board's status, which another lead may have changed.
+    if (note === entry.note) {
+      setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== memberId)));
+      return;
+    }
     if (entry.status === "unmarked") {
-      if (entry.note) setMessage("Choose a status before adding a note.");
+      setMessage("Choose a status before adding a note.");
       return;
     }
     const memberName = memberNames.get(memberId) ?? "Note";
     save(
-      [{ member_id: memberId, status: entry.status, note: entry.note }],
+      [{ member_id: memberId, status: entry.status, note }],
       `${memberName} saved`,
       `${memberName}'s note was not saved. Try again.`,
     );
@@ -154,26 +151,26 @@ export function AttendanceBoard({ practiceId, members, existing, todayMode = fal
       <div className="board-toolbar">
         <div className="board-progress"><strong>{here}</strong><span>here<small>{unmarked ? `${unmarked} not marked` : "roster complete"}</small></span></div>
         <button type="button" className="button button-secondary" onClick={markEveryonePresent} disabled={!members.length}><Check size={17} />Everyone is here</button>
-        <span className={unmarked ? "save-note warning" : "save-note"} aria-live="polite">{saving ? "Saving…" : message}</span>
+        <span className={unmarked ? "save-note warning" : "save-note"} aria-live="polite">{saving ? "Saving…" : message || (begun ? "Changes save automatically" : "Tap Here to start today’s meeting")}</span>
       </div>
       <div className="roster-list">
         {members.map((member) => (
-          <section className={`roster-row status-${entries[member.id].status}`} key={member.id}>
+          <section className={`roster-row status-${entries.get(member.id)!.status}`} key={member.id}>
             <div className="member-cell">
               <span className="member-avatar">{member.name.split(" ").map((part) => part[0]).slice(0, 2).join("")}</span>
               <span><strong>{member.name}</strong><small>{member.group_name} · {member.role}</small></span>
             </div>
             <div className="status-options" role="group" aria-label={`Attendance for ${member.name}`}>
               {options.map(({ value, label, icon: Icon }) => (
-                <button type="button" key={value} aria-pressed={entries[member.id].status === value} className={entries[member.id].status === value ? `selected ${value}` : value} onClick={() => updateStatus(member.id, value)}>
+                <button type="button" key={value} aria-pressed={entries.get(member.id)!.status === value} className={entries.get(member.id)!.status === value ? `selected ${value}` : value} onClick={() => updateStatus(member.id, value)}>
                   <Icon size={15} aria-hidden="true" />{label}
                 </button>
               ))}
             </div>
             <details className="note-disclosure">
-              <summary><MessageSquareText size={15} />{entries[member.id].note ? "Edit note" : "Note"}</summary>
-              <input className="note-input" aria-label={`Note for ${member.name}`} placeholder="Optional note" value={entries[member.id].note}
-                onChange={(event) => setEntries((current) => ({ ...current, [member.id]: { ...current[member.id], note: event.target.value } }))}
+              <summary><MessageSquareText size={15} />{noteFor(member.id) ? "Edit note" : "Note"}</summary>
+              <input className="note-input" aria-label={`Note for ${member.name}`} placeholder="Optional note" maxLength={240} value={noteFor(member.id)}
+                onChange={(event) => setDrafts((current) => ({ ...current, [member.id]: event.target.value }))}
                 onBlur={() => saveNote(member.id)} />
             </details>
           </section>

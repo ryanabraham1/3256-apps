@@ -401,7 +401,7 @@ test('admin page blocks non-admins before reading the team access list', async (
       'next/link': { default: 'a' },
       'next/navigation': { notFound: () => { throw new Error('NOT_FOUND'); } },
       '@/lib/work-auth': {
-        getWorkUser: async () => role ? { role, email: 'test@example.com' } : null,
+        requirePageUser: async () => { if (!role) throw new Error('LOGIN'); return { role, email: 'test@example.com' }; },
         getWorkAccess: async () => { reads++; return []; },
       },
       '@/components/work/access': { AccessPanel: () => null },
@@ -411,7 +411,7 @@ test('admin page blocks non-admins before reading the team access list', async (
       await AdminPage();
       assert.equal(reads, 1);
     } else {
-      await assert.rejects(AdminPage(), /NOT_FOUND/);
+      await assert.rejects(AdminPage(), role ? /NOT_FOUND/ : /LOGIN/);
       assert.equal(reads, 0);
     }
   }

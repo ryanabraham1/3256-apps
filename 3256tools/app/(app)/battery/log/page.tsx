@@ -1,4 +1,5 @@
 import { getAllEvents, getBatteries } from "@/lib/data";
+import { requirePageUser } from "@/lib/work-auth";
 import { EventRow } from "@/components/event-row";
 import { EVENT_LABEL, EVENT_TYPES } from "@/lib/types";
 import { MobileCollapse } from "@/components/mobile-collapse";
@@ -12,7 +13,8 @@ export default async function LogPage(props: PageProps<"/battery/log">) {
   const from = typeof sp.from === "string" ? sp.from : "";
   const to = typeof sp.to === "string" ? sp.to : "";
 
-  const [batteries, events] = await Promise.all([
+  const [, batteries, events] = await Promise.all([
+    requirePageUser(),
     getBatteries(),
     getAllEvents({ type: type || undefined, batteryId: batteryId || undefined, from: from || undefined, to: to || undefined }),
   ]);

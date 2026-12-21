@@ -17,6 +17,7 @@ vi.mock('../../lib/supabase', () => ({
   },
 }));
 
+import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js';
 import { useSession } from '../useSession';
 
 const session = { user: { id: 'auth-uid-1' } };
@@ -84,6 +85,53 @@ describe('useSession', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.session).toBeNull();
     expect(result.current.scout).toEqual(scoutRow);
+  });
+
+  it('keeps the scout when wifi is connected but the session refresh cannot get through', async () => {
+    localStorage.setItem('cached_scout_row', JSON.stringify(scoutRow));
+    getSession.mockResolvedValue({
+      data: { session: null },
+      error: new AuthRetryableFetchError('Failed to fetch', 0),
+    });
+
+    const { result } = renderHook(() => useSession());
+    // supabase-js reports the same failure as a null INITIAL_SESSION.
+    const cb = onAuthStateChange.mock.calls[0][0] as (e: string, s: unknown) => void;
+    await act(async () => {
+      cb('INITIAL_SESSION', null);
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.scout).toEqual(scoutRow);
+    expect(localStorage.getItem('cached_scout_row')).not.toBeNull();
+  });
+
+  it.each([
+    ['there is no session', null],
+    ['the server rejected it', new AuthApiError('Invalid Refresh Token', 400, 'refresh_token_not_found')],
+  ])('clears the cached scout when online and %s', async (_why, error) => {
+    localStorage.setItem('cached_scout_row', JSON.stringify(scoutRow));
+    getSession.mockResolvedValue({ data: { session: null }, error });
+
+    const { result } = renderHook(() => useSession());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.scout).toBeNull();
+    expect(localStorage.getItem('cached_scout_row')).toBeNull();
+  });
+
+  it('clears the scout on a sign-out', async () => {
+    getSession.mockResolvedValue({ data: { session }, error: null });
+    const { result } = renderHook(() => useSession());
+    await waitFor(() => expect(result.current.scout).toEqual(scoutRow));
+
+    const cb = onAuthStateChange.mock.calls[0][0] as (e: string, s: unknown) => void;
+    await act(async () => {
+      cb('SIGNED_OUT', null);
+    });
+
+    expect(result.current.scout).toBeNull();
+    expect(localStorage.getItem('cached_scout_row')).toBeNull();
   });
 
   // Regression: the "selected event disappears" bug. A later auth event (e.g.

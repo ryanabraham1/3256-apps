@@ -4,6 +4,7 @@ import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 import type { BeakResult } from "@/app/actions";
 import type { BeakReading } from "@/lib/beak-ocr";
 import type { ActionName } from "@/lib/offline-actions";
+import { fromPacific, toPacific } from "@/lib/format";
 import {
   CBA_MODE_LABEL,
   CBA_MODE_SETPOINT,
@@ -28,7 +29,7 @@ import { useOffline } from "./offline";
  * Shared form wrapper: runs a registered server action (through the offline
  * outbox), shows errors, calls onDone. `onSuccess` (when given) replaces onDone
  * and receives the action's data, so a form can show a follow-up step instead
- * of closing. `validate` can reject before anything is sent.
+ * of closing. `validate` can tidy the fields, or reject them, before anything is sent.
  */
 function ActionForm<T = void>({
   action,
@@ -623,22 +624,27 @@ export function NoteForm({ battery, onDone }: { battery: Battery; onDone: () => 
   );
 }
 
-function localDatetime(d = new Date()) {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+/** Turns the entered Pacific times into exact ones, so they mean the same on the server or after a wait offline. */
+function chargeTimes(fd: FormData): string | null {
+  const [started, ended] = ["started_at", "ended_at"].map((key) => {
+    const at = fromPacific(String(fd.get(key) ?? ""));
+    if (at) fd.set(key, at);
+    return at;
+  });
+  return started && ended && ended < started ? "The charge ends before it starts. Check the times." : null;
 }
 
 export function ChargeForm({ battery, onDone }: { battery: Battery; onDone: () => void }) {
   const [count, setCount] = useState(true);
   const [defaults] = useState(() => ({
-    started: localDatetime(new Date(Date.now() - 3 * 3600_000)),
-    ended: localDatetime(),
+    started: toPacific(Date.now() - 3 * 3600_000),
+    ended: toPacific(Date.now()),
   }));
   return (
-    <ActionForm action="logCharge" battery={battery} submitLabel="Log charge" onDone={onDone}>
+    <ActionForm action="logCharge" battery={battery} submitLabel="Log charge" onDone={onDone} validate={chargeTimes}>
       <p className="text-xs" style={{ color: "var(--muted)" }}>
         Charges are usually logged automatically by moving a battery to Charging → Ready. Use this to back-fill a charge that happened
-        off-board.
+        off-board. Times are Pacific.
       </p>
       <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
         <Field label="Started">

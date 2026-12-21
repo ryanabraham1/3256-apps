@@ -30,14 +30,17 @@ async function authHeaders(): Promise<Record<string, string>> {
 }
 
 /**
- * Read through the TBA Edge proxy. Throws on any non-2xx response.
+ * Read through the TBA Edge proxy. Throws on any non-2xx response, with the HTTP
+ * `status` on the error so a caller can tell "TBA has no such key" from an outage.
  */
 export async function tbaGet<T>(path: string): Promise<T> {
   const res = await timeoutFetch(proxyUrl('tba-proxy', path), {
     headers: await authHeaders(),
   });
   if (!res.ok) {
-    throw new Error(`tba-proxy request failed (${res.status}) for ${path}`);
+    throw Object.assign(new Error(`tba-proxy request failed (${res.status}) for ${path}`), {
+      status: res.status,
+    });
   }
   return (await res.json()) as T;
 }

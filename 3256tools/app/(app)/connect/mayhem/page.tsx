@@ -1,4 +1,4 @@
-import { getWorkUser } from "@/lib/work-auth";
+import { requirePageUser } from "@/lib/work-auth";
 import { PageHead } from "@/components/fab-ui";
 import { deviceName, loopbackRedirect, validChallenge, validState } from "@/lib/robot-logs/sign-in";
 import { ApproveMayhem } from "./approve";
@@ -19,11 +19,11 @@ export default async function ConnectMayhemPage(props: PageProps<"/connect/mayhe
   const challenge = one("code_challenge");
   const valid =
     redirectUri && validState(state) && validChallenge(challenge) && one("code_challenge_method") === "S256";
-  const user = await getWorkUser();
+  const user = await requirePageUser();
   return (
     <div className="mx-auto max-w-xl">
       <PageHead eyebrow="Robot logs" title="Connect Mayhem" />
-      {!valid || !user ? (
+      {!valid ? (
         <div className="card p-5">
           <p>
             This link didn&apos;t come from Mayhem, or it is incomplete. In Mayhem, open <strong>Logs</strong> and choose{" "}

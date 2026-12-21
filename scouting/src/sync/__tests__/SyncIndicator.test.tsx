@@ -10,9 +10,13 @@ vi.mock('@/sync/useSync', () => ({
 // --- mock localStore (dead-letter listing + requeue for retry-all) ---
 const listDeadLetters = vi.fn();
 const requeueReport = vi.fn();
+const listBoardDeadLetters = vi.fn();
+const requeueBoardDeadLetters = vi.fn();
 vi.mock('@/db/localStore', () => ({
   listDeadLetters: (...a: unknown[]) => listDeadLetters(...a),
   requeueReport: (...a: unknown[]) => requeueReport(...a),
+  listBoardDeadLetters: (...a: unknown[]) => listBoardDeadLetters(...a),
+  requeueBoardDeadLetters: (...a: unknown[]) => requeueBoardDeadLetters(...a),
 }));
 
 import { SyncIndicator } from '@/sync/SyncIndicator';
@@ -34,6 +38,8 @@ beforeEach(() => {
   requeueReport.mockReset();
   listDeadLetters.mockResolvedValue([]);
   requeueReport.mockResolvedValue(undefined);
+  listBoardDeadLetters.mockReset().mockResolvedValue([]);
+  requeueBoardDeadLetters.mockReset().mockResolvedValue(undefined);
 });
 
 describe('SyncIndicator', () => {
@@ -82,12 +88,14 @@ describe('SyncIndicator', () => {
   it('retry-all requeues each dead-letter then syncs', async () => {
     const syncNow = vi.fn();
     listDeadLetters.mockResolvedValue([{ id: 'a' }, { id: 'b' }]);
-    setSync({ online: true, deadLetters: 2, syncNow });
+    listBoardDeadLetters.mockResolvedValue([{ boardKey: '2026casj', items: 4 }]);
+    setSync({ online: true, deadLetters: 3, syncNow });
     render(<SyncIndicator />);
     fireEvent.click(screen.getByTestId('sync-retry-all'));
     await waitFor(() => {
       expect(requeueReport).toHaveBeenCalledWith('a');
       expect(requeueReport).toHaveBeenCalledWith('b');
+      expect(requeueBoardDeadLetters).toHaveBeenCalledWith('2026casj');
     });
     await waitFor(() => expect(syncNow).toHaveBeenCalledTimes(1));
   });

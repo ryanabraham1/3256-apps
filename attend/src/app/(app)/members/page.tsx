@@ -44,9 +44,9 @@ export default async function MembersPage() {
         <section className="panel form-panel">
           <div className="panel-head"><div><p className="eyebrow"><UserPlus size={14} /> New member</p><h2>Add someone</h2></div></div>
           <form action={addMember} className="stack-form">
-            <label>Full name<input name="name" required placeholder="Jordan Lee" autoComplete="off" /></label>
+            <label>Full name<input name="name" required minLength={2} maxLength={80} placeholder="Jordan Lee" autoComplete="off" /></label>
             {group ? <><input type="hidden" name="group" value={group} /><label>Group<input value={group} readOnly /></label></> : <label>Group<select name="group" required defaultValue="Unassigned">{ROSTER_GROUPS.map((groupName) => <option key={groupName} value={groupName}>{groupName}</option>)}</select></label>}
-            <label>Role<input name="role" required placeholder="Member, lead, mentor…" /></label>
+            <label>Role<input name="role" required minLength={2} maxLength={60} placeholder="Member, lead, mentor…" /></label>
             <SubmitButton pendingText="Adding…"><UserPlus size={17} />Add member</SubmitButton>
           </form>
         </section>

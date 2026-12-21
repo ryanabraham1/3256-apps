@@ -2,7 +2,7 @@
 // shared by the /scout?mode=pit toggle (ScoutHome) and the legacy PitRoute.
 // It takes an already-resolved scout identity + active event, so the user never
 // re-picks their name when switching into pit mode.
-import { formatTeam } from '@/lib/teamKey';
+import { formatTeam, parseTeamKey } from '@/lib/teamKey';
 import { useEffect, useId, useState } from 'react';
 import {
   ClipboardCheck,
@@ -26,7 +26,6 @@ import { supabase } from '@/lib/supabase';
 import { createCoalescedRefresh } from '@/lib/coalescedRefresh';
 import {
   deletePitQuarantine,
-  PIT_NUMERIC_LIMITS,
   listPitDraftsForEvent,
   listPitQuarantine,
   listPitReportsForEvent,
@@ -505,12 +504,9 @@ export default function PitScoutFlow({
 
   if (team === null) {
     const trimmed = teamInput.trim();
-    const parsedTeam = Number(trimmed);
-    const valid =
-      /^\d+$/.test(trimmed) &&
-      Number.isSafeInteger(parsedTeam) &&
-      parsedTeam > 0 &&
-      parsedTeam <= PIT_NUMERIC_LIMITS.teamNumber;
+    // Accepts offseason lettered robots too ("254B").
+    const parsedTeam = parseTeamKey(trimmed);
+    const valid = parsedTeam !== null;
     const q = trimmed.toLowerCase();
     // Live suggestions: filter as soon as the scout starts typing. A digit query
     // matches team numbers by PREFIX (typing "2" → 254, 2643, 2854…); any query
@@ -521,7 +517,7 @@ export default function PitScoutFlow({
         ? teamOptions
         : teamOptions.filter(
             (t) =>
-              String(t.team_number).startsWith(q) ||
+              formatTeam(t.team_number).toLowerCase().startsWith(q) ||
               (t.nickname ?? '').toLowerCase().includes(q),
           )
     ).slice(0, 8);
@@ -530,7 +526,7 @@ export default function PitScoutFlow({
       : undefined;
     const canStart = valid && (teamOptions.length === 0 || Boolean(matched));
     const choose = (n: number): void => {
-      setTeamInput(String(n));
+      setTeamInput(formatTeam(n));
       setOpen(false);
     };
     return (
@@ -650,9 +646,8 @@ export default function PitScoutFlow({
                 id="pit-team-input"
                 data-testid="pit-team-input"
                 inputMode="numeric"
-                type="number"
-                min={1}
-                max={PIT_NUMERIC_LIMITS.teamNumber}
+                type="text"
+                autoCapitalize="characters"
                 role="combobox"
                 aria-expanded={open && suggestions.length > 0}
                 aria-controls="pit-team-options"

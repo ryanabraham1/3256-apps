@@ -25,6 +25,7 @@ import {
   sanitizeMatchReport,
 } from '@/sync/sanitizeReport';
 import { normalizeStoredRating } from '@/ratings';
+import { SCHEMA_VERSION } from '@/scoring';
 
 export class ScoutingDb extends Dexie {
   reports!: Table<LocalMatchReport, string>;
@@ -129,7 +130,9 @@ function withSyncDefaults(r: LocalMatchReport): LocalMatchReport {
   const schemaVersion = r.schemaVersion ?? 1;
   return {
     ...r,
-    schemaVersion,
+    // The ratings below are on the current scale, so say so: the server re-scales
+    // anything still stamped version 1.
+    schemaVersion: Math.max(schemaVersion, SCHEMA_VERSION),
     defenseRating: normalizeStoredRating(r.defenseRating, schemaVersion),
     driverSkill: normalizeStoredRating(r.driverSkill, schemaVersion),
     agility: normalizeStoredRating(r.agility, schemaVersion),
@@ -809,12 +812,28 @@ export async function markBoardRecordsPending(keys: readonly string[]): Promise<
   });
 }
 
+/** Which version of a row an outbox pass sent. */
+export type SentBoardRecord = Pick<LocalBoardRecord, 'key' | 'updatedAt'>;
+
 /**
  * Mark sent rows synced, but ONLY when the row is still the version that was
  * sent: an edit that landed mid-flight stays dirty for the next drain.
  */
 export async function markBoardRecordsSynced(
-  sent: readonly { key: string; updatedAt: string }[],
+  sent: readonly SentBoardRecord[],
+): Promise<void> {
+  await settleSentBoardRecords(sent, () => ({
+    syncState: 'synced',
+    nextSyncAt: null,
+    syncAttempts: 0,
+    lastSyncError: null,
+  }));
+}
+
+/** Apply an upload's outcome to the rows it sent, leaving any edited since queued. */
+async function settleSentBoardRecords(
+  sent: readonly SentBoardRecord[],
+  outcome: (cur: LocalBoardRecord) => Partial<LocalBoardRecord>,
 ): Promise<void> {
   if (!sent.length) return;
   await db.transaction('rw', db.boardRecords, async () => {
@@ -824,44 +843,66 @@ export async function markBoardRecordsSynced(
         if (cur?.syncState === 'pending') await db.boardRecords.update(key, { syncState: 'dirty' });
         continue;
       }
-      await db.boardRecords.update(key, {
-        syncState: 'synced',
-        nextSyncAt: null,
-        syncAttempts: 0,
-        lastSyncError: null,
-      });
+      await db.boardRecords.update(key, outcome(cur));
     }
   });
 }
 
 export async function markBoardRecordsRetry(
-  keys: readonly string[],
+  sent: readonly SentBoardRecord[],
   message: string,
   nextSyncAt: number,
   countAttempt: boolean,
 ): Promise<void> {
-  if (!keys.length) return;
-  await db.transaction('rw', db.boardRecords, async () => {
-    for (const key of keys) {
-      const cur = await db.boardRecords.get(key);
-      if (!cur) continue;
-      await db.boardRecords.update(key, {
-        syncState: 'dirty',
-        nextSyncAt,
-        lastSyncError: message,
-        syncAttempts: (cur.syncAttempts ?? 0) + (countAttempt ? 1 : 0),
-      });
-    }
-  });
+  await settleSentBoardRecords(sent, (cur) => ({
+    syncState: 'dirty',
+    nextSyncAt,
+    lastSyncError: message,
+    syncAttempts: (cur.syncAttempts ?? 0) + (countAttempt ? 1 : 0),
+  }));
 }
 
-export async function markBoardRecordsError(keys: readonly string[], message: string): Promise<void> {
-  if (!keys.length) return;
-  await db.transaction('rw', db.boardRecords, async () => {
-    for (const key of keys) {
-      await db.boardRecords.update(key, { syncState: 'error', lastSyncError: message, nextSyncAt: null });
-    }
-  });
+export async function markBoardRecordsError(
+  sent: readonly SentBoardRecord[],
+  message: string,
+): Promise<void> {
+  await settleSentBoardRecords(sent, () => ({
+    syncState: 'error',
+    lastSyncError: message,
+    nextSyncAt: null,
+  }));
+}
+
+/** Failed board items, grouped by board: each board counts as one sync problem. */
+export async function listBoardDeadLetters(): Promise<
+  { boardKey: string; items: number; lastSyncError: string | null }[]
+> {
+  const rows = await db.boardRecords.where('syncState').equals('error').toArray();
+  const byBoard = new Map<string, { boardKey: string; items: number; lastSyncError: string | null }>();
+  for (const r of rows) {
+    const board = byBoard.get(r.boardKey);
+    if (board) board.items += 1;
+    else byBoard.set(r.boardKey, { boardKey: r.boardKey, items: 1, lastSyncError: r.lastSyncError ?? null });
+  }
+  return [...byBoard.values()];
+}
+
+/** Put a board's failed items back in the queue. */
+export async function requeueBoardDeadLetters(boardKey: string): Promise<void> {
+  await db.boardRecords
+    .where('boardKey')
+    .equals(boardKey)
+    .and((r) => r.syncState === 'error')
+    .modify({ syncState: 'dirty', syncAttempts: 0, lastSyncError: null, nextSyncAt: null });
+}
+
+/** Drop a board's failed items from this device; opening the board pulls the server's copy, if any. */
+export async function discardBoardDeadLetters(boardKey: string): Promise<void> {
+  await db.boardRecords
+    .where('boardKey')
+    .equals(boardKey)
+    .and((r) => r.syncState === 'error')
+    .delete();
 }
 
 /** Unsynced row counts for one board (sync status chip). */

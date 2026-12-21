@@ -166,6 +166,28 @@ describe('typed local recovery registry', () => {
       expect(saved?.note).toBe('Block the local lane');
     });
 
+    it.each([
+      ['differs', 'Server plan'],
+      ['is identical to the old copy', 'Block the local lane'],
+    ])('keeps a note edited while the server copy was loading (server %s)', async (_how, serverNote) => {
+      await saveMatchupNoteLocal(failedNote());
+      const edited: LocalMatchupNote = {
+        ...failedNote(),
+        note: 'Typed while loading',
+        updatedAt: '2026-07-10T12:10:00.000Z',
+        syncState: 'dirty',
+        lastSyncError: null,
+        recoveryIssue: null,
+      };
+      maybeSingle.mockImplementation(async () => {
+        await saveMatchupNoteLocal(edited);
+        return { data: { note: serverNote, row_revision: 5 }, error: null };
+      });
+
+      expect(await autoResolveConflicts()).toBe(0);
+      expect(await db.matchupNotes.get('2026test:-1:254')).toEqual(edited);
+    });
+
     it('leaves the conflict for the next drain when the server cannot be read', async () => {
       await saveMatchupNoteLocal(failedNote());
       maybeSingle.mockResolvedValue({ data: null, error: { message: 'Failed to fetch' } });

@@ -14,7 +14,8 @@ text, aria-label and role.
 - `/login`: h1 "Pick your crew". Radios named `group` (Design, Fab, Software, Electrical,
   Business, or `all` = "All team · Admin view"), password field `#code` (label "Access code",
   placeholder "Shared lead code"), button "Open check-in". A wrong code shows `role="alert"`
-  "That code does not match…". Success goes to `/members`.
+  "That code does not match…"; 30 wrong codes from one address in 10 minutes shows "Too many wrong
+  codes". Success goes to `/members`.
 - The code is the `LEAD_ACCESS_CODE` env var. **Agents don't sign in**: without a code from the
   user, check gated pages only as far as the redirect to `/login`. Never put the code in the repo.
 - Session: httpOnly cookie `pitboard_session` (14 days). Subteam leads see only their group;
@@ -42,7 +43,9 @@ Tapping a link shows a grey outline of a page (`role="status"`, "Loading", from
 `GET /reports/export` downloads an .xlsx (sheets Attendance, Member Summary, Meetings).
 Writes go through server actions in `src/app/actions.ts`; there are no `/api` routes. Attendance
 taps show at once and save in the background (a queue in `attendance-board.tsx`); the buttons
-are never disabled while a save is out, and a failed save puts the row back and says so.
+are never disabled while a save is out, and a failed save puts the row back and says so. An open
+board re-reads the page every 5 minutes and when its tab comes back, so other leads' taps, roster
+changes and a new day show up.
 
 Clicking attendance buttons, "Start practice", "Add member" or "Delete" changes the real
 roster and attendance in Supabase. Don't do it in a browser check unless the user asks.

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 const savePitDraft = vi.fn().mockResolvedValue(undefined);
@@ -7,6 +7,8 @@ const getPitDraft = vi.fn().mockResolvedValue(undefined);
 const getPitReport = vi.fn().mockResolvedValue(undefined);
 const fetchPitReportForEdit = vi.fn().mockResolvedValue(null);
 const enqueuePitReport = vi.fn().mockResolvedValue(undefined);
+/** While set, photo processing waits for it. */
+let photoGate: Promise<void> | null = null;
 const signedPitPhotoUrl = vi.fn().mockResolvedValue('https://signed/a.jpg');
 
 vi.mock('../pitStore', async (importOriginal) => ({
@@ -19,7 +21,7 @@ vi.mock('../pitStore', async (importOriginal) => ({
     ballsPerSecond: 100,
     ballCapacity: 500,
     autoPoints: 500,
-    teamNumber: 99_999,
+    teamNumber: 999_999,
   },
   savePitDraft: (...a: unknown[]) => savePitDraft(...a),
   getPitDraft: (...a: unknown[]) => getPitDraft(...a),
@@ -32,7 +34,10 @@ vi.mock('../photoUpload', () => ({
 }));
 vi.mock('../processPhoto', () => ({
   MAX_PIT_PHOTOS: 6,
-  processPitPhoto: async (file: Blob) => ({ blob: file, width: 100, height: 80 }),
+  processPitPhoto: async (file: Blob) => {
+    if (photoGate) await photoGate;
+    return { blob: file, width: 100, height: 80 };
+  },
 }));
 
 // jsdom has no Object URL plumbing; stub it so the local photo preview renders.
@@ -44,6 +49,7 @@ if (typeof URL.revokeObjectURL !== 'function') {
 }
 
 import PitScoutScreen, { parsePitNumber } from '../PitScoutScreen';
+import type { PitReport } from '../pitStore';
 
 const props = { eventKey: '2026casj', teamNumber: 254, scoutId: 'scout-1' };
 
@@ -64,6 +70,7 @@ describe('PitScoutScreen', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    photoGate = null;
   });
 
   it('renders the pit form', async () => {
@@ -360,6 +367,91 @@ describe('PitScoutScreen', () => {
     fireEvent.click(screen.getByTestId('pit-submit'));
     await waitFor(() => expect(enqueuePitReport).toHaveBeenCalled());
     expect(enqueuePitReport.mock.calls.at(-1)?.[0].photos).toHaveLength(2);
+  });
+
+  it('keeps a photo deleted while another one is still processing deleted', async () => {
+    await renderReady();
+    const pick = (name: string): void => {
+      fireEvent.change(screen.getByTestId('pit-photo'), {
+        target: { files: [new File([name], `${name}.jpg`, { type: 'image/jpeg' })] },
+      });
+    };
+    pick('one');
+    await waitFor(() => expect(screen.getAllByAltText(/pit photo/i)).toHaveLength(1));
+
+    let release = (): void => {};
+    photoGate = new Promise((resolve) => (release = resolve));
+    pick('two');
+    fireEvent.click(screen.getByTestId('pit-photo-remove'));
+    await waitFor(() => expect(screen.queryAllByAltText(/pit photo/i)).toHaveLength(0));
+    release();
+    await waitFor(() => expect(screen.getAllByAltText(/pit photo/i)).toHaveLength(1));
+
+    fireEvent.click(screen.getByTestId('pit-submit'));
+    await waitFor(() => expect(enqueuePitReport).toHaveBeenCalled());
+    const { photos } = enqueuePitReport.mock.calls.at(-1)?.[0] as PitReport;
+    expect(photos.map((photo) => photo.order)).toEqual([0]);
+  });
+
+  describe('things cleared from an existing report', () => {
+    const stored = {
+      draftKey: '2026casj:254',
+      eventKey: '2026casj',
+      teamNumber: 254,
+      updatedAt: 'now',
+      data: {
+        eventKey: '2026casj',
+        teamNumber: 254,
+        drivetrain: 'tank',
+        mechanisms: [],
+        capabilities: [],
+        intakeSources: [],
+        preferredAutoStartPosition: { x: 0.8, y: 0.4 },
+        preferredAutoPath: [{ x: 0.8, y: 0.4 }, { x: 0.6, y: 0.4 }],
+        photoPath: null,
+        notes: 'old comment',
+        scoutId: 'scout-1',
+      },
+    };
+
+    /** Whatever the form last wrote to the device, as reopening it would read it. */
+    async function reopen(): Promise<void> {
+      await waitFor(() => expect(savePitDraft).toHaveBeenCalled());
+      const [, , data] = savePitDraft.mock.calls.at(-1) as [string, number, PitReport];
+      cleanup();
+      getPitDraft.mockResolvedValue({ ...stored, data });
+      await renderReady();
+    }
+
+    it('does not bring a deleted auto back when the draft is reopened', async () => {
+      getPitDraft.mockResolvedValue(stored);
+      await renderReady();
+      await waitFor(() => expect(screen.getByTestId('pit-drivetrain')).toHaveValue('tank'));
+      const autoSection = (): void => {
+        fireEvent.change(screen.getByRole('combobox', { name: /pit section/i }), {
+          target: { value: '3' },
+        });
+      };
+      autoSection();
+      fireEvent.click(
+        within(screen.getByTestId('pit-auto-editor')).getByRole('button', { name: /remove/i }),
+      );
+      expect(screen.queryByTestId('pit-auto-editor')).toBeNull();
+
+      await reopen();
+      autoSection();
+      expect(screen.queryByTestId('pit-auto-editor')).toBeNull();
+    });
+
+    it('does not bring cleared comments back when the draft is reopened', async () => {
+      getPitDraft.mockResolvedValue(stored);
+      await renderReady();
+      await waitFor(() => expect(screen.getByLabelText(/notes/i)).toHaveValue('old comment'));
+      fireEvent.change(screen.getByLabelText(/notes/i), { target: { value: '' } });
+
+      await reopen();
+      expect(screen.getByLabelText(/notes/i)).toHaveValue('');
+    });
   });
 
   it('opens the cropped field editor full screen and keeps it upright on desktop', async () => {
