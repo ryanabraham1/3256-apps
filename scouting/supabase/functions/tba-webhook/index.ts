@@ -143,21 +143,12 @@ async function upsertMatchScore(m: TbaMatch): Promise<void> {
 
 /**
  * Ensure a match ROW exists for an upcoming_match notification (so playoff
- * matches that were never imported show up, and teams/time stay current).
- * Never touches result columns; see upcomingMatchToRow for the roster guard.
+ * matches that were never imported show up, and times stay current).
+ * Never touches result or roster columns; see upcomingMatchToRow.
  */
 async function upsertUpcoming(data: Record<string, unknown>): Promise<void> {
   const row = upcomingMatchToRow(data);
   if (!row) return;
-  try {
-    await ensureEventTeams(
-      (teams) =>
-        svcClient().rpc("ensure_event_teams", { p_event_key: row.event_key, p_teams: teams }),
-      [row],
-    );
-  } catch (error) {
-    console.error("[tba-webhook] event_team backfill failed", row.match_key, (error as Error).message);
-  }
   const { error } = await svcClient().from("match").upsert(row, { onConflict: "match_key" });
   if (error) console.error("[tba-webhook] upcoming upsert failed", row.match_key, error.message);
 }
