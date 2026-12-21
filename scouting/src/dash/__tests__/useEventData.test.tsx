@@ -14,7 +14,7 @@ const tableResults: Record<string, BuilderResult> = {};
 function makeBuilder(result: BuilderResult) {
   const builder: Record<string, unknown> = {};
   const chain = () => builder;
-  for (const method of ['select', 'eq', 'gte', 'order', 'in', 'is']) {
+  for (const method of ['select', 'eq', 'gte', 'order', 'range', 'in', 'is']) {
     builder[method] = vi.fn(chain);
   }
   // Awaiting the builder resolves to the result.
@@ -284,6 +284,45 @@ describe('useEventData', () => {
       expect(full.eq).toHaveBeenCalledWith('deleted', false);
       expect(full.gte).not.toHaveBeenCalled();
       expect(refetched?.map((r) => r.id).sort()).toEqual(['a', 'z']);
+    } finally {
+      now.mockRestore();
+      fromMock.mockImplementation((table: string) =>
+        makeBuilder(tableResults[table] ?? { data: [], error: null }),
+      );
+    }
+  });
+
+  it('useEventReports reads past the 1000-row response limit', async () => {
+    const all = Array.from({ length: 1002 }, (_, i) => ({
+      id: String(i).padStart(4, '0'),
+      match_key: 'qm1',
+      target_team_number: 254,
+      server_received_at: '2026-09-20T10:00:00Z',
+      deleted: false,
+    }));
+    fromMock.mockImplementation(() => {
+      let rows = all.slice(0, 1000);
+      const builder = makeBuilder({ data: null, error: null });
+      builder.range = vi.fn((from: number, to: number) => {
+        rows = all.slice(from, Math.min(to + 1, from + 1000));
+        return builder;
+      });
+      builder.then = (resolve: (r: BuilderResult) => unknown) =>
+        resolve({ data: rows, error: null });
+      return builder;
+    });
+    const now = vi.spyOn(Date, 'now');
+    try {
+      const { result } = renderHook(() => useEventReports('2026casnv'), { wrapper: wrapper() });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(result.current.data).toHaveLength(1002);
+      // The reconcile must not take the rows past the first page for deleted.
+      now.mockReturnValue(Date.now() + REPORTS_FULL_REFRESH_MS + 1);
+      let refetched: MsrRow[] | undefined;
+      await act(async () => {
+        refetched = (await result.current.refetch()).data;
+      });
+      expect(refetched).toHaveLength(1002);
     } finally {
       now.mockRestore();
       fromMock.mockImplementation((table: string) =>

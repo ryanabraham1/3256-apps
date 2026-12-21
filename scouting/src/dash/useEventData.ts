@@ -223,6 +223,23 @@ export function mergeReportRows(cached: MsrRow[], changed: MsrRow[]): MsrRow[] {
   return [...byId.values()];
 }
 
+/** PostgREST returns at most this many rows per request, without an error. */
+const PAGE = 1000;
+
+/** Every row of `query`, a page at a time. The query needs a stable order. */
+async function fetchAllPages<T>(query: {
+  range(from: number, to: number): PromiseLike<{ data: unknown; error: unknown }>;
+}): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await query.range(from, from + PAGE - 1);
+    if (error) throw error;
+    const page = (data ?? []) as T[];
+    rows.push(...page);
+    if (page.length < PAGE) return rows;
+  }
+}
+
 /**
  * Scouting reports for an event (deleted rows excluded; RLS-scoped).
  *
@@ -253,42 +270,43 @@ export function useEventReports(eventKey: string | null): UseQueryResult<MsrRow[
       const reconcile = since !== null && Date.now() - lastFull >= REPORTS_FULL_REFRESH_MS;
 
       const fetchFull = async (): Promise<MsrRow[]> => {
-        const { data, error } = await supabase
-          .from('match_scouting_report')
-          .select('*')
-          .eq('event_key', key)
-          .eq('deleted', false);
-        if (error) {
-          throw error;
-        }
+        const rows = await fetchAllPages<MsrRow>(
+          supabase
+            .from('match_scouting_report')
+            .select('*')
+            .eq('event_key', key)
+            .eq('deleted', false)
+            .order('id'),
+        );
         reportsLastFullFetchAt.set(key, Date.now());
-        return (data ?? []) as MsrRow[];
+        return rows;
       };
 
       if (since === null) return fetchFull();
 
-      // Reconcile: the live id list is issued first so a hard delete that
-      // raced the incremental pull still drops out.
-      const liveIdsPromise = reconcile
+      // Reconcile: the live id list is read after the incremental pull (a query
+      // only runs once awaited) so a hard delete that raced it still drops out.
+      const liveIdsQuery = reconcile
         ? supabase
             .from('match_scouting_report')
             .select('id')
             .eq('event_key', key)
             .eq('deleted', false)
+            .order('id')
         : null;
-      const { data, error } = await supabase
-        .from('match_scouting_report')
-        .select('*')
-        .eq('event_key', key)
-        .gte('server_received_at', since);
-      if (error) throw error;
-      const merged = mergeReportRows(cached as MsrRow[], (data ?? []) as MsrRow[]);
-      if (!liveIdsPromise) return merged;
+      const changed = await fetchAllPages<MsrRow>(
+        supabase
+          .from('match_scouting_report')
+          .select('*')
+          .eq('event_key', key)
+          .gte('server_received_at', since)
+          .order('id'),
+      );
+      const merged = mergeReportRows(cached as MsrRow[], changed);
+      if (!liveIdsQuery) return merged;
 
-      const { data: idRows, error: idError } = await liveIdsPromise;
-      if (idError) throw idError;
       const liveIds = new Set<string>();
-      for (const row of (idRows ?? []) as { id?: unknown }[]) {
+      for (const row of await fetchAllPages<{ id?: unknown }>(liveIdsQuery)) {
         if (typeof row.id === 'string') liveIds.add(row.id);
       }
       const known = new Set(merged.map((row) => row.id));
@@ -1110,7 +1128,18 @@ function liveQueryKeys(eventKey: string): unknown[][] {
     ['reports', eventKey],
     ['matchup-notes', eventKey],
     ['event-pits', eventKey],
+    ['strategy-canvas', eventKey],
   ];
+}
+
+/** Which matches have a posted result, and what it is; null before any data. */
+function postedResults(rows: MatchRow[] | undefined): string | null {
+  if (!rows) return null;
+  return rows
+    .filter((m) => m.actual_red_score != null || m.actual_blue_score != null)
+    .map((m) => `${m.match_key}:${m.actual_red_score}-${m.actual_blue_score}`)
+    .sort()
+    .join();
 }
 
 /**
@@ -1126,7 +1155,9 @@ function liveQueryKeys(eventKey: string): unknown[][] {
  *   - kicks a TBA results reconcile on mount and on RESULTS_RECONCILE_MS as a
  *     safety net for any webhook that was dropped/delayed, and refetches the
  *     schedule after each tick so the Pit Display stays current even when the
- *     realtime channel is silently dead.
+ *     realtime channel is silently dead;
+ *   - refreshes the BSR feeds whenever a schedule refetch brings in a result, so
+ *     they keep up with the scores on screen without the realtime event.
  *
  * The channel topic is unique PER HOOK INSTANCE (`useId`). A fixed
  * `live-${eventKey}` topic broke client-side navigation between the Lead
@@ -1312,6 +1343,26 @@ export function useEventLiveSync(eventKey: string | null): void {
       if (typeof supabase.removeChannel === 'function') supabase.removeChannel(channel);
     };
   }, [eventKey, queryClient, channelId]);
+
+  // The realtime handler above refreshes BSR on a posted score. When that event
+  // was missed, the refetched schedule is the first to show the result.
+  useEffect(() => {
+    if (!eventKey) return;
+    const read = () => queryClient.getQueryData<MatchRow[]>(['matches', eventKey]);
+    let rows = read();
+    let seen = postedResults(rows);
+    return queryClient.getQueryCache().subscribe(({ query }) => {
+      if (query.queryKey[0] !== 'matches' || query.queryKey[1] !== eventKey) return;
+      const next = read();
+      if (next === rows) return;
+      rows = next;
+      const previous = seen;
+      seen = postedResults(next);
+      if (previous === null || seen === null || previous === seen) return;
+      void queryClient.invalidateQueries({ queryKey: ['tba', 'event-matches', eventKey] });
+      void queryClient.invalidateQueries({ queryKey: ['epa'] });
+    });
+  }, [eventKey, queryClient]);
 
   // Scouting-data freshness safety net that does not depend on realtime at all.
   // Every LIVE_REPORTS_POLL_MS (only while visible) compare a tiny per-table
