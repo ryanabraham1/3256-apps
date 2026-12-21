@@ -450,7 +450,10 @@ export function ItemDetail({
                 kind="project"
                 items={items}
                 value={item.data.project}
-                onChange={(v) => onPatch({ project: v, milestone: "" })}
+                onChange={(v) => {
+                  // The milestone belongs to the project, so only a different project clears it.
+                  if (v !== (item.data.project ?? "")) onPatch({ project: v, milestone: "" });
+                }}
               />
             </Field>
             <Field label="Milestone">

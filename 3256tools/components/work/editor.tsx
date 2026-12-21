@@ -4,6 +4,7 @@ import {
   KIND_NAMES,
   PRIORITIES,
   STATUSES,
+  applyTemplate,
   plausibleDate,
   uniqueStatuses,
   type WorkData,
@@ -285,12 +286,9 @@ function IssueComposer({
                     (t) => t.id === e.target.value,
                   );
                   if (template) {
-                    setData((d) => ({
-                      ...d,
-                      ...template.data,
-                      targetKind: undefined,
-                    }));
-                    setTitle(template.data.templateTitle ?? "");
+                    setData((d) => applyTemplate(d, template, items));
+                    // Only imported templates carry a title; the rest leave what's typed.
+                    if (template.data.templateTitle) setTitle(template.data.templateTitle);
                   }
                 }}
               >
@@ -509,7 +507,8 @@ export function ItemEditor({
   const [title, setTitle] = useState(item?.title ?? startTitle ?? "");
   const [data, setData] = useState<WorkData>(
     item?.data ?? {
-      status: kind === "issue" ? "Backlog" : "Planned",
+      // A template's status is the one its tasks start in.
+      status: kind === "issue" || kind === "template" ? "Backlog" : "Planned",
       priority: 0,
       ...preset,
     },
@@ -554,7 +553,8 @@ export function ItemEditor({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onSave(title, data);
+          // Blank lines stay while typing, so Enter can start a new status.
+          onSave(title, data.workflow ? { ...data, workflow: data.workflow.map((s) => s.trim()).filter(Boolean) } : data);
         }}
       >
         <div className="work-editor-body">
@@ -917,7 +917,7 @@ export function ItemEditor({
                 rows={4}
                 value={(data.workflow ?? STATUSES).join("\n")}
                 onChange={(e) =>
-                  patch("workflow", e.target.value.split("\n").filter(Boolean))
+                  patch("workflow", e.target.value.split("\n"))
                 }
               />
             </Field>

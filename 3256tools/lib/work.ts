@@ -153,6 +153,16 @@ export type WorkSnapshot = {
    */
   delta?: { since: string; inactive: string[] };
 };
+/**
+ * What a new task looks like once a template is applied over what's filled in. A status tasks don't
+ * have (templates used to save "Planned") becomes Backlog, so the task shows up in a status list.
+ */
+export function applyTemplate(task: WorkData, template: WorkItem, items: WorkItem[]): WorkData {
+  const data: WorkData = { ...task, ...template.data, targetKind: undefined, templateTitle: undefined };
+  const statuses = [...STATUSES, ...(items.find((i) => i.id === data.team)?.data.workflow ?? [])];
+  if (data.status && !statuses.some((s) => s.toLowerCase() === data.status!.toLowerCase())) data.status = "Backlog";
+  return data;
+}
 export function uniqueStatuses(statuses: string[]) {
   return statuses.filter((s, index) => statuses.findIndex(v => v.toLowerCase() === s.toLowerCase()) === index);
 }
