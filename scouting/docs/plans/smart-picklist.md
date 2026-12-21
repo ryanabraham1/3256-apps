@@ -53,25 +53,25 @@ Adding `dnp?: boolean` and `tierType?: 'first' | 'second' | null` to each entry 
 asserted here:** the feature inherits whatever `picklist` policy is currently deployed
 (`picklistClient.ts` documents it as `is_staff()`-scoped per phase4-contracts §6; this feature
 neither relies on nor changes that, since the additive JSONB write goes through the same
-existing `savePicklist` upsert that already works today).
+existing `savePicklist` write path).
 
 Forward/backward compatibility is handled purely client-side with defensive reads:
 - On load, never assume the new keys exist: `entry.dnp ?? false`, `entry.tierType ?? null`.
 - On save, the full entry object (including the new keys) is serialized back into `entries`.
 
-**Concurrency / last-write-wins risk (documented honestly):** `savePicklist` is a plain
-`upsert` on `event_key` with **no revision guard** — unlike `upsert_match_report` /
-`upsert_pit_report`, the *whole* `entries` array is overwritten on every save by whichever
-device saves last. Consequences for a mixed-version fleet sharing one server picklist row:
-- An **old-build device that saves at all** re-serializes its entries WITHOUT the new keys and
-  therefore **wipes `dnp`/`tierType` fleet-wide** (not just on rows it edited — the entire array
-  is replaced). This is strictly worse than "drops new keys only on edited rows."
-- Even two new-build leads editing concurrently clobber each other (last save wins), exactly as
-  tier/note behave today.
-- **Decision: accept this.** DNP/tier are coaching-convenience flags, not sync-critical data; a
-  reseed restores them. We deliberately do **not** add a revision guard or a build-version field
-  (out of scope — would require a migration, which this feature explicitly avoids). The risk is
-  documented so a follow-up can revisit if leads on multiple devices report lost flags.
+**Concurrency:** this plan first accepted that the last device to save replaces the whole
+`entries` array. That is worse than assumed: one tap in a tab left open since the morning can wipe a
+teammate's whole list. So `savePicklist` now guards on the row's `updated_at`, still with no
+migration:
+- A save updates the row only if `updated_at` is the version it was edited from.
+- If a teammate saved in between, it refetches and merges three ways (last loaded, mine, theirs;
+  `src/dash/picklistMerge.ts`), then tries again. Both leads' teams, notes, tiers and moves are kept.
+- What still can't be merged: the same note or tier changed by both, or both reordering one list,
+  goes to whoever saves last. A do-not-pick mark from either lead wins.
+- Edits that haven't reached the server are kept on the device (`picklist-draft:v1:<event>`) with
+  the list they were made against, and merged in the next time that device opens the picklist.
+- A device still on an older build saves without the guard, so it can overwrite the list until it
+  updates.
 
 > Latest deployed migration is **0032**. This feature adds **no** new migration. If a future
 > change here ever needs one it must be numbered **0033+** following the 0024/0031 RLS pattern,

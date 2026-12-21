@@ -63,6 +63,24 @@ export default function MatchupNotesModal({
     if (open && openedEventRef.current !== eventKey) onClose();
   }, [eventKey, onClose, open]);
 
+  // `initialNote` keeps following the saved note, so it differs from the one we
+  // opened once a teammate saves theirs. Saving would replace it: say so first.
+  const sameNote = eventKey === frozen.eventKey && targetTeam === frozen.targetTeam;
+  const theirs =
+    sameNote && initialNote !== frozen.note && initialNote !== text ? initialNote : null;
+  const untouched = text === frozen.note;
+  useEffect(() => {
+    if (theirs == null || !untouched) return;
+    setText(theirs);
+    setFrozen((current) => ({ ...current, note: theirs }));
+  }, [theirs, untouched]);
+
+  const addTheirs = () => {
+    if (theirs == null) return;
+    setText([text.trimEnd(), theirs].filter(Boolean).join('\n\n'));
+    setFrozen((current) => ({ ...current, note: theirs }));
+  };
+
   const onSave = async () => {
     if (saving) return;
     setSaving(true);
@@ -111,6 +129,34 @@ export default function MatchupNotesModal({
           placeholder={`Strategy for team ${frozen.targetTeam}…`}
           className="min-h-[200px] flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         />
+        {theirs != null && !untouched ? (
+          <div
+            role="alert"
+            data-testid="matchup-notes-changed"
+            className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
+          >
+            <p className="text-warning">
+              {theirs
+                ? 'Someone else changed this note while you were editing. It now says:'
+                : 'Someone else cleared this note while you were editing.'}
+            </p>
+            {theirs ? (
+              <>
+                <p className="max-h-32 overflow-y-auto whitespace-pre-wrap">{theirs}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="self-start"
+                  data-testid="matchup-notes-add-theirs"
+                  onClick={addTheirs}
+                >
+                  Add it to mine
+                </Button>
+              </>
+            ) : null}
+          </div>
+        ) : null}
         {saveError ? (
           <p role="alert" className="text-sm text-destructive">{saveError}</p>
         ) : null}
@@ -126,7 +172,7 @@ export default function MatchupNotesModal({
             disabled={saving}
             onClick={() => void onSave()}
           >
-            Save
+            {theirs != null && !untouched ? 'Replace theirs' : 'Save'}
           </Button>
         </div>
       </div>

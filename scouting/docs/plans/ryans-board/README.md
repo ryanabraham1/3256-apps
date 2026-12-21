@@ -584,6 +584,9 @@ and `editor.applyRemote(records)`, then write the winners to Dexie as `synced` (
 overwrite local dirty rows that win). Local dirty rows that beat the server simply sync on
 the next drain.
 
+Realtime never replays what it missed, so step 2 runs again on every realtime (re)connect, when
+the device comes back online, and when a hidden tab is looked at again.
+
 ### 8.4 Sync status chip
 - **Synced**: no dirty rows for this board.
 - **Saving**: dirty rows exist while online.

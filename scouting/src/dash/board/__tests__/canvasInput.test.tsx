@@ -1,9 +1,10 @@
 // Wheel and press routing over cards: panning must never stall on a widget
 // (the "jittery board" bug), while a selected card keeps its own scrolling.
 import { describe, it, expect, beforeAll, vi } from 'vitest';
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import { BoardEditor } from '../editor';
 import { BoardCanvas } from '../BoardCanvas';
+import { Toolbar } from '../BoardChrome';
 import type { WidgetShape } from '../model';
 
 beforeAll(() => {
@@ -34,6 +35,30 @@ function wheel(el: HTMLElement, dy: number): void {
     el.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, bubbles: true, cancelable: true }));
   });
 }
+
+describe('BoardCanvas text box', () => {
+  it('keeps typed text when a toolbar tool is tapped', () => {
+    const editor = new BoardEditor({ clientId: 'test' });
+    editor.setViewport(1000, 800);
+    const { container, getByRole } = render(
+      <BoardCanvas editor={editor} renderWidget={() => null} onImages={() => {}}>
+        <Toolbar editor={editor} large={false} onPickImage={() => {}} />
+      </BoardCanvas>,
+    );
+    act(() => editor.beginTextAt({ x: 100, y: 100 }));
+    const box = container.querySelector('textarea') as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: 'Defend 254 on the left' } });
+
+    // The canvas stops the press from moving focus, so the box never blurs.
+    const pen = getByRole('button', { name: /^Pen/ });
+    expect(fireEvent.mouseDown(pen)).toBe(false);
+    fireEvent.click(pen);
+    expect(editor.tool).toBe('pen');
+    expect([...editor.shapes.values()]).toMatchObject([
+      { type: 'text', text: 'Defend 254 on the left' },
+    ]);
+  });
+});
 
 describe('BoardCanvas wheel routing over cards', () => {
   it('pans the board when the cursor crosses an unselected card', () => {

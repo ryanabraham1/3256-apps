@@ -51,6 +51,20 @@ describe('board collaboration', () => {
     handlers.get('presence:sync')!({ payload: null });
     expect(live.following).toBeNull();
   });
+  it('reports every connect, so changes missed while disconnected can be fetched', () => {
+    live.dispose();
+    let status!: (s: string) => void;
+    channel.subscribe.mockImplementation((cb) => { status = cb; return channel; });
+    live = new BoardLive(e, 'fixture');
+    const onConnected = vi.fn();
+    live.start(onConnected);
+    status('SUBSCRIBED');
+    expect(onConnected).toHaveBeenCalledTimes(1);
+    status('CHANNEL_ERROR');
+    expect(onConnected).toHaveBeenCalledTimes(1);
+    status('SUBSCRIBED');
+    expect(onConnected).toHaveBeenCalledTimes(2);
+  });
   it('receives durable records and retires their live stroke previews', () => {
     broadcast('ink', { c: 'peer', id: 's:ink', color: 'blue', size: 'm', hl: false, from: 0, pts: [[0, 0, 0.5], [20, 20, 0.5]] });
     expect([...live.remote.strokes()]).toHaveLength(1);

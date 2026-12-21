@@ -85,6 +85,56 @@ describe('MatchupNotesModal', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  describe('when a teammate saves the same note while the editor is open', () => {
+    function teammateSaves(view: ReturnType<typeof renderModal>, note: string) {
+      view.rerender(
+        <QueryClientProvider client={view.queryClient}>
+          <MatchupNotesModal
+            open
+            onClose={vi.fn()}
+            eventKey="2026evt"
+            targetTeam={254}
+            allianceContext="Opponent · Red alliance"
+            initialNote={note}
+          />
+        </QueryClientProvider>,
+      );
+    }
+    const box = (view: ReturnType<typeof renderModal>) =>
+      view.getByTestId('matchup-notes-textarea') as HTMLTextAreaElement;
+
+    it('shows their text and keeps both when the lead adds it', async () => {
+      const view = renderModal();
+      fireEvent.change(box(view), { target: { value: 'block the tower' } });
+      expect(view.queryByTestId('matchup-notes-changed')).toBeNull();
+      teammateSaves(view, 'shooter jams on the move');
+
+      expect(box(view).value).toBe('block the tower');
+      expect(view.getByTestId('matchup-notes-changed')).toHaveTextContent(
+        'shooter jams on the move',
+      );
+      expect(view.getByTestId('matchup-notes-save')).toHaveTextContent('Replace theirs');
+
+      fireEvent.click(view.getByTestId('matchup-notes-add-theirs'));
+      expect(view.queryByTestId('matchup-notes-changed')).toBeNull();
+      fireEvent.click(view.getByTestId('matchup-notes-save'));
+      await waitFor(() =>
+        expect(saveTeamStrategyNoteMock).toHaveBeenCalledWith(
+          '2026evt',
+          254,
+          'block the tower\n\nshooter jams on the move',
+        ),
+      );
+    });
+
+    it('takes their text when nothing was typed yet', () => {
+      const view = renderModal();
+      teammateSaves(view, 'shooter jams on the move');
+      expect(box(view).value).toBe('shooter jams on the move');
+      expect(view.queryByTestId('matchup-notes-changed')).toBeNull();
+    });
+  });
+
   it('keeps the editor open and surfaces local-save failures', async () => {
     saveTeamStrategyNoteMock.mockRejectedValueOnce(new Error('quota'));
     const onClose = vi.fn();

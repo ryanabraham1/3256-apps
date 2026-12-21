@@ -56,7 +56,10 @@ function Editor({ editor, shape }: { editor: BoardEditor; shape: TextShape }): J
       value={value}
       aria-label="Text"
       spellCheck
-      onChange={(e) => setValue(e.target.value)}
+      onChange={(e) => {
+        setValue(e.target.value);
+        editor.editingText = e.target.value;
+      }}
       onBlur={commit}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {

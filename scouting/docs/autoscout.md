@@ -24,9 +24,10 @@ database keeps only the token's SHA-256 in `autoscout_worker_secret`.
 | Match videos | TBA's per-match videos | Those can land hours late |
 
 An event must be calibrated first. **Calibrate** on the tab grabs a frame from the stream, you tap
-the landmarks and check the field drawn over the picture, and the computer saves it. Jobs for an
-uncalibrated event are refused with a reason. Selected matches can also be reanalyzed, or have their
-scoreboard or bumpers re-read, without touching the video again.
+the landmarks and check the field drawn over the picture, and the computer saves it. The hub taps
+decide which side of the field the camera is on; if they can't, it asks for better points instead of
+guessing. Jobs for an uncalibrated event are refused with a reason. Selected matches can also be
+reanalyzed, or have their scoreboard or bumpers re-read, without touching the video again.
 
 Stream jobs need no link. A live job follows whichever of the event's TBA streams is actually on
 air, and an ended-stream job tries the right day's YouTube stream, then the Twitch archive, then

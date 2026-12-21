@@ -14,8 +14,9 @@
 
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
-import { saveStrategyCanvasLocal, getStrategyCanvasLocal } from '@/db/localStore';
-import type { StrategyCanvasRow, LocalStrategyCanvas } from '@/db/types';
+import { db, saveStrategyCanvasLocal, getStrategyCanvasLocal } from '@/db/localStore';
+import type { StrategyCanvasRow } from '@/db/types';
+import { queryClient } from '@/lib/queryPersist';
 import {
   parseCanvasDoc,
   mergeCanvasDocs,
@@ -101,6 +102,10 @@ export function useStrategyCanvas(
 /**
  * Persist the current doc locally (offline-first) and nudge the sync controller.
  * Resolves immediately; the server merge happens in strategyCanvasSync.ts.
+ *
+ * The doc is merged into what this device already holds, never put in its place:
+ * a board reopened offline can be missing strokes that are still waiting to sync.
+ * Erased strokes stay erased, because the merge keeps both sides' tombstones.
  */
 export async function saveStrategyCanvas(
   eventKey: string,
@@ -108,20 +113,34 @@ export async function saveStrategyCanvas(
   phase: WhiteboardPhase,
   doc: CanvasDoc,
 ): Promise<void> {
-  const record: LocalStrategyCanvas = {
-    key: canvasKeyFor(eventKey, matchKey, phase),
-    eventKey,
-    matchKey,
-    phase,
-    strokes: doc.strokes,
-    deletedIds: doc.deletedIds,
-    robots: doc.robots ?? [],
-    updatedAt: new Date().toISOString(),
-    syncState: 'dirty',
-    syncAttempts: 0,
-    lastSyncError: null,
-  };
-  await saveStrategyCanvasLocal(record);
+  const key = canvasKeyFor(eventKey, matchKey, phase);
+  const saved = await db.transaction('rw', db.strategyCanvas, async () => {
+    // Read the row itself: a board the server refused still holds this device's ink.
+    const held = await db.strategyCanvas.get(key);
+    const merged = held ? mergeCanvasDocs({ ...held, deletedIds: held.deletedIds ?? [] }, doc) : doc;
+    await saveStrategyCanvasLocal({
+      key,
+      eventKey,
+      matchKey,
+      phase,
+      strokes: merged.strokes,
+      deletedIds: merged.deletedIds,
+      robots: merged.robots ?? [],
+      updatedAt: new Date().toISOString(),
+      syncState: 'dirty',
+      syncAttempts: 0,
+      lastSyncError: null,
+    });
+    return merged;
+  });
+  // Reopening the board shows the cached doc, and with no network nothing replaces
+  // it. Keep its age, so it still refetches when due.
+  const queryKey = ['strategy-canvas', eventKey, matchKey, phase];
+  queryClient.setQueryData<CanvasDoc>(
+    queryKey,
+    (cached) => (cached ? mergeCanvasDocs(cached, saved) : saved),
+    { updatedAt: queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0 },
+  );
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event('scout-sync-changed'));
   }

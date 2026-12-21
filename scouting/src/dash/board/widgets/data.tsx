@@ -225,6 +225,7 @@ export function BoardDataProvider({ eventKey, children }: { eventKey: string; ch
     queryKey: ['picklist', eventKey],
     queryFn: () => getPicklist(eventKey),
     staleTime: 30_000,
+    refetchInterval: 30_000,
     initialData: () => getCachedPicklist(eventKey) ?? undefined,
   });
 

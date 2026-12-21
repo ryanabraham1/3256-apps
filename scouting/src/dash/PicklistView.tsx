@@ -4,10 +4,11 @@
 // table. TWO independent ordered lists (1st pick / 2nd pick) live in the one
 // stored entries array, split by each entry's `tierType` — a tab switches which
 // list is viewed/edited, and rows can be sent to the other list. Loads on
-// mount, edits live in local ordered state, and AUTOSAVE debounce-upserts the
-// whole array after any change (no manual Save button). Rows reorder by
-// drag-and-drop (grip handle) or the ↑/↓ buttons. JSON/CSV export via
-// exportDash. Dark theme, shadcn primitives, 44px min touch targets.
+// mount, edits live in local ordered state, and AUTOSAVE saves the whole array
+// shortly after any change (no manual Save button), merging in what other leads
+// saved meanwhile. Rows reorder by drag-and-drop (grip handle) or the ↑/↓
+// buttons. JSON/CSV export via exportDash. Dark theme, shadcn primitives, 44px
+// min touch targets.
 
 import { formatTeam } from '@/lib/teamKey';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -31,18 +32,24 @@ import { CSS } from '@dnd-kit/utilities';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { queryClient } from '@/lib/queryPersist';
 import { cn } from '@/lib/utils';
 import { useAutoScoutResults } from '@/dash/autoScoutClient';
 import { autoFuelByTeam } from '@/dash/autoScoutStats';
 import { TeamLink } from '@/components/ui/TeamLink';
 import {
-  getPicklist,
+  loadPicklist,
   getCachedPicklist,
   savePicklist,
+  storePicklistDraft,
+  clearPicklistDraft,
+  withPicklistDraft,
   entryList,
   type PicklistEntry,
   type PicklistId,
+  type PicklistSnapshot,
 } from '@/dash/picklistClient';
+import { mergePicklists, samePicklist } from '@/dash/picklistMerge';
 import { downloadText, picklistToCsv } from '@/dash/exportDash';
 import { aggregateEvent, emptyTeamAgg, type TeamAgg } from '@/dash/aggregate';
 import { useEventReports, useEventEpa, useEventMatches, useEventTeams } from '@/dash/useEventData';
@@ -65,6 +72,65 @@ export interface PicklistViewProps {
 }
 
 const TOUCH = 'min-h-[44px] min-w-[44px]';
+const SAVE_DELAY_MS = 500;
+
+type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
+/**
+ * One event's open picklist. It lives outside React state so a save can finish
+ * after the lead leaves the tab, always against the event the edits were made in.
+ */
+interface PicklistSession {
+  eventKey: string;
+  /** What the server held at the last load or save; edits are saved on top of it. */
+  base: PicklistSnapshot;
+  entries: PicklistEntry[];
+  /** This device's stored copy of the unsaved edits. */
+  draft: string | null;
+  /** The pending autosave, if any. */
+  timer: number | undefined;
+  saving: boolean;
+  /** The last save failed, so the server may or may not have it: save again either way. */
+  failed: boolean;
+  /** Show the session on screen (does nothing once the lead has left). */
+  report: (status: SaveStatus, error?: string) => void;
+}
+
+function hasUnsavedEdits(session: PicklistSession): boolean {
+  return session.failed || !samePicklist(session.entries, session.base.entries);
+}
+
+/**
+ * Save until the server has what's on screen. One runs at a time: edits made
+ * while a save is in flight (including undoing it) go out right after it.
+ */
+async function saveSession(session: PicklistSession): Promise<void> {
+  window.clearTimeout(session.timer);
+  session.timer = undefined;
+  if (session.saving) return;
+  session.saving = true;
+  try {
+    while (session.timer === undefined && hasUnsavedEdits(session)) {
+      session.report('saving');
+      const sent = session.entries;
+      session.base = await savePicklist(session.eventKey, sent, session.base);
+      session.failed = false;
+      if (session.base.entries !== sent) {
+        // A teammate's changes came back with the save.
+        session.entries = mergePicklists(sent, session.entries, session.base.entries);
+      }
+      session.report(hasUnsavedEdits(session) ? 'saving' : 'saved');
+    }
+    if (session.draft && !hasUnsavedEdits(session)) {
+      clearPicklistDraft(session.eventKey, session.draft);
+    }
+  } catch (err) {
+    session.failed = true;
+    session.report('error', err instanceof Error ? err.message : 'Failed to save picklist.');
+  } finally {
+    session.saving = false;
+  }
+}
 
 /** Result of validating a typed team number against the event team list. */
 export type AddTeamValidation =
@@ -333,22 +399,15 @@ export default function PicklistView(props: PicklistViewProps): JSX.Element {
   const [addError, setAddError] = useState<string | null>(null);
   // Autosave status (no manual Save button): the list persists itself ~debounced
   // after any edit. `idle` until the first change lands.
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [retryNonce, setRetryNonce] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [seedOpen, setSeedOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const exportTriggerRef = useRef<HTMLButtonElement>(null);
-  // JSON of the last-persisted (or freshly-loaded) entries, so the autosave
-  // effect skips the post-load run and no-op re-saves.
-  const lastSavedRef = useRef<string | null>(null);
-  const entriesRef = useRef(entries);
-  entriesRef.current = entries;
-  const generationRef = useRef(0);
-  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const sessionRef = useRef<PicklistSession | null>(null);
   const editable = !readOnly && !loadError && loadedEventKey === eventKey;
 
   // dnd-kit sensors: pointer drag with a small activation distance (so taps on
@@ -451,7 +510,8 @@ export default function PicklistView(props: PicklistViewProps): JSX.Element {
 
   // Load the picklist on mount / event change.
   useEffect(() => {
-    const generation = ++generationRef.current;
+    let left = false;
+    let session: PicklistSession | null = null;
     setLoading(true);
     setLoadedEventKey(null);
     setLoadError(null);
@@ -459,21 +519,34 @@ export default function PicklistView(props: PicklistViewProps): JSX.Element {
     setSaveError(null);
     setSaveStatus('idle');
     setEntries([]);
-    getPicklist(eventKey)
+    loadPicklist(eventKey)
       .then((loaded) => {
-        if (generationRef.current !== generation) return;
-        setEntries(loaded);
-        // Baseline for autosave: the freshly-loaded list must NOT trigger a save.
-        lastSavedRef.current = JSON.stringify(loaded);
+        if (left) return;
+        const opened: PicklistSession = {
+          eventKey,
+          base: loaded,
+          ...withPicklistDraft(eventKey, loaded.entries),
+          timer: undefined,
+          saving: false,
+          failed: false,
+          report: (status, error) => {
+            if (left) return;
+            setEntries(opened.entries);
+            setSaveStatus(status);
+            setSaveError(error ?? null);
+          },
+        };
+        session = opened;
+        sessionRef.current = opened;
+        setEntries(opened.entries);
         setLoadedEventKey(eventKey);
-        setSaveStatus('idle');
+        // Edits an earlier visit couldn't save go out now.
+        void saveSession(opened);
       })
       .catch((error: unknown) => {
-        if (generationRef.current !== generation) return;
+        if (left) return;
         const cached = getCachedPicklist(eventKey);
-        const fallback = cached ?? [];
-        setEntries(fallback);
-        lastSavedRef.current = JSON.stringify(fallback);
+        setEntries(cached ? withPicklistDraft(eventKey, cached).entries : []);
         setLoadedEventKey(eventKey);
         setUsingCachedFallback(cached != null);
         setLoadError(
@@ -483,60 +556,28 @@ export default function PicklistView(props: PicklistViewProps): JSX.Element {
         );
       })
       .finally(() => {
-        if (generationRef.current === generation) setLoading(false);
+        if (!left) setLoading(false);
       });
     return () => {
-      if (generationRef.current === generation) generationRef.current += 1;
+      left = true;
+      sessionRef.current = null;
+      if (!session || !hasUnsavedEdits(session)) return;
+      // Leaving mid-edit: save now, and show the edits on Draft without waiting for it.
+      queryClient.setQueryData(['picklist', eventKey], session.entries);
+      void saveSession(session);
     };
   }, [eventKey]);
 
-  // Autosave: debounce-persist whenever the list changes from the last saved
-  // snapshot. No manual Save button — edits land on their own. Skips while
-  // loading and skips no-op re-saves (json === last saved).
+  // A backgrounded tablet may never come back, so don't wait out the autosave delay.
   useEffect(() => {
-    if (loading || !editable) return;
-    const json = JSON.stringify(entries);
-    if (json === lastSavedRef.current) return;
-    const generation = generationRef.current;
-    const saveEventKey = eventKey;
-    const snapshot = entries.map((entry) => ({ ...entry }));
-    const timer = setTimeout(() => {
-      if (generationRef.current !== generation || loadedEventKey !== saveEventKey) return;
-      setSaveStatus('saving');
-      setSaveError(null);
-      const attempt = saveChainRef.current
-        .catch(() => undefined)
-        .then(async () => {
-          if (generationRef.current !== generation || loadedEventKey !== saveEventKey) {
-            return false;
-          }
-          await savePicklist(saveEventKey, snapshot);
-          return true;
-        });
-      saveChainRef.current = attempt.then(
-        () => undefined,
-        () => undefined,
-      );
-      attempt
-        .then((saved) => {
-          if (
-            !saved ||
-            generationRef.current !== generation ||
-            loadedEventKey !== saveEventKey
-          ) {
-            return;
-          }
-          lastSavedRef.current = json;
-          setSaveStatus(JSON.stringify(entriesRef.current) === json ? 'saved' : 'saving');
-        })
-        .catch((err: unknown) => {
-          if (generationRef.current !== generation || loadedEventKey !== saveEventKey) return;
-          setSaveError(err instanceof Error ? err.message : 'Failed to save picklist.');
-          setSaveStatus('error');
-        });
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [entries, eventKey, loading, loadedEventKey, editable, retryNonce]);
+    const onHide = (): void => {
+      if (document.visibilityState === 'hidden' && sessionRef.current) {
+        void saveSession(sessionRef.current);
+      }
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, []);
 
   // Keep the compact export menu fully usable without a pointer. Opening moves
   // focus into the menu; Escape returns it to the trigger; outside click closes.
@@ -565,17 +606,26 @@ export default function PicklistView(props: PicklistViewProps): JSX.Element {
     };
   }, [exportMenuOpen]);
 
-  // Edit entry point — autosave reacts to the resulting state change. Persists
-  // in canonical order (1st list, 2nd list, then DNP markers) so call sites can
-  // hand over any interleaving; relative order within each list is what counts.
+  // Edit entry point — keeps a copy on this device and autosaves shortly after.
+  // Persists in canonical order (1st list, 2nd list, then DNP markers) so call
+  // sites can hand over any interleaving; relative order within each list is what
+  // counts.
   function mutate(next: PicklistEntry[]): void {
-    if (!editable) return;
+    const session = sessionRef.current;
+    if (!editable || !session) return;
     const live = next.filter((e) => !(e.dnp ?? false));
-    setEntries([
+    const ordered = [
       ...live.filter((e) => entryList(e) === 'first'),
       ...live.filter((e) => entryList(e) === 'second'),
       ...next.filter((e) => e.dnp ?? false),
-    ]);
+    ];
+    // A save may have brought in a teammate's changes that aren't on screen yet.
+    session.entries =
+      session.entries === entries ? ordered : mergePicklists(entries, ordered, session.entries);
+    session.draft = storePicklistDraft(session.eventKey, session.base.entries, session.entries);
+    setEntries(session.entries);
+    window.clearTimeout(session.timer);
+    session.timer = window.setTimeout(() => void saveSession(session), SAVE_DELAY_MS);
   }
 
   /**
@@ -667,17 +717,12 @@ export default function PicklistView(props: PicklistViewProps): JSX.Element {
    * removes that marker entirely (so it never lingers as a phantom pick).
    */
   function toggleDnp(teamNumber: number): void {
-    if (!editable) return;
-    setEntries((prev) => {
-      const own = prev.filter((e) => e.teamNumber === teamNumber);
-      if (own.some((e) => e.dnp ?? false)) {
-        return prev.filter((e) => e.teamNumber !== teamNumber);
-      }
-      return [
-        ...prev.filter((e) => e.teamNumber !== teamNumber),
-        { teamNumber, tier: null, note: null, tierType: null, dnp: true },
-      ];
-    });
+    const rest = entries.filter((e) => e.teamNumber !== teamNumber);
+    mutate(
+      dnpTeams.has(teamNumber)
+        ? rest
+        : [...rest, { teamNumber, tier: null, note: null, tierType: null, dnp: true }],
+    );
   }
 
   /**
@@ -844,7 +889,7 @@ export default function PicklistView(props: PicklistViewProps): JSX.Element {
                   size="sm"
                   variant="outline"
                   data-testid="pick-save-retry"
-                  onClick={() => setRetryNonce((value) => value + 1)}
+                  onClick={() => sessionRef.current && void saveSession(sessionRef.current)}
                 >
                   Retry
                 </Button>

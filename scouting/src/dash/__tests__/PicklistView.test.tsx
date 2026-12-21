@@ -8,13 +8,17 @@ const getPicklistMock = vi.fn();
 const savePicklistMock = vi.fn();
 const getCachedPicklistMock = vi.fn();
 vi.mock('@/dash/autoScoutClient', () => ({ useAutoScoutResults: () => ({ data: [] }) }));
-vi.mock('@/dash/picklistClient', () => ({
-  getPicklist: (eventKey: string) => getPicklistMock(eventKey),
+vi.mock('@/dash/picklistClient', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/dash/picklistClient')>()),
+  loadPicklist: async (eventKey: string) => ({
+    entries: await getPicklistMock(eventKey),
+    updatedAt: 'v1',
+  }),
   getCachedPicklist: (eventKey: string) => getCachedPicklistMock(eventKey),
-  savePicklist: (eventKey: string, entries: PicklistEntry[]) =>
-    savePicklistMock(eventKey, entries),
-  // Real (pure) list-membership resolution — mirrors picklistClient.entryList.
-  entryList: (e: PicklistEntry) => (e.tierType === 'second' ? 'second' : 'first'),
+  savePicklist: async (eventKey: string, entries: PicklistEntry[]) => {
+    await savePicklistMock(eventKey, entries);
+    return { entries, updatedAt: 'v2' };
+  },
 }));
 
 // --- mock exportDash so we can assert downloads without touching the DOM blob ---
@@ -76,6 +80,7 @@ const TWO: PicklistEntry[] = [
 
 beforeEach(() => {
   cleanup();
+  localStorage.clear();
   getPicklistMock.mockReset();
   getCachedPicklistMock.mockReset();
   savePicklistMock.mockReset();
@@ -683,13 +688,16 @@ describe('PicklistView', () => {
     expect((savePicklistMock.mock.calls[1]![1] as PicklistEntry[])[0]?.note).toBe('retry me');
   });
 
-  it('cancels a debounced edit when the event scope changes', async () => {
+  it('saves a debounced edit to its own event when the event changes', async () => {
     const { getByTestId, rerender } = await renderLoaded();
     fireEvent.change(getByTestId('pick-note-254'), { target: { value: 'event A only' } });
     getPicklistMock.mockResolvedValueOnce([]);
     rerender(<PicklistView eventKey="event-b" />);
     await waitFor(() => expect(getPicklistMock).toHaveBeenCalledWith('event-b'));
     await new Promise((resolve) => setTimeout(resolve, 600));
-    expect(savePicklistMock).not.toHaveBeenCalled();
+    expect(savePicklistMock).toHaveBeenCalledTimes(1);
+    const [savedTo, entries] = savePicklistMock.mock.calls[0] as [string, PicklistEntry[]];
+    expect(savedTo).toBe('2026casnv');
+    expect(entries[0]?.note).toBe('event A only');
   });
 });

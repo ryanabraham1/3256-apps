@@ -147,6 +147,26 @@ describe('ScoutersTab (unified)', () => {
     expect(screen.getByTestId('scouter-assignments').textContent).toContain('1 upcoming');
   });
 
+  it('lists upcoming semifinals in play order', () => {
+    // As the query returns them: every double-elim semifinal is match_number 1.
+    useEventMatchesMock.mockReturnValue(
+      querySuccess(
+        ['f1m1', 'sf10m1', 'sf2m1', 'sf13m1', 'sf1m1'].map((tail) => ({
+          match_key: `2026demo_${tail}`,
+          comp_level: tail.startsWith('sf') ? 'sf' : 'f',
+          match_number: 1,
+          actual_red_score: null,
+          actual_blue_score: null,
+        })),
+      ),
+    );
+    const { container } = renderTab();
+    const names = [...container.querySelectorAll('.lead-coverage-match strong')].map(
+      (el) => el.textContent,
+    );
+    expect(names).toEqual(['Semi 1', 'Semi 2', 'Semi 10', 'Semi 13', 'Final 1']);
+  });
+
   it('hides the missed card when nothing has been missed', async () => {
     renderTab();
     await screen.findByText('Alice');
