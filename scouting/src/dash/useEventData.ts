@@ -20,6 +20,7 @@ import type { LocalEpaComponents } from '@/dash/localEpa';
 import {
   fetchSeasonMatchRows,
   fetchTeamSeasonMatchesCached,
+  isUnknownToTba,
   EPA_STALE_TIME,
   SEASON_EPA_CLOSURE_VERSION,
 } from '@/dash/seasonEpa';
@@ -525,8 +526,9 @@ export function useTbaRankings<T = unknown>(eventKey: string | null): UseQueryRe
  * TBA `/event/{key}/alliances`: each playoff alliance's full pick list, in seed
  * order (index 0 = Alliance 1). Rosters can carry a 4th robot (backup pick, and
  * every alliance at 4-team events like Chezy Champs) that the match rows can't
- * express — a schedule row only lists the 3 robots on the field. Degrades to
- * `null` (TBA down / alliances not selected yet).
+ * express — a schedule row only lists the 3 robots on the field. `null` when
+ * alliances aren't selected yet or TBA doesn't know the event; an outage is an
+ * error, so the last good list stays.
  */
 export function useTbaEventAlliances(eventKey: string | null): UseQueryResult<number[][] | null> {
   return useQuery({
@@ -543,8 +545,9 @@ export function useTbaEventAlliances(eventKey: string | null): UseQueryResult<nu
             ? picks.map(parseTeamKey).filter((n): n is number => n != null)
             : [];
         });
-      } catch {
-        return null;
+      } catch (error) {
+        if (isUnknownToTba(error)) return null;
+        throw error;
       }
     },
   });
@@ -756,14 +759,26 @@ export async function seasonEpaForTeam(
       staleTime: EPA_STALE_TIME,
       retry: false,
       queryFn: async (): Promise<TeamSeasonEpa> => {
-        const [rows, priors] = await Promise.all([
-          fetchSeasonMatchRows([team], eventKey, year),
-          loadEpaPriors(year),
-        ]);
-        const local = localSeasonResult(team, rows, priors);
-        if (local.epa != null) return local;
+        let local: TeamSeasonEpa | null = null;
+        let outage: unknown = null;
+        try {
+          const [rows, priors] = await Promise.all([
+            fetchSeasonMatchRows([team], eventKey, year),
+            loadEpaPriors(year),
+          ]);
+          local = localSeasonResult(team, rows, priors);
+        } catch (error) {
+          // Part of the season is missing. Keep the last value if we have one.
+          if (queryClient.getQueryData<TeamSeasonEpa>(queryKey)?.epa != null) throw error;
+          outage = error;
+        }
+        if (local?.epa != null) return local;
         const m13 = (await match13SeasonCached(year))?.get(team);
-        if (m13?.xp == null) return local;
+        if (m13?.xp == null) {
+          // Not cached as "no BSR", so the next read tries TBA again.
+          if (!local) throw outage;
+          return local;
+        }
         return {
           epa: m13.xp,
           components: m13.auto != null && m13.teleop != null && m13.endgame != null
@@ -1437,7 +1452,8 @@ export function pickWebcast(
 
 /**
  * TBA event header (name + livestream webcast) for the broadcast dashboard.
- * Degrades to `{ name: null, webcast: null }` if TBA is unreachable.
+ * `{ name: null, webcast: null }` if TBA doesn't know the event; an outage is an
+ * error, so the last good name and stream stay on screen.
  */
 export function useEventInfo(eventKey: string | null): UseQueryResult<EventInfo> {
   return useQuery({
@@ -1452,8 +1468,9 @@ export function useEventInfo(eventKey: string | null): UseQueryResult<EventInfo>
         const name = typeof data?.name === 'string' ? data.name : null;
         const webcasts = Array.isArray(data?.webcasts) ? data.webcasts : [];
         return { name, webcast: pickWebcast(data), webcasts };
-      } catch {
-        return { name: null, webcast: null, webcasts: [] };
+      } catch (error) {
+        if (isUnknownToTba(error)) return { name: null, webcast: null, webcasts: [] };
+        throw error;
       }
     },
   });

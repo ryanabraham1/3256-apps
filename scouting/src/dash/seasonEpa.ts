@@ -123,7 +123,24 @@ export function isCompletedEventMatches(matches: unknown, now: number = Date.now
   return now - newest * 1000 > COMPLETED_EVENT_GRACE_MS;
 }
 
-/** Full (compacted) TBA match list for one event, shared across every team replay. */
+/**
+ * TBA answers 404 for a key it doesn't know (the demo event, a custom event).
+ * That is a real "no data", unlike an outage.
+ */
+export function isUnknownToTba(error: unknown): boolean {
+  return (error as { status?: unknown } | null)?.status === 404;
+}
+
+function emptyIfUnknown(error: unknown): [] {
+  if (isUnknownToTba(error)) return [];
+  throw error;
+}
+
+/**
+ * Full (compacted) TBA match list for one event, shared across every team replay.
+ * Throws when TBA is down and nothing is cached: replaying the season without
+ * this event would give a wrong EPA that looks fine.
+ */
 export async function fetchEventMatchesCached(eventKey: string): Promise<unknown[]> {
   const queryKey = ['tba', 'event-matches', eventKey] as const;
   try {
@@ -133,18 +150,23 @@ export async function fetchEventMatchesCached(eventKey: string): Promise<unknown
         isCompletedEventMatches(query.state.data) ? COMPLETED_EVENT_STALE_TIME : EPA_STALE_TIME,
       retry: false,
       queryFn: async (): Promise<unknown[]> => {
-        const data = await tbaGet<unknown>(`/event/${eventKey}/matches`);
+        const data = await tbaGet<unknown>(`/event/${eventKey}/matches`).catch(emptyIfUnknown);
         if (!Array.isArray(data)) throw new Error('TBA event matches unavailable');
         return data.map(compactTbaMatch);
       },
     });
     return Array.isArray(json) ? json : [];
-  } catch {
-    return queryClient.getQueryData<unknown[]>(queryKey) ?? [];
+  } catch (error) {
+    const retained = queryClient.getQueryData<unknown[]>(queryKey);
+    if (retained !== undefined) return retained;
+    throw error;
   }
 }
 
-/** Event keys attended by one team in a season, behind the shared cache. */
+/**
+ * Event keys attended by one team in a season, behind the shared cache. Throws
+ * like {@link fetchEventMatchesCached} when TBA is down and nothing is cached.
+ */
 export async function fetchTeamEventKeysCached(
   team: number,
   year: string,
@@ -156,7 +178,8 @@ export async function fetchTeamEventKeysCached(
       staleTime: EPA_STALE_TIME,
       retry: false,
       queryFn: async (): Promise<string[]> => {
-        const data = await tbaGet<unknown>(`/team/${teamKeyOf(team)}/events/${year}`);
+        const data = await tbaGet<unknown>(`/team/${teamKeyOf(team)}/events/${year}`)
+          .catch(emptyIfUnknown);
         if (!Array.isArray(data)) throw new Error('TBA team events unavailable');
         const keys: string[] = [];
         for (const event of data) {
@@ -169,8 +192,10 @@ export async function fetchTeamEventKeysCached(
         return keys;
       },
     });
-  } catch {
-    return queryClient.getQueryData<string[]>(queryKey) ?? [];
+  } catch (error) {
+    const retained = queryClient.getQueryData<string[]>(queryKey);
+    if (retained !== undefined) return retained;
+    throw error;
   }
 }
 
