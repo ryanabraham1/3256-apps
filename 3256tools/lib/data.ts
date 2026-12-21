@@ -1,5 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "./supabase";
+import { pacificDays } from "./format";
+import { allRows } from "./paged";
 import { DEFAULT_SETTINGS, type Battery, type BatteryEvent, type Settings } from "./types";
 import { computeHealth, groupEvents, type BatteryWithHealth } from "./health";
 
@@ -28,24 +30,23 @@ export async function getBatteryByName(name: string): Promise<Battery | null> {
 }
 
 export async function getEventsForBattery(batteryId: string): Promise<BatteryEvent[]> {
-  const { data, error } = await supabaseAdmin()
-    .from("battery_events")
-    .select("*")
-    .eq("battery_id", batteryId)
-    .order("occurred_at", { ascending: false });
-  if (error) throw error;
-  return (data ?? []) as BatteryEvent[];
+  return allRows<BatteryEvent>((from, to) =>
+    supabaseAdmin()
+      .from("battery_events")
+      .select("*")
+      .eq("battery_id", batteryId)
+      .order("occurred_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
 }
 
 /** Newest N events across all batteries (enough history for health scoring). */
 export async function getRecentEvents(limit = 5000): Promise<BatteryEvent[]> {
-  const { data, error } = await supabaseAdmin()
-    .from("battery_events")
-    .select("*")
-    .order("occurred_at", { ascending: false })
-    .limit(limit);
-  if (error) throw error;
-  return (data ?? []) as BatteryEvent[];
+  return allRows<BatteryEvent>(
+    (from, to) => supabaseAdmin().from("battery_events").select("*").order("occurred_at", { ascending: false }).order("id").range(from, to),
+    limit,
+  );
 }
 
 export interface AllEventsFilter {
@@ -57,22 +58,15 @@ export interface AllEventsFilter {
 }
 
 export async function getAllEvents(f: AllEventsFilter = {}): Promise<BatteryEvent[]> {
-  let q = supabaseAdmin()
-    .from("battery_events")
-    .select("*")
-    .order("occurred_at", { ascending: false })
-    .limit(f.limit ?? 500);
-  if (f.type) q = q.eq("type", f.type);
-  if (f.batteryId) q = q.eq("battery_id", f.batteryId);
-  if (f.from) q = q.gte("occurred_at", new Date(f.from).toISOString());
-  if (f.to) {
-    const end = new Date(f.to);
-    end.setDate(end.getDate() + 1);
-    q = q.lt("occurred_at", end.toISOString());
-  }
-  const { data, error } = await q;
-  if (error) throw error;
-  return (data ?? []) as BatteryEvent[];
+  const { start, end } = pacificDays(f.from, f.to);
+  return allRows<BatteryEvent>((from, to) => {
+    let q = supabaseAdmin().from("battery_events").select("*").order("occurred_at", { ascending: false }).order("id").range(from, to);
+    if (f.type) q = q.eq("type", f.type);
+    if (f.batteryId) q = q.eq("battery_id", f.batteryId);
+    if (start) q = q.gte("occurred_at", start);
+    if (end) q = q.lt("occurred_at", end);
+    return q;
+  }, f.limit ?? 500);
 }
 
 export interface BoardData {

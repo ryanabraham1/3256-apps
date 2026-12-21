@@ -128,7 +128,7 @@ export default async function Home() {
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 10);
 
-  const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const today = new Date().toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", weekday: "long", month: "long", day: "numeric" });
 
   return (
     <>
