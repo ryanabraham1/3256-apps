@@ -7,6 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 const setupState = vi.hoisted(() => ({
   activeEvent: '2026demo' as string | null,
   eventData: new Map<string, unknown>(),
+  eventsError: null as { message: string } | null,
   events: [
     { event_key: '2026casnv', name: 'Silicon Valley', is_active: true },
     { event_key: '2026caetb', name: 'East Bay', is_active: false },
@@ -70,7 +71,9 @@ vi.mock('@/lib/supabase', () => ({
       let eventKey: string | null = null;
       const resolve = (): unknown => {
         if (table === 'event' && eventKey == null) {
-          return { data: setupState.events, error: null };
+          return setupState.eventsError
+            ? { data: null, error: setupState.eventsError }
+            : { data: setupState.events, error: null };
         }
         return (
           setupState.eventData.get(`${table}:${eventKey ?? ''}`) ??
@@ -123,6 +126,7 @@ beforeEach(() => {
   store.team = DEFAULT_BASE_TEAM;
   setupState.activeEvent = '2026demo';
   setupState.eventData.clear();
+  setupState.eventsError = null;
 });
 
 describe('SetupTab', () => {
@@ -211,6 +215,40 @@ describe('SetupTab', () => {
     fireEvent.click(screen.getByTestId('setup-base-team-reset'));
     expect(getStoredBaseTeam()).toBe(DEFAULT_BASE_TEAM);
     expect(screen.getByTestId('setup-base-team-current').textContent).toContain('3256');
+  });
+
+  it('shows the new schedule after re-importing the event that is already active', async () => {
+    const row = { match_number: 1, red1: 1, red2: 2, red3: 3, blue1: 4, blue2: 5, blue3: 6 };
+    const oneMatch = { data: [{ ...row, match_key: '2026new_qm1' }], error: null };
+    setupState.activeEvent = '2026new'; // what the import stub reports
+    setupState.eventData.set('match:2026new', { data: [], error: null });
+    render(<SetupTab />, { wrapper });
+    const planner = await screen.findByTestId('planner-stub');
+    expect(planner).toHaveAttribute('data-matches', '');
+
+    setupState.eventData.set('match:2026new', oneMatch);
+    fireEvent.click(screen.getByTestId('import-stub'));
+    await waitFor(() => expect(planner).toHaveAttribute('data-matches', '2026new_qm1'));
+    // Same node: remounting would throw away an unpublished assignment draft.
+    expect(screen.getByTestId('planner-stub')).toBe(planner);
+  });
+
+  it('keeps the event list and says so when it cannot be reloaded', async () => {
+    render(<SetupTab />, { wrapper });
+    await screen.findByTestId('setup-switch-2026caetb');
+
+    setupState.eventsError = { message: 'Failed to fetch' };
+    fireEvent.click(screen.getByTestId('setup-switch-2026caetb'));
+    expect(await screen.findByTestId('setup-events-error')).toHaveTextContent('Failed to fetch');
+    expect(screen.getByTestId('setup-switch-2026caetb')).toBeInTheDocument();
+  });
+
+  it('does not claim there are no events when the first load fails', async () => {
+    setupState.eventsError = { message: 'Failed to fetch' };
+    render(<SetupTab />, { wrapper });
+    expect(await screen.findByTestId('setup-events-error')).toBeInTheDocument();
+    expect(screen.queryByText('No events imported yet.')).toBeNull();
+    expect(screen.getByLabelText('Active event')).toHaveValue('2026demo');
   });
 
   it('tells the planner which matches already have a result', async () => {
