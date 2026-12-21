@@ -111,6 +111,14 @@ describe('projectNextPlayoffMatch (bracket projection before TBA publishes)', ()
     expect(projectNextPlayoffMatch([won('2026evt_sf1m1', { winner: null })], 3256)).toBeNull();
   });
 
+  it('a replayed set counts by its last game, whatever order the rows come in', () => {
+    const tied = won('2026evt_sf3m1', { actual_blue_score: 90, winner: null });
+    const replay = won('2026evt_sf3m2', { match_number: 2 });
+    for (const rows of [[tied, replay], [replay, tied]]) {
+      expect(projectNextPlayoffMatch(rows, 3256)?.from).toEqual({ set: 3, outcome: 'win' });
+    }
+  });
+
   it('uses the latest decided set and picks up a published-but-empty destination row', () => {
     const empty = m({ match_key: '2026evt_sf11m1', comp_level: 'sf', scheduled_time: '2026-03-14T20:00:00Z' });
     const p = projectNextPlayoffMatch([won('2026evt_sf1m1'), won('2026evt_sf7m1'), empty], 3256);
