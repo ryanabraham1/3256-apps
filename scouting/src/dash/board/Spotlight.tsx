@@ -22,6 +22,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { formatTeam } from '@/lib/teamKey';
 import type { BoardEditor } from '@/dash/board/editor';
 import { useBoard } from '@/dash/board/useBoard';
 import { shapeRect } from '@/dash/board/model';
@@ -246,7 +247,7 @@ export function Spotlight({
     for (const t of interpretation.teams.slice(0, 4))
       chips.push(
         <Chip key={`t${t}`} tone="brand">
-          team {t}
+          team {formatTeam(t)}
         </Chip>,
       );
     for (const m of interpretation.matches.slice(0, 2))
