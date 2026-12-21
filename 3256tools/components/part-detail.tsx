@@ -15,7 +15,7 @@ import { fmtDateTime, timeAgo } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { Sheet } from "./sheet";
 import { DfmPill, FabablePill, IssueList, Outline, PersonChip } from "./parts-ui";
-import { ErrorText, Field, LengthInput, SubmitButton, UnitsToggle, useFabAction } from "./fab-ui";
+import { ErrorText, Field, LengthInput, SubmitButton, UnitsToggle, useChangedFields, useFabAction } from "./fab-ui";
 import { ConfirmButton } from "./confirm-button";
 
 const FILE_ICON: Record<string, string> = { dxf: "DXF", step: "STEP", stl: "STL", pdf: "PDF", image: "IMG", other: "FILE" };
@@ -475,11 +475,12 @@ function T({ name, label, value, placeholder }: { name: string; label: string; v
 
 function EditSheet({ open, onClose, part: p, units, need }: { open: boolean; onClose: () => void; part: FabPart; units: Units; need: number }) {
   const [note, setNote] = useState<string | null>(null);
-  const save = useFabAction(updatePart, (n) => (n ? setNote(n) : onClose()));
+  const { formRef, changed } = useChangedFields();
+  const save = useFabAction((fd: FormData) => updatePart(changed(fd)), (n) => (n ? setNote(n) : onClose()));
   const print = p.kind === "print";
   return (
     <Sheet open={open} onClose={onClose} eyebrow="Part" title="Edit">
-      <form className="flex flex-col gap-3" onSubmit={save.submit}>
+      <form ref={formRef} className="flex flex-col gap-3" onSubmit={save.submit}>
         <input type="hidden" name="id" value={p.id} />
         <T name="name" label="Part # / name" value={p.name} />
         <div className="grid grid-cols-2 gap-2">

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition, type DragEvent } from "react";
+import { useMemo, useOptimistic, useState, useTransition, type DragEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { addPart, assignPart, setPartStatus, updatePart } from "@/app/parts-actions";
 import { KIND_HINT, KIND_LABEL, PART_KINDS, trackerOf, type PartKind } from "@/lib/parts";
@@ -14,7 +14,7 @@ import { copyText, useContextMenu } from "./context-menu";
 import { Sheet } from "./sheet";
 import { Empty } from "./ui";
 import { Assignees, DfmPill, Outline, PersonChip } from "./parts-ui";
-import { ErrorText, Field, LengthInput, SubmitButton, useFabAction } from "./fab-ui";
+import { ErrorText, Field, LengthInput, noConnection, SubmitButton, useFabAction } from "./fab-ui";
 
 export interface BoardPart {
   id: string;
@@ -39,6 +39,8 @@ export interface BoardPart {
   dfm: { level: Level; unchecked: number; best: string | null };
   files: number;
 }
+
+const NOT_MOVED: Record<string, JobStatus> = {};
 
 export function PartsBoard({
   parts,
@@ -71,8 +73,8 @@ export function PartsBoard({
   const [open, setOpen] = useState<BoardPart | null>(null);
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  // moves show at once; the server catches up on refresh
-  const [moved, setMoved] = useState<Record<string, JobStatus>>({});
+  // moves show at once, until the save is done and `parts` has the real status
+  const [moved, setMoved] = useOptimistic(NOT_MOVED, (m, [id, status]: [string, JobStatus]) => ({ ...m, [id]: status }));
   const [, start] = useTransition();
   const bots = useMemo(() => [...new Set(parts.map((p) => p.bot).filter(Boolean))].sort(), [parts]);
 
@@ -111,22 +113,16 @@ export function PartsBoard({
 
   function move(p: BoardPart, status: JobStatus) {
     if (p.status === status) return;
-    setMoved((m) => ({ ...m, [p.id]: status }));
     setNotice(null);
     start(async () => {
+      setMoved([p.id, status]);
       const fd = new FormData();
       fd.set("id", p.id);
       fd.set("status", status);
       fd.set("by", person);
-      const r = await setPartStatus(fd);
-      if (!r.ok) {
-        setMoved((m) => {
-          const { [p.id]: _, ...rest } = m;
-          void _;
-          return rest;
-        });
-        setNotice(r.error);
-      } else if (r.data) setNotice(`${p.name}: ${r.data}`);
+      const r = await setPartStatus(fd).catch(noConnection);
+      if (!r.ok) setNotice(r.error);
+      else if (r.data) setNotice(`${p.name}: ${r.data}`);
     });
   }
 
@@ -158,6 +154,8 @@ export function PartsBoard({
   };
 
   const totalParts = parts.length;
+  // as it is now, not as it was when it was opened
+  const openPart = open && (parts.find((p) => p.id === open.id) ?? open);
 
   return (
     <>
@@ -273,7 +271,7 @@ export function PartsBoard({
         </>
       )}
 
-      <PartSheet part={open ? { ...open, status: moved[open.id] ?? open.status } : null} person={person} onClose={() => setOpen(null)} onMove={move} units={units} />
+      <PartSheet part={openPart ? { ...openPart, status: moved[openPart.id] ?? openPart.status } : null} person={person} onClose={() => setOpen(null)} onMove={move} units={units} />
       <AddPartSheet open={adding} onClose={() => setAdding(false)} kind={view === "all" ? "plate" : view} designs={designs} materials={materials} units={units} />
     </>
   );

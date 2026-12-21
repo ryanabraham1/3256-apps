@@ -1,9 +1,13 @@
 "use client";
 
-import { useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useCallback, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { FabResult } from "@/app/fab-actions";
-import { fmtLength, lengthInputValue, parseLength, UNITS_COOKIE, type Units } from "@/lib/units";
+import { changedFields } from "@/lib/parts";
+import { fmtLength, lengthIn, savedLength, typedLength, UNITS_COOKIE, type Units } from "@/lib/units";
+
+/** A save that never reached the server (the request itself failed). */
+export const noConnection = () => ({ ok: false as const, error: "Couldn't reach the server. Check your connection and try again." });
 
 /** Run a fab server action from a form (or a field map), with pending + error state. */
 export function useFabAction<T>(action: (fd: FormData) => Promise<FabResult<T>>, onOk?: (data: T | undefined) => void) {
@@ -13,7 +17,8 @@ export function useFabAction<T>(action: (fd: FormData) => Promise<FabResult<T>>,
   function send(fd: FormData) {
     setError(null);
     start(async () => {
-      const r = await action(fd);
+      // uncaught, a dropped connection swaps the whole page (and what was typed) for the error screen
+      const r = await action(fd).catch(noConnection);
       if (!r.ok) setError(r.error);
       else onOk?.(r.data);
     });
@@ -31,6 +36,19 @@ export function useFabAction<T>(action: (fd: FormData) => Promise<FabResult<T>>,
   }
 
   return { pending, error, submit, call, setError };
+}
+
+/**
+ * For a form that edits a part: `formRef` goes on the <form>, and `changed` cuts
+ * what it sends down to the fields edited since it opened.
+ */
+export function useChangedFields() {
+  const opened = useRef<FormData | null>(null);
+  const formRef = useCallback((el: HTMLFormElement | null) => {
+    opened.current = el && new FormData(el);
+  }, []);
+  const changed = useCallback((fd: FormData) => (opened.current ? changedFields(opened.current, fd) : fd), []);
+  return { formRef, changed };
 }
 
 export function ErrorText({ error }: { error: string | null }) {
@@ -87,8 +105,9 @@ export function LengthInput({
   onChange?: (mm: number | null) => void;
   autoFocus?: boolean;
 }) {
-  const [text, setText] = useState(() => lengthInputValue(defaultMm ?? null, units));
-  const mm = parseLength(text, units);
+  const [field, setField] = useState(() => savedLength(defaultMm, units));
+  // until it's typed in, `mm` is the saved length itself, not its rounded text
+  const { text, mm } = lengthIn(field, units);
   const other: Units = units === "in" ? "mm" : "in";
   return (
     <label className="block">
@@ -98,8 +117,9 @@ export function LengthInput({
           className="input mono pr-12"
           value={text}
           onChange={(e) => {
-            setText(e.target.value);
-            onChange?.(parseLength(e.target.value, units));
+            const typed = typedLength(e.target.value, units);
+            setField(typed);
+            onChange?.(typed.mm);
           }}
           placeholder={units === "in" ? "e.g. 27 1/2" : "e.g. 700"}
           autoComplete="off"

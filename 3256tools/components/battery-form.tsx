@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createBattery, deleteBattery, updateBattery } from "@/app/actions";
 import { STATES, STATE_LABEL, type Battery } from "@/lib/types";
 import { ConfirmButton } from "./confirm-button";
+import { noConnection } from "./fab-ui";
 
 export function BatteryForm({ battery }: { battery?: Battery }) {
   const router = useRouter();
@@ -17,7 +18,7 @@ export function BatteryForm({ battery }: { battery?: Battery }) {
     const fd = new FormData(e.currentTarget);
     setError(null);
     start(async () => {
-      const r = editing ? await updateBattery(battery.id, fd) : await createBattery(fd);
+      const r = await (editing ? updateBattery(battery.id, fd) : createBattery(fd)).catch(noConnection);
       if (!r.ok) {
         setError(r.error);
         return;
@@ -107,7 +108,7 @@ export function BatteryForm({ battery }: { battery?: Battery }) {
           message={`Delete ${battery.name} and all of its history? This can't be undone.`}
           onConfirm={() =>
             start(async () => {
-              const r = await deleteBattery(battery.id);
+              const r = await deleteBattery(battery.id).catch(noConnection);
               if (!r.ok) {
                 setError(r.error);
                 return;
