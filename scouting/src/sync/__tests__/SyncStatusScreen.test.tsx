@@ -1,7 +1,7 @@
 vi.mock('@/auth/useSession', () => ({ useSession: () => ({ scout: null, loading: false }), clearCachedScout: vi.fn() }));
 import 'fake-indexeddb/auto';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 // --- mock the globally active event resolver ---
@@ -16,7 +16,7 @@ const from = vi.fn();
 vi.mock('@/lib/supabase', () => ({ supabase: { from: (...a: unknown[]) => from(...a) } }));
 
 import SyncStatusScreen from '@/sync/SyncStatusScreen';
-import { db, saveMatchupNoteLocal } from '@/db/localStore';
+import { db, saveMatchupNoteLocal, writeBoardRecords } from '@/db/localStore';
 
 type Row = Record<string, unknown>;
 
@@ -46,6 +46,7 @@ function wireTables(assignments: Row[], reports: Row[], notes: Row[] = []) {
 beforeEach(async () => {
   await db.matchupNotes.clear();
   await db.strategyCanvas.clear();
+  await db.boardRecords.clear();
   useActiveEventMock.mockReset();
   from.mockReset();
   useActiveEventMock.mockReturnValue({
@@ -55,6 +56,8 @@ beforeEach(async () => {
   });
   wireTables([], []);
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('SyncStatusScreen', () => {
   it('renders the screen container', async () => {
@@ -139,6 +142,59 @@ describe('SyncStatusScreen', () => {
     // the missing assigned target is surfaced
     expect(row).toHaveTextContent(/missing/i);
     expect(row).toHaveTextContent('1678');
+  });
+
+  it.each(['assignment', 'match_scouting_report'])(
+    'says coverage could not load when the %s read fails, and recovers on reconnect',
+    async (broken) => {
+      const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      const assignments = [{ match_key: 'qm2', target_team_number: 254, scout_id: 's1' }];
+      from.mockImplementation((t: string) => {
+        const chain = tableMock(t === 'assignment' ? assignments : []);
+        if (t !== broken) return chain;
+        return {
+          ...chain,
+          select: () => ({
+            eq: () => {
+              const failed = Promise.resolve({ data: null, error: { message: 'Failed to fetch' } });
+              return Object.assign(failed, { eq: () => failed });
+            },
+          }),
+        };
+      });
+      render(
+        <MemoryRouter>
+          <SyncStatusScreen />
+        </MemoryRouter>,
+      );
+      expect(await screen.findByTestId('sync-coverage-failed')).toBeInTheDocument();
+      expect(screen.queryByText(/missing/i)).toBeNull();
+
+      wireTables(assignments, []);
+      onLine.mockReturnValue(true);
+      act(() => void window.dispatchEvent(new Event('online')));
+      expect(await screen.findByTestId('sync-match-qm2')).toHaveTextContent('0/1');
+      expect(screen.queryByTestId('sync-coverage-failed')).toBeNull();
+    },
+  );
+
+  it('lists failed board items as one entry, with retry and discard', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const rows = ['a', 'b'].map((id) => ({ id, data: { id }, deleted: false }));
+    await writeBoardRecords('2026demo', rows, 'error');
+    render(
+      <MemoryRouter>
+        <SyncStatusScreen />
+      </MemoryRouter>,
+    );
+    const entry = await screen.findByTestId('local-outbox-deadletter');
+    expect(entry).toHaveTextContent("Ryan's Board · 2026demo · 2 items");
+    expect(screen.queryByTestId('local-outbox-fix')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('sync-summary-failed')).toHaveTextContent('1'));
+
+    fireEvent.click(screen.getByTestId('local-outbox-retry'));
+    await waitFor(() => expect(screen.queryByTestId('local-outbox-deadletter')).toBeNull());
+    expect((await db.boardRecords.toArray()).map((r) => r.syncState)).toEqual(['dirty', 'dirty']);
   });
 
   it('inspects and explicitly chooses between local/server conflict versions', async () => {
