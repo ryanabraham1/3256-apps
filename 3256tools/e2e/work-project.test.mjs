@@ -162,3 +162,81 @@ test("Work updates: the author can delete their own update and an admin can dele
     await db.from("work_items").delete().eq("id", mate.id);
   }
 });
+
+test("Work: a half-finished edit saves nothing, and a teammate's edit isn't undone", async () => {
+  const { baseUrl } = e2eEnv();
+  const TASK = "e2e00000-0000-4000-8000-0000000000a3";
+  const browser = await chromium.launch({ executablePath: process.env.BROWSER_CHECK_CHROMIUM || undefined });
+  try {
+    const context = await browser.newContext({ viewport: { width: 1210, height: 916 } });
+    await context.addCookies(await testUserCookies());
+    const page = await context.newPage();
+    // Saves are answered here, so nothing is stored; `refuse` turns the next one down, which makes Work re-read.
+    const saves = [];
+    let refuse = null;
+    await page.route("**/api/work/save", async (route) => {
+      const waiting = refuse;
+      refuse = null;
+      if (waiting) {
+        await waiting;
+        return route.fulfill({ json: { ok: false, error: "E2E refused" } });
+      }
+      saves.push(...route.request().postDataJSON().changes.map((c) => c.data));
+      return route.fulfill({ json: { ok: true, items: [] } });
+    });
+    await page.goto(`${baseUrl}/work/issues/${TASK}`);
+    const heading = page.getByRole("heading", { name: "E2E check roller clearance" });
+    await heading.waitFor();
+    const task = (await (await context.request.get(`${baseUrl}/api/work/snapshot`)).json()).items.find((i) => i.id === TASK);
+
+    // A year is only saved once it's all there, and never as the year 26.
+    const due = page.getByLabel("Due date", { exact: true }).and(page.locator("input"));
+    await due.click({ position: { x: 14, y: 14 } });
+    await page.keyboard.type("01042");
+    await page.waitForTimeout(1000);
+    assert.deepEqual(saves, []);
+    await page.keyboard.type("027");
+    await page.waitForTimeout(1000);
+    assert.deepEqual(saves.splice(0), [{ due: "2027-01-04" }]);
+
+    // Picking the project the task is already in changes nothing (it used to clear the milestone).
+    await page.getByRole("button", { name: "Project: E2E intake project" }).click();
+    await page.getByRole("dialog", { name: "Choose project" }).getByRole("button", { name: "E2E intake project" }).click();
+    await page.waitForTimeout(300);
+    assert.deepEqual(saves, []);
+
+    // A teammate's description arrives while the editor is open; leaving it untouched keeps theirs.
+    let release;
+    refuse = new Promise((resolve) => (release = resolve));
+    await page.getByRole("button", { name: /^Priority:/ }).click();
+    await page.getByRole("dialog", { name: "Choose priority" }).getByRole("button", { name: "Urgent" }).click();
+    await page.route("**/api/work/snapshot*", async (route) => {
+      const body = await (await route.fetch()).json();
+      const theirs = { ...task, revision: task.revision + 1, data: { ...task.data, description: "From a teammate" } };
+      return route.fulfill({ json: { ...body, items: [...body.items.filter((i) => i.id !== TASK), theirs] } });
+    });
+    await page.getByRole("button", { name: "Edit description" }).click();
+    const read = page.waitForResponse("**/api/work/snapshot*");
+    release();
+    await (await read).finished();
+    await page.waitForTimeout(300);
+    await heading.click();
+    await page.getByRole("textbox", { name: "Title" }).press("Escape");
+    await page.getByText("From a teammate").waitFor();
+    assert.deepEqual(saves, []);
+
+    // A saved view keeps the filters it was made from.
+    await page.goto(`${baseUrl}/work/issues`);
+    await page.locator(".work-inline-search").fill("roller");
+    await page.getByRole("button", { name: "Saved views", exact: true }).click();
+    await page.getByRole("button", { name: "New view" }).first().click();
+    const form = page.getByRole("form", { name: "Save a view" });
+    await form.getByRole("textbox").fill("E2E rollers");
+    await form.getByRole("button", { name: "Save view" }).click();
+    await form.waitFor({ state: "detached" });
+    assert.equal(saves.length, 1);
+    assert.equal(saves[0].filter.query, "roller");
+  } finally {
+    await browser.close();
+  }
+});

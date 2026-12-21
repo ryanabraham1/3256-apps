@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { done, type WorkData, type WorkItem } from "@/lib/work";
+import { formEdits } from "@/lib/work-store";
 import { Icon } from "./icons";
 
 export type MilestoneActions = {
@@ -76,7 +77,8 @@ export function useMilestoneMenu(actions: MilestoneActions) {
       <button role="menuitem" className="danger" disabled={readOnly} onClick={() => run(() => actions.onTrash(m))}><Icon name="trash" size={14} />Delete milestone</button>
     </div>}
     {editing && <MilestonePopover key={editing.milestone.id} milestone={editing.milestone} x={editing.x} y={editing.y} disabled={readOnly} onClose={() => setEditing(null)} onSave={(title, due) => {
-      actions.onSave(editing.milestone, { title, data: { due } });
+      const edits = formEdits(editing.milestone, title, { due });
+      if (edits) actions.onSave(editing.milestone, edits);
       setEditing(null);
     }} onTrash={() => { actions.onTrash(editing.milestone); setEditing(null); }} />}
   </>;

@@ -55,28 +55,73 @@ export function canRebase(change: WorkChange, base: WorkItem | undefined, fresh:
   return Object.keys(change.data ?? {}).every((k) => JSON.stringify(before[k]) === JSON.stringify(after[k]));
 }
 
-/** Only the properties a form actually changed, so saving it can't undo a teammate's edit to the others. */
+/** Only the properties a form actually changed, so saving it can't undo a teammate's edit to the others. An empty field is the same as an unset one. */
 export function changedData(next: WorkData, previous: WorkData): WorkData {
   const before = previous as Record<string, unknown>;
   return Object.fromEntries(
-    Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k])),
+    Object.entries(next).filter(([k, v]) => JSON.stringify(v ?? "") !== JSON.stringify(before[k] ?? "")),
   ) as WorkData;
+}
+
+/** What an edit form changed on the item it was opened on, title included; null when nothing did. */
+export function formEdits(item: WorkItem, title: string, data: WorkData): { title?: string; data?: WorkData } | null {
+  const renamed = title.trim() !== item.title;
+  const edits = changedData(data, item.data);
+  const edited = Object.keys(edits).length > 0;
+  if (!renamed && !edited) return null;
+  return { ...(renamed ? { title } : {}), ...(edited ? { data: edits } : {}) };
+}
+
+/**
+ * The rows a save produced, found in a fresh read, or null when it isn't there. `known` holds the ids
+ * from before the save, so a new item is never mistaken for an older one with the same title.
+ */
+export function savedRows(changes: WorkChange[], known: Set<string>, items: WorkItem[]): WorkItem[] | null {
+  const seen = new Set(known);
+  const found: WorkItem[] = [];
+  for (const c of changes) {
+    const row = items.find((i) =>
+      c.id ? i.id === c.id : !seen.has(i.id) && i.kind === c.kind && i.title === c.title?.trim(),
+    );
+    if (!row) return null;
+    if (c.id) {
+      if (c.title !== undefined && c.title.trim() !== row.title) return null;
+      if (c.archived !== undefined && c.archived !== row.archived) return null;
+      if (c.deleted !== undefined && c.deleted !== !!row.deleted_at) return null;
+      if (Object.values(changedData(c.data ?? {}, row.data)).some((v) => v !== undefined)) return null;
+    }
+    seen.add(row.id);
+    found.push(row);
+  }
+  return found;
 }
 
 export type SaveResult = { ok: true; items: WorkItem[] } | { ok: false; error: string };
 /** What the server action answers; `current` carries the newer rows when a teammate saved first. */
 export type SaveReply = SaveResult | { ok: false; error: string; current?: WorkItem[] };
 
+/** A save with no answer after this long is given up on, so it can't hold up the ones behind it. */
+export const SAVE_TIMEOUT_MS = 20_000;
+
 /**
  * Sends saves to the server one at a time, each against the newest revision this browser has seen,
  * so edits made in quick succession never reject each other.
+ *
+ * A save that gets no answer (timed out, or the connection dropped) may still have reached the
+ * server. It is never sent again, which could add a second copy; the workspace is re-read instead,
+ * and the save counts as done if it's there.
  */
 export function createSaveQueue(options: {
-  send: (changes: (WorkChange & { revision?: number })[]) => Promise<SaveReply>;
+  send: (changes: (WorkChange & { revision?: number })[], signal: AbortSignal) => Promise<SaveReply>;
   /** The row as the latest page snapshot has it. */
   snapshot: (id: string) => WorkItem | undefined;
   /** Every row the server has handed back so far, after each reply. */
   onRows: (rows: Map<string, WorkItem>) => void;
+  /** The ids of every row in the latest page snapshot. */
+  ids?: () => string[];
+  /** Re-reads the workspace; null when that fails. */
+  read?: () => Promise<WorkItem[] | null>;
+  timeoutMs?: number;
 }) {
   const rows = new Map<string, WorkItem>();
   let last: Promise<unknown> = Promise.resolve();
@@ -93,10 +138,24 @@ export function createSaveQueue(options: {
     options.onRows(rows);
   };
   const send = async (changes: WorkChange[]): Promise<SaveReply> => {
+    const known = new Set([...(options.ids?.() ?? []), ...rows.keys()]);
     try {
-      return await options.send(changes.map((c) => (c.id ? { ...c, revision: newest(c.id)?.revision } : c)));
+      return await options.send(
+        changes.map((c) => (c.id ? { ...c, revision: newest(c.id)?.revision } : c)),
+        AbortSignal.timeout(options.timeoutMs ?? SAVE_TIMEOUT_MS),
+      );
     } catch {
-      return { ok: false, error: "Couldn't reach the server. Check your connection and try again." };
+      const now = await options.read?.();
+      const saved = now && savedRows(changes, known, now);
+      if (saved) return { ok: true, items: saved };
+      // Later edits to the same items go on top of what's really there.
+      if (now) accept(now.filter((i) => changes.some((c) => c.id === i.id)));
+      return {
+        ok: false,
+        error: changes.every((c) => c.id)
+          ? "Couldn't reach the server, so this may not have saved. Check your connection and try again."
+          : "Couldn't reach the server. Check whether this was added before trying again.",
+      };
     }
   };
   async function run(changes: WorkChange[]): Promise<SaveResult> {
