@@ -231,13 +231,22 @@ export function milestoneProgress(milestone: WorkItem, items: WorkItem[]) {
 export function today() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
 }
+/** A due date as it's written, or the day a timestamp fell on in the team's timezone. */
 export function dateLabel(date?: string) {
   return date
-    ? new Date(`${date.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", {
+    ? new Date(date.length > 10 ? date : `${date}T12:00:00Z`).toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",
+        timeZone: "America/Los_Angeles",
       })
     : "No date";
+}
+/**
+ * Whether a date's year makes sense for the team. Date fields read a typed "26" as the year 0026, and
+ * a weekly task or a timeline starting there runs for 2,000 years.
+ */
+export function plausibleDate(date: string) {
+  return date >= "2000-01-01" && date <= "2100-12-31";
 }
 export function validateWorkInput(
   kind: unknown,
@@ -328,6 +337,9 @@ export function validateWorkInput(
           new Date(`${d[k]}T12:00:00Z`).toISOString().slice(0, 10) !== d[k])
       )
         throw new Error(`Invalid ${k} date.`);
+      // An item already holding an odd date can still be edited.
+      if (d[k] !== "" && d[k] !== existing[k as "due" | "start"] && !plausibleDate(d[k] as string))
+        throw new Error("Choose a date between 2000 and 2100.");
       data[k] = d[k];
     }
   // Cross-field rules judge the result of the change, but only when it touches those fields.
@@ -413,6 +425,8 @@ export function validateWorkInput(
   }
   if (("recurrence" in data || "due" in data) && merged().recurrence && !merged().due)
     throw new Error("Set a due date for a recurring task.");
+  if (data.recurrence && data.recurrence !== existing.recurrence && !plausibleDate(merged().due!))
+    throw new Error("Correct the due date before making this task repeat.");
   return {
     kind: kind as WorkKind,
     title: title.trim(),

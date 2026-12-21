@@ -4,6 +4,7 @@ import {
   KIND_NAMES,
   PRIORITIES,
   STATUSES,
+  plausibleDate,
   uniqueStatuses,
   type WorkData,
   type WorkItem,
@@ -81,7 +82,10 @@ export function Field({
     </div>
   );
 }
-/** Saves once the field is finished (blur, Enter, or a picked date) instead of on every keystroke. */
+/**
+ * Saves once the field is finished (blur, Enter, or a picked date) instead of on every keystroke.
+ * A date left half filled in goes back to what it was.
+ */
 export function CommitInput({
   value,
   onCommit,
@@ -106,6 +110,7 @@ export function CommitInput({
     setDraft(null);
     if (next !== value) onCommit(next);
   }
+  const finish = (input: HTMLInputElement) => commit(input.validity.badInput ? value : input.value);
   return (
     <input
       {...rest}
@@ -114,18 +119,20 @@ export function CommitInput({
       onChange={(e) => {
         draftRef.current = e.target.value;
         setDraft(e.target.value);
-        // A date picked from the calendar saves after a short pause; typed digits keep the field open.
+        // A date picked from the calendar saves after a short pause. While a year is being typed the
+        // field holds 0002, 0020, 0202, and a part cleared to retype it holds nothing, so those wait.
         if (rest.type === "date") {
           const next = e.target.value;
           if (timer.current) clearTimeout(timer.current);
-          timer.current = setTimeout(() => commit(next), 700);
+          if (next ? plausibleDate(next) : !e.target.validity.badInput)
+            timer.current = setTimeout(() => commit(next), 700);
         }
       }}
-      onBlur={(e) => commit(e.target.value)}
+      onBlur={(e) => finish(e.target)}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
-          commit(e.currentTarget.value);
+          finish(e.currentTarget);
         }
       }}
     />
