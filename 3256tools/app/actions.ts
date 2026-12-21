@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabase";
-import { requireWorkUser, workAuthClient } from "@/lib/work-auth";
+import { requireWorkUser, SIGN_IN_FIRST, workAuthClient } from "@/lib/work-auth";
 import { irTierFor, statusForTier } from "@/lib/health";
-import { changeBatteryState } from "@/lib/battery-state";
+import { changeBatteryState, madeAt } from "@/lib/battery-state";
+import { fromPacific } from "@/lib/format";
 import {
   DEFAULT_SETTINGS,
   type Battery,
@@ -24,7 +25,8 @@ import {
   type UsageData,
 } from "@/lib/types";
 
-type Result<T = void> = { ok: true; data?: T } | { ok: false; error: string };
+/** `retry`: signed out, or the database was briefly unreachable, so the same change can work later. */
+type Result<T = void> = { ok: true; data?: T } | { ok: false; error: string; retry?: boolean };
 
 async function guard() {
   await requireWorkUser(true);
@@ -39,35 +41,50 @@ async function loadSettings(): Promise<Settings> {
   return { ...DEFAULT_SETTINGS, ...((data as Partial<Settings>) ?? {}) };
 }
 
-/** Write a state_change event and update the battery row in one go. */
-async function setState(b: Battery, to: BatteryState, now = new Date().toISOString()) {
-  if (b.state === to) return;
-  await insertEvent(b.id, "state_change", { from: b.state, to }, now);
-  const { error } = await supabaseAdmin().from("batteries").update({ state: to, state_changed_at: now }).eq("id", b.id);
-  if (error) throw error;
-}
-
-/** Off the robot → straight onto the charger: state change + open charge event. */
-async function startCharging(b: Battery, now = new Date().toISOString()) {
-  if (b.state === "charging") return;
-  await setState(b, "charging", now);
-  await insertEvent(b.id, "charge", { started_at: now }, now);
-}
-
 async function loadBattery(id: string): Promise<Battery> {
-  const { data, error } = await supabaseAdmin().from("batteries").select("*").eq("id", id).single();
-  if (error || !data) throw new Error("Battery not found");
+  const { data, error } = await supabaseAdmin().from("batteries").select("*").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("Battery not found");
   return data as Battery;
 }
 
+/** One more cycle on a battery, without losing one that's counted at the same moment. */
+async function addCycle(batteryId: string) {
+  for (let tries = 0; tries < 5; tries++) {
+    const { cycle_count } = await loadBattery(batteryId);
+    const { data, error } = await supabaseAdmin()
+      .from("batteries")
+      .update({ cycle_count: cycle_count + 1 })
+      .eq("id", batteryId)
+      .eq("cycle_count", cycle_count)
+      .select("id");
+    if (error) throw error;
+    if (data.length) return;
+  }
+  throw new Error("other people are changing this battery");
+}
+
 async function insertEvent(batteryId: string, type: string, data: Record<string, unknown>, occurredAt?: string) {
-  const { error } = await supabaseAdmin().from("battery_events").insert({
-    battery_id: batteryId,
-    type,
-    data,
-    occurred_at: occurredAt ?? new Date().toISOString(),
-  });
+  await insertEvents(batteryId, [{ type, data }], occurredAt);
+}
+/** Saves all of them or none. */
+async function insertEvents(batteryId: string, events: { type: string; data: object }[], occurredAt = new Date().toISOString()) {
+  const { error } = await supabaseAdmin()
+    .from("battery_events")
+    .insert(events.map((e) => ({ battery_id: batteryId, ...e, occurred_at: occurredAt })));
   if (error) throw error;
+}
+
+/**
+ * Moves a battery once its reading is saved, unless it has been moved again since `at`. A failure is
+ * reported but never retried by the offline queue, which would save the reading a second time.
+ */
+async function thenMove(b: Battery, to: BatteryState, at: string) {
+  try {
+    await changeBatteryState(b.id, to, { at });
+  } catch (e) {
+    throw new Error(`Saved, but ${b.name} wasn't moved (${messageOf(e)}). Move it by hand.`);
+  }
 }
 
 function num(v: FormDataEntryValue | null | undefined): number | undefined {
@@ -90,10 +107,25 @@ function str(v: FormDataEntryValue | null | undefined): string | undefined {
   return s === "" ? undefined : s;
 }
 
+/** When this form was filled in: now, unless it waited in the offline queue (components/offline.tsx). */
+const formTime = (form: FormData) => madeAt(num(form.get("queued_ms_ago")));
+
+function messageOf(e: unknown): string {
+  if (isTemporary(e)) return "The database didn't answer. Try again in a minute.";
+  return e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String(e.message) : String(e);
+}
+/** A database error that isn't about the change itself: no answer (no code), no connection, overloaded or restarting. */
+function isTemporary(e: unknown): boolean {
+  if (e instanceof Error || typeof e !== "object" || !e) return false;
+  return /^$|^(08|40|53|57)|^PGRST00/.test(String((e as { code?: string }).code ?? ""));
+}
 function wrap<T>(fn: () => Promise<T>): Promise<Result<T>> {
   return fn()
     .then((data) => ({ ok: true as const, data }))
-    .catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }));
+    .catch((e: unknown) => {
+      const error = messageOf(e);
+      return { ok: false as const, error, ...(error === SIGN_IN_FIRST || isTemporary(e) ? { retry: true } : {}) };
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -104,11 +136,12 @@ function wrap<T>(fn: () => Promise<T>): Promise<Result<T>> {
 export async function moveState(
   batteryId: string,
   to: BatteryState,
-  opts: { restingVoltage?: number; charger?: string } = {},
+  { queuedMsAgo, ...opts }: { restingVoltage?: number; charger?: string; queuedMsAgo?: number } = {},
 ): Promise<Result> {
   return wrap(async () => {
     await guard();
-    await changeBatteryState(batteryId, to, opts);
+    if (!(await changeBatteryState(batteryId, to, { ...opts, at: madeAt(queuedMsAgo) })))
+      throw new Error("Someone moved the battery again after that, so it stays where they put it.");
     refresh();
   });
 }
@@ -117,14 +150,18 @@ export async function moveState(
 export async function moveStateForm(batteryId: string, form: FormData): Promise<Result> {
   const to = str(form.get("to")) as BatteryState | undefined;
   if (!to) return { ok: false, error: "Missing state" };
-  return moveState(batteryId, to, { restingVoltage: num(form.get("resting_voltage")), charger: str(form.get("charger")) });
+  return moveState(batteryId, to, {
+    restingVoltage: num(form.get("resting_voltage")),
+    charger: str(form.get("charger")),
+    queuedMsAgo: num(form.get("queued_ms_ago")),
+  });
 }
 
 /** FormData flavour of setStatus for the offline outbox. */
 export async function setStatusForm(batteryId: string, form: FormData): Promise<Result> {
   const to = str(form.get("to")) as BatteryStatus | undefined;
   if (!to) return { ok: false, error: "Missing status" };
-  return setStatus(batteryId, to, str(form.get("reason")));
+  return setStatus(batteryId, to, str(form.get("reason")), num(form.get("queued_ms_ago")));
 }
 
 // ---------------------------------------------------------------------------
@@ -153,9 +190,10 @@ export async function logUsage(batteryId: string, form: FormData): Promise<Resul
       const v = num(form.get(k));
       if (v !== undefined) data[k] = v;
     }
-    await insertEvent(b.id, "usage", data as unknown as Record<string, unknown>);
+    const at = formTime(form);
+    await insertEvent(b.id, "usage", data as unknown as Record<string, unknown>, at);
     // Coming off the robot → charging
-    if (b.state === "in_robot" && form.get("stay") !== "1") await startCharging(b);
+    if (b.state === "in_robot" && form.get("stay") !== "1") await thenMove(b, "charging", at);
     refresh();
   });
 }
@@ -205,9 +243,9 @@ export async function logPreMatch(batteryId: string, form: FormData): Promise<Re
     if (ml) data.match_label = ml;
     // Same timestamp for the reading and the state change so the post-match
     // lookup (readings since the battery went in) always finds this one.
-    const now = new Date().toISOString();
+    const now = formTime(form);
     await insertEvent(b.id, "beak_test", data as unknown as Record<string, unknown>, now);
-    if (form.get("move") !== "0") await setState(b, "in_robot", now);
+    if (form.get("move") !== "0") await thenMove(b, "in_robot", now);
     refresh();
     return beakResult(b, data);
   });
@@ -230,6 +268,7 @@ export async function logPostMatch(batteryId: string, form: FormData): Promise<R
     const ml = str(form.get("match_label"));
     if (ml) beak.match_label = ml;
 
+    const now = formTime(form);
     // Latest pre-match reading since this battery went into the robot.
     const { data: pre } = await supabaseAdmin()
       .from("battery_events")
@@ -239,13 +278,12 @@ export async function logPostMatch(batteryId: string, form: FormData): Promise<R
       .eq("data->>phase", "pre_match")
       // A minute of slack: the pre-match reading may have been logged just before the move.
       .gte("occurred_at", b.state === "in_robot" ? new Date(Date.parse(b.state_changed_at) - 60_000).toISOString() : new Date(0).toISOString())
+      .lte("occurred_at", now)
       .order("occurred_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     const preData = pre ? (pre.data as unknown as BeakTestData) : null;
 
-    const now = new Date().toISOString();
-    await insertEvent(b.id, "beak_test", beak as unknown as Record<string, unknown>, now);
     const usage: UsageData = {
       context: (str(form.get("context")) as UsageData["context"]) ?? "match",
       driver_rating: rating,
@@ -260,8 +298,8 @@ export async function logPostMatch(batteryId: string, form: FormData): Promise<R
       if (preData.charge_pct !== undefined) usage.charge_pct_before = preData.charge_pct;
       if (pre?.occurred_at) usage.duration_min = Math.max(1, Math.round((Date.parse(now) - Date.parse(pre.occurred_at)) / 60_000));
     }
-    await insertEvent(b.id, "usage", usage as unknown as Record<string, unknown>, now);
-    if (b.state === "in_robot" || b.state === "ready") await startCharging(b, now);
+    await insertEvents(b.id, [{ type: "beak_test", data: beak }, { type: "usage", data: usage }], now);
+    if (b.state === "in_robot" || b.state === "ready") await thenMove(b, "charging", now);
     refresh();
     return beakResult(b, beak);
   });
@@ -279,7 +317,7 @@ export async function logLoadTest(batteryId: string, form: FormData): Promise<Re
     if (ov !== undefined) data.open_voltage = ov;
     const n = str(form.get("notes"));
     if (n) data.notes = n;
-    await insertEvent(batteryId, "load_test", data as unknown as Record<string, unknown>);
+    await insertEvent(batteryId, "load_test", data as unknown as Record<string, unknown>, formTime(form));
     const settings = await loadSettings();
     refresh();
     return { pass: held && lv >= settings.load_test_min_v };
@@ -291,7 +329,7 @@ export async function logBeak(batteryId: string, form: FormData): Promise<Result
     await guard();
     const b = await loadBattery(batteryId);
     const data = beakFromForm(form);
-    await insertEvent(b.id, "beak_test", data as unknown as Record<string, unknown>);
+    await insertEvent(b.id, "beak_test", data as unknown as Record<string, unknown>, formTime(form));
     refresh();
     return beakResult(b, data);
   });
@@ -319,7 +357,7 @@ export async function logCba(batteryId: string, form: FormData): Promise<Result>
     if (dur !== undefined) data.duration_min = dur;
     const n = str(form.get("notes"));
     if (n) data.notes = n;
-    await insertEvent(batteryId, "cba_test", data as unknown as Record<string, unknown>);
+    await insertEvent(batteryId, "cba_test", data as unknown as Record<string, unknown>, formTime(form));
     refresh();
   });
 }
@@ -334,8 +372,9 @@ export async function logIncident(batteryId: string, form: FormData): Promise<Re
     };
     const ml = str(form.get("match_label"));
     if (ml) data.match_label = ml;
-    await insertEvent(b.id, "incident", data as unknown as Record<string, unknown>);
-    if (form.get("flag") !== "0") await setState(b, "needs_attention");
+    const at = formTime(form);
+    await insertEvent(b.id, "incident", data as unknown as Record<string, unknown>, at);
+    if (form.get("flag") !== "0") await thenMove(b, "needs_attention", at);
     refresh();
   });
 }
@@ -345,9 +384,16 @@ export async function addNote(batteryId: string, form: FormData): Promise<Result
     await guard();
     const text = str(form.get("text"));
     if (!text) throw new Error("Note is empty");
-    await insertEvent(batteryId, "note", { text });
+    await insertEvent(batteryId, "note", { text }, formTime(form));
     refresh();
   });
+}
+
+/** A charge time from the form: an exact time from the browser, or a bare clock time, which is Pacific. */
+function chargeTime(v: string): string {
+  const iso = fromPacific(v) ?? (Number.isNaN(Date.parse(v)) ? null : new Date(v).toISOString());
+  if (!iso) throw new Error("Couldn't read the charge times");
+  return iso;
 }
 
 /** Manual charge log (e.g. charged on a charger not tracked via state). */
@@ -357,17 +403,23 @@ export async function logCharge(batteryId: string, form: FormData): Promise<Resu
     const started = str(form.get("started_at"));
     const ended = str(form.get("ended_at"));
     if (!started) throw new Error("Start time is required");
-    const data: Record<string, unknown> = { started_at: new Date(started).toISOString() };
-    if (ended) data.ended_at = new Date(ended).toISOString();
+    const startedAt = chargeTime(started);
+    const data: Record<string, unknown> = { started_at: startedAt };
+    if (ended) {
+      const endedAt = chargeTime(ended);
+      if (endedAt < startedAt) throw new Error("The charge ends before it starts. Check the times.");
+      data.ended_at = endedAt;
+    }
     const c = str(form.get("charger"));
     if (c) data.charger = c;
     const rv = num(form.get("resting_voltage_after"));
     if (rv !== undefined) data.resting_voltage_after = rv;
-    await insertEvent(batteryId, "charge", data, data.started_at as string);
-    if (ended && form.get("count_cycle") === "1") {
-      const b = await loadBattery(batteryId);
-      await supabaseAdmin().from("batteries").update({ cycle_count: b.cycle_count + 1 }).eq("id", b.id);
-    }
+    await insertEvent(batteryId, "charge", data, startedAt);
+    if (ended && form.get("count_cycle") === "1")
+      await addCycle(batteryId).catch((e: unknown) => {
+        // Not worth a retry, which would log the charge twice.
+        throw new Error(`The charge is logged, but its cycle wasn't counted (${messageOf(e)}). Add it under Edit.`);
+      });
     refresh();
   });
 }
@@ -427,14 +479,14 @@ export async function updateBattery(batteryId: string, form: FormData): Promise<
   });
 }
 
-export async function setStatus(batteryId: string, to: BatteryStatus, reason?: string): Promise<Result> {
+export async function setStatus(batteryId: string, to: BatteryStatus, reason?: string, queuedMsAgo?: number): Promise<Result> {
   return wrap(async () => {
     await guard();
     const b = await loadBattery(batteryId);
     if (b.status === to) return;
     const data: Record<string, unknown> = { from: b.status, to };
     if (reason) data.reason = reason;
-    await insertEvent(b.id, "status_change", data);
+    await insertEvent(b.id, "status_change", data, madeAt(queuedMsAgo));
     const { error } = await supabaseAdmin()
       .from("batteries")
       .update({ status: to, retired_reason: to === "retired" ? reason ?? null : null })

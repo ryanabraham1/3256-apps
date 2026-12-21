@@ -1,11 +1,12 @@
 import { Suspense } from "react";
 import { getBoardData } from "@/lib/data";
+import { requirePageUser } from "@/lib/work-auth";
 import { Board } from "@/components/board";
 
 export const dynamic = "force-dynamic";
 
 export default async function BoardPage() {
-  const { items, settings } = await getBoardData();
+  const [, { items, settings }] = await Promise.all([requirePageUser(), getBoardData()]);
   return (
     <>
       <div className="mb-4 flex items-end justify-between gap-3">

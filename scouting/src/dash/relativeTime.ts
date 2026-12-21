@@ -25,7 +25,7 @@ export function relativeTime(iso: string | null, nowMs: number): string {
   if (d < HOUR) return `${Math.floor(d / MIN)}m ago`;
   if (d < DAY) {
     const h = Math.floor(d / HOUR);
-    const m = Math.round((d - h * HOUR) / MIN);
+    const m = Math.floor((d - h * HOUR) / MIN);
     return m ? `${h}h ${m}m ago` : `${h}h ago`;
   }
   return `${Math.floor(d / DAY)}d ago`;

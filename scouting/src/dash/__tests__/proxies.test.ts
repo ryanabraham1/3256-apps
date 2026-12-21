@@ -57,6 +57,11 @@ describe('proxies', () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ error: 'boom' }, 500)));
       await expect(tbaGet('/event/x/rankings')).rejects.toThrow();
     });
+
+    it('carries the HTTP status so an unknown key can be told from an outage', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ Error: 'no such event' }, 404)));
+      await expect(tbaGet('/event/2026demo/matches')).rejects.toMatchObject({ status: 404 });
+    });
   });
 
   describe('match13Season', () => {

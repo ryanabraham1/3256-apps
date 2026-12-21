@@ -20,8 +20,11 @@ import { QrCode, RefreshCw, ScanLine, Wifi, WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getSyncQueue, listDeadLetters, requeueReport, deleteReport } from '@/db/localStore';
 import {
+  discardBoardDeadLetters,
   getMatchupSyncQueue,
   getStrategyCanvasSyncQueue,
+  listBoardDeadLetters,
+  requeueBoardDeadLetters,
 } from '@/db/localStore';
 import {
   getPitSyncQueue,
@@ -46,7 +49,7 @@ interface LocalDeadLetter {
   id: string;
   label: string;
   error: string | null;
-  kind: 'match' | 'pit';
+  kind: 'match' | 'pit' | 'board';
 }
 
 /**
@@ -81,13 +84,14 @@ function LocalOutbox(): JSX.Element {
   const [confirmDiscard, setConfirmDiscard] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const [mq, pq, nq, cq, md, pd, collaborative] = await Promise.all([
+    const [mq, pq, nq, cq, md, pd, boards, collaborative] = await Promise.all([
       getSyncQueue(),
       getPitSyncQueue(),
       getMatchupSyncQueue(),
       getStrategyCanvasSyncQueue(),
       listDeadLetters(),
       listPitDeadLetters(),
+      listBoardDeadLetters(),
       listLocalRecoveryRecords(),
     ]);
     setQueued(mq.length + pq.length + nq.length + cq.length);
@@ -103,6 +107,12 @@ function LocalOutbox(): JSX.Element {
         label: `Pit · Team ${formatTeam(r.teamNumber)}`,
         error: r.lastSyncError ?? null,
         kind: 'pit' as const,
+      })),
+      ...boards.map((b) => ({
+        id: b.boardKey,
+        label: `Ryan's Board · ${b.boardKey} · ${b.items} ${b.items === 1 ? 'item' : 'items'}`,
+        error: b.lastSyncError,
+        kind: 'board' as const,
       })),
     ]);
     setCollaborativeDead(collaborative);
@@ -126,7 +136,8 @@ function LocalOutbox(): JSX.Element {
     try {
       for (const d of dead) {
         if (d.kind === 'match') await requeueReport(d.id);
-        else await requeuePitReport(d.id);
+        else if (d.kind === 'pit') await requeuePitReport(d.id);
+        else await requeueBoardDeadLetters(d.id);
       }
       for (const record of collaborativeDead) await retryLocalRecovery(record);
       // Drain immediately. syncNow also drops any outage backoff a failed drain
@@ -183,7 +194,8 @@ function LocalOutbox(): JSX.Element {
   const discard = useCallback(
     async (d: LocalDeadLetter) => {
       if (d.kind === 'match') await deleteReport(d.id);
-      else await deletePitReport(d.id);
+      else if (d.kind === 'pit') await deletePitReport(d.id);
+      else await discardBoardDeadLetters(d.id);
       setConfirmDiscard(null);
       // Update the header badge immediately.
       window.dispatchEvent(new Event('scout-sync-changed'));
@@ -222,7 +234,7 @@ function LocalOutbox(): JSX.Element {
                             match report is to CORRECT the bad match/team and
                             re-save — but that's pointless when the whole EVENT is
                             gone, so hide Fix in that case and lead with Discard. */}
-                        {!deletedEvent ? (
+                        {!deletedEvent && d.kind !== 'board' ? (
                           <Link
                             data-testid="local-outbox-fix"
                             to={
@@ -271,9 +283,9 @@ function LocalOutbox(): JSX.Element {
                         full of dead-letters later rescued by server fixes. */}
                     {armed && !deletedEvent ? (
                       <div className="mt-1 text-xs font-medium text-destructive">
-                        This permanently deletes the only copy of this report — a
-                        future fix could still recover it. Consider Fix &amp;
-                        re-save or Retry first.
+                        {d.kind === 'board'
+                          ? 'This permanently deletes the only copy of these board changes. Consider Retry first.'
+                          : 'This permanently deletes the only copy of this report — a future fix could still recover it. Consider Fix & re-save or Retry first.'}
                       </div>
                     ) : null}
                     {/* Friendly explanation for the un-fixable case; else the raw
@@ -487,6 +499,10 @@ export async function fetchCoverage(eventKey: string | null): Promise<CoverageDa
       .eq('deleted', false),
   ]);
 
+  // An empty list here would flag every assigned robot as missing.
+  if (assignRes.error) throw new Error(assignRes.error.message);
+  if (reportRes.error) throw new Error(reportRes.error.message);
+
   return {
     eventKey,
     assignments: (assignRes.data as CoverageAssignment[] | null) ?? [],
@@ -549,19 +565,28 @@ export function computeCoverage(data: CoverageData): MatchCoverage[] {
 export default function SyncStatusScreen(): JSX.Element {
   const { eventKey } = useActiveEvent();
   const { online, queued, deadLetters, syncing, syncNow } = useSync();
-  const [data, setData] = useState<CoverageData | null>(null);
+  const [loaded, setLoaded] = useState<CoverageData | null>(null);
+  const [coverageFailed, setCoverageFailed] = useState(false);
 
+  // Runs again on reconnect, so a failed load recovers by itself.
   useEffect(() => {
     let active = true;
+    setCoverageFailed(false);
     void (async () => {
-      const next = await fetchCoverage(eventKey);
-      if (active) setData(next);
+      try {
+        const next = await fetchCoverage(eventKey);
+        if (active) setLoaded(next);
+      } catch {
+        if (active) setCoverageFailed(true);
+      }
     })();
     return () => {
       active = false;
     };
-  }, [eventKey]);
+  }, [eventKey, online]);
 
+  // Coverage already on screen stays through a failed reload of the same event.
+  const data = loaded?.eventKey === eventKey ? loaded : null;
   const rows = data ? computeCoverage(data) : [];
   const noActiveEvent = data !== null && !data.eventKey;
 
@@ -643,6 +668,10 @@ export default function SyncStatusScreen(): JSX.Element {
         <CardContent>
           {noActiveEvent ? (
             <p className="text-sm text-warning">No active event.</p>
+          ) : !data && coverageFailed ? (
+            <p data-testid="sync-coverage-failed" className="text-sm text-warning">
+              Couldn&apos;t load server coverage. It tries again when you reconnect, or reopen this page.
+            </p>
           ) : rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">No assignments or reports yet.</p>
           ) : (

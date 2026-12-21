@@ -132,6 +132,37 @@ describe('useEventLiveSync', () => {
     expect(invalidated).toContain(JSON.stringify(['matches', '2026casf']));
     expect(invalidated).toContain(JSON.stringify(['tba', 'rankings', '2026casf']));
     expect(invalidated).toContain(JSON.stringify(['reports', '2026casf']));
+    expect(invalidated).toContain(JSON.stringify(['strategy-canvas', '2026casf']));
+  });
+
+  it('refreshes the EPA feeds when a schedule refetch brings in a result realtime missed', async () => {
+    const row = (red: number | null, blue: number | null, predicted_time = 1) => ({
+      match_key: '2026casf_qm5',
+      predicted_time,
+      actual_red_score: red,
+      actual_blue_score: blue,
+    });
+    const load = (rows: unknown[]) =>
+      act(() => {
+        qc.setQueryData(['matches', '2026casf'], rows);
+      });
+    renderHook(() => useEventLiveSync('2026casf'), { wrapper });
+    const epaRefreshes = () => invalidated.filter((k) => k === JSON.stringify(['epa']));
+
+    // The first load and a moved time are not new results.
+    load([row(null, null)]);
+    load([row(null, null, 2)]);
+    expect(epaRefreshes()).toHaveLength(0);
+
+    load([row(120, 98)]);
+    expect(epaRefreshes()).toHaveLength(1);
+    expect(invalidated).toContain(JSON.stringify(['tba', 'event-matches', '2026casf']));
+
+    // Same result again: nothing to do. A corrected score counts.
+    load([row(120, 98, 3)]);
+    expect(epaRefreshes()).toHaveLength(1);
+    load([row(120, 101)]);
+    expect(epaRefreshes()).toHaveLength(2);
   });
 
   it('refetches the schedule after every reconcile tick, and rankings when rows were written', async () => {

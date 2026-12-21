@@ -32,6 +32,8 @@ describe('team estimates', () => {
   it('averages a team across matches, in match order', () => {
     const summary = teamAutoScout([row('2026cc_qm10', 40), row('2026cc_qm9', 20)], 3256);
     expect(summary?.matches.map((m) => m.matchKey)).toEqual(['2026cc_qm9', '2026cc_qm10']);
+    const playoffs = teamAutoScout(['f1m1', 'sf2m1', 'qm3'].map((k) => row(`2026cc_${k}`, 20)), 3256);
+    expect(playoffs?.matches.map((m) => m.matchKey)).toEqual(['2026cc_qm3', '2026cc_sf2m1', '2026cc_f1m1']);
     expect(summary?.avgFuel).toBe(30);
     expect(summary?.matches[0].autoTower).toBeNull();
     expect(summary?.matches[0].endgameTower).toBe('L3');

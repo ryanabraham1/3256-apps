@@ -1,6 +1,7 @@
 import { isAuthed } from "@/lib/auth";
 import { getAllEvents, getBatteries } from "@/lib/data";
 import { toCsv } from "@/lib/format";
+import { today } from "@/lib/work";
 import { describeEvent } from "@/components/event-row";
 
 /**
@@ -130,7 +131,7 @@ export async function GET(req: Request) {
   return new Response(csv, {
     headers: {
       "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="battery-full-history${suffix}-${new Date().toISOString().slice(0, 10)}.csv"`,
+      "content-disposition": `attachment; filename="battery-full-history${suffix}-${today()}.csv"`,
     },
   });
 }

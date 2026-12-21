@@ -1,6 +1,7 @@
 import { isAuthed } from "@/lib/auth";
 import { getBoardData } from "@/lib/data";
 import { toCsv } from "@/lib/format";
+import { today } from "@/lib/work";
 
 export async function GET() {
   if (!(await isAuthed())) return new Response("Unauthorized", { status: 401 });
@@ -33,7 +34,7 @@ export async function GET() {
   return new Response(csv, {
     headers: {
       "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="batteries-${new Date().toISOString().slice(0, 10)}.csv"`,
+      "content-disposition": `attachment; filename="batteries-${today()}.csv"`,
     },
   });
 }

@@ -1,7 +1,7 @@
 import { RobotLogs } from "@/components/robot-logs/viewer";
-import { getWorkUser } from "@/lib/work-auth";
+import { requirePageUser } from "@/lib/work-auth";
 import "@/components/robot-logs/logs.css";
 export default async function RobotLogsPage() {
-  const user = await getWorkUser();
-  return <RobotLogs canDelete={user?.role === "admin"} />;
+  const user = await requirePageUser();
+  return <RobotLogs canDelete={user.role === "admin"} />;
 }

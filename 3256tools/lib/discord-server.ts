@@ -202,9 +202,15 @@ export async function setTaskBlocked(member: DiscordMember, taskId: string, reas
     .eq("id", taskId)
     .maybeSingle();
   if (!task || task.kind !== "issue" || task.deleted_at) return null;
-  const valid = validateWorkInput("issue", task.title, { blocked: reason }, task.data as WorkData);
+  const before = task.data as WorkData;
+  const valid = validateWorkInput("issue", task.title, { blocked: reason }, before);
+  // Restated because the database moves a repeating task to its next date when they're left out
+  // (the site does the same in app/work-actions.ts).
+  const keep: WorkData = {};
+  if (before.due !== undefined) keep.due = before.due;
+  if (before.recurrence !== undefined) keep.recurrence = before.recurrence;
   const { error } = await supabaseAdmin().rpc("mutate_work_authenticated", {
-    changes: [{ id: task.id, revision: task.revision, data: valid.data }],
+    changes: [{ id: task.id, revision: task.revision, data: { ...keep, ...valid.data } }],
     auth_id: member.userId,
   });
   if (error) throw error;

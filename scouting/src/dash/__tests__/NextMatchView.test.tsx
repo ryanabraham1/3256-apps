@@ -239,6 +239,34 @@ describe('NextMatchView (Pit Display)', () => {
     expect(within(rail).queryByText('Q3')).toBeNull();
   });
 
+  it('keeps OUR queuing match in the hero and rail when nothing is on the field', () => {
+    const [, q2, q3] = happyMatches();
+    useEventMatchesMock.mockReturnValue(dataResult([q2, { ...q3, red1: OUR_TEAM }]));
+    const nm = (n: number, st: string) => ({
+      label: `Qualification ${n}`,
+      status: st,
+      redTeams: [OUR_TEAM, 111, 222],
+      blueTeams: [333, 444, 555],
+      times: { estimatedStartTime: null, estimatedQueueTime: null, estimatedOnDeckTime: null, estimatedOnFieldTime: null, actualQueueTime: null },
+    });
+    const matches = [nm(2, 'Now queuing'), nm(3, 'Queuing soon')];
+    useNexusEventStatusMock.mockReturnValue(
+      dataResult({
+        available: true,
+        status: {
+          eventKey: '2026evt', dataAsOfTime: 1, nowQueuing: 'Qualification 2',
+          onField: null, queuing: matches[0], matches, upcoming: matches,
+        },
+      }),
+    );
+
+    const { getByTestId } = render(<NextMatchView eventKey="2026evt" />);
+    expect(getByTestId('dash-next-title').textContent).toMatch(/Q2/);
+    const rail = getByTestId('dash-next-upcoming');
+    expect(within(rail).getByText('Q2')).toBeTruthy();
+    expect(within(rail).getByText('Q3')).toBeTruthy();
+  });
+
   it('live-follows the Nexus next match for our team in the hero card', () => {
     useEventMatchesMock.mockReturnValue(dataResult(happyMatches()));
     // Nexus reports "Qualification 3" as our next upcoming match.

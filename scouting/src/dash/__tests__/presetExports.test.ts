@@ -193,6 +193,35 @@ describe('buildPresetRows', () => {
   });
 });
 
+describe('pick lists and do-not-pick', () => {
+  // The stored order is not guaranteed to be grouped by list.
+  const entries: PicklistEntry[] = [
+    { teamNumber: 9999, dnp: true },
+    { teamNumber: 254 },
+    { teamNumber: 1678, tierType: 'second' },
+    { teamNumber: 1678, tierType: 'first' },
+    { teamNumber: 971, tierType: 'second' },
+  ];
+  const rows = buildPresetRows(entries, new Map(), new Map(), true, 'local', new Map());
+
+  it('ranks each list on its own and never ranks a do-not-pick team', () => {
+    expect(rows.map((r) => [r.list, r.rank, r.teamNumber])).toEqual([
+      ['first', 1, 254],
+      ['first', 2, 1678],
+      ['second', 1, 1678],
+      ['second', 2, 971],
+      ['dnp', null, 9999],
+    ]);
+  });
+
+  it('labels do-not-pick teams in every export', () => {
+    expect(allianceSheetToCsv(rows).split('\n').at(-1)).toMatch(/^DO NOT PICK,—,9999,/);
+    expect(picklistToolCsv(rows).split('\n').at(-1)).toMatch(/^,9999,.*,dnp$/);
+    const html = allianceSheetToHtml(rows, '2026demo', 'local');
+    expect(html).toContain('<tr class="dnp"><td>DO NOT PICK</td><td>—</td><td>9999</td>');
+  });
+});
+
 describe('fetchTeamMetadata', () => {
   it('error path → empty Map (degrades, never throws)', async () => {
     const fakeClient = {
@@ -243,6 +272,7 @@ describe('fetchTeamMetadata', () => {
 /** Helper to make a fully-resolved PresetRow for the CSV/HTML builders. */
 function row(overrides: Partial<PresetRow> & { rank: number; teamNumber: number }): PresetRow {
   return {
+    list: 'first',
     nickname: null,
     city: null,
     stateProv: null,
@@ -262,7 +292,7 @@ function row(overrides: Partial<PresetRow> & { rank: number; teamNumber: number 
 describe('allianceSheetToCsv', () => {
   it('emits the exact header', () => {
     expect(allianceSheetToCsv([], '2026demo').split('\n')[0]).toBe(
-      'Rank,Team,Nickname,Location,Tier,Note,Matches,Exp Pts,FUEL Pts,Defense,Reliability,BSR,BSR Source',
+      'List,Rank,Team,Nickname,Location,Tier,Note,Matches,Exp Pts,FUEL Pts,Defense,Reliability,BSR,BSR Source',
     );
   });
 
@@ -290,9 +320,9 @@ describe('allianceSheetToCsv', () => {
       '2026demo',
     );
     const lines = csv.split('\n');
-    expect(lines[1]).toBe('1,254,Poofs,"San Jose, CA",A,shooter,3,20.5,12.5,3.0,100%,45,match13');
+    expect(lines[1]).toBe('1st pick,1,254,Poofs,"San Jose, CA",A,shooter,3,20.5,12.5,3.0,100%,45,match13');
     // unscouted row: numerics render em-dash
-    expect(lines[2]).toBe('2,9999,—,—,—,—,—,—,—,—,—,—,none');
+    expect(lines[2]).toBe('1st pick,2,9999,—,—,—,—,—,—,—,—,—,—,none');
   });
 
   it('escapes commas/quotes in nickname and note like csvField', () => {
@@ -306,10 +336,18 @@ describe('allianceSheetToCsv', () => {
   });
 });
 
+describe('lettered teams', () => {
+  it('prints the team name on the sheet, not our internal number', () => {
+    const rows = [row({ rank: 1, teamNumber: 100254 })];
+    expect(allianceSheetToCsv(rows)).toContain('1st pick,1,254B,');
+    expect(allianceSheetToHtml(rows, '2026demo', 'local')).toContain('<td>254B</td>');
+  });
+});
+
 describe('picklistToolCsv', () => {
   it('emits exact snake_case header', () => {
     expect(picklistToolCsv([]).split('\n')[0]).toBe(
-      'rank,team_number,nickname,tier,note,epa,epa_source,exp_points,fuel_points,defense,reliability,matches_scouted',
+      'rank,team_number,nickname,tier,note,epa,epa_source,exp_points,fuel_points,defense,reliability,matches_scouted,list',
     );
   });
 
@@ -329,8 +367,8 @@ describe('picklistToolCsv', () => {
       row({ rank: 2, teamNumber: 9999 }), // unscouted → blanks
     ]);
     const lines = csv.split('\n');
-    expect(lines[1]).toBe('1,254,,,,45.4,local,20.5,12.5,3.0,0.8,3');
-    expect(lines[2]).toBe('2,9999,,,,,none,,,,,');
+    expect(lines[1]).toBe('1,254,,,,45.4,local,20.5,12.5,3.0,0.8,3,first');
+    expect(lines[2]).toBe('2,9999,,,,,none,,,,,,first');
   });
 });
 

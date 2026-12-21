@@ -200,6 +200,17 @@ function reissue(strokes: Stroke[]): Stroke[] {
   }));
 }
 
+/** Point the ops left on a stack at the strokes that came back under fresh ids. */
+function retarget(stack: CanvasOp[], old: Stroke[], revived: Stroke[]): CanvasOp[] {
+  const byOldId = new Map(old.map((s, i) => [s.id, revived[i]]));
+  const current = (s: Stroke) => byOldId.get(s.id) ?? s;
+  return stack.map((op) =>
+    op.kind === 'add'
+      ? { kind: 'add', stroke: current(op.stroke) }
+      : { kind: 'erase', strokes: op.strokes.map(current) },
+  );
+}
+
 export function whiteboardReducer(
   state: WhiteboardState,
   action: WhiteboardAction,
@@ -256,7 +267,7 @@ export function whiteboardReducer(
       return {
         ...state,
         strokes: sortBySeq([...state.strokes, ...revived]),
-        undoStack,
+        undoStack: retarget(undoStack, op.strokes, revived),
         redoStack: [...state.redoStack, { kind: 'erase', strokes: revived }],
       };
     }
@@ -272,7 +283,7 @@ export function whiteboardReducer(
           ...state,
           strokes: sortBySeq([...state.strokes, revived]),
           undoStack: [...state.undoStack, { kind: 'add', stroke: revived }],
-          redoStack,
+          redoStack: retarget(redoStack, [op.stroke], [revived]),
         };
       }
       const ids = new Set(op.strokes.map((s) => s.id));

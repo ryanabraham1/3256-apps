@@ -1,13 +1,15 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { getLocations, getMaterials, getOrders, getStockPieces, getUnits } from "@/lib/fab-data";
+import { requirePageUser } from "@/lib/work-auth";
 import { FabRack } from "@/components/fab-rack";
 import { PageHead, UnitsToggle } from "@/components/fab-ui";
 
 export const dynamic = "force-dynamic";
 
 export default async function StockPage() {
-  const [materials, pieces, orders, locations, units] = await Promise.all([
+  const [, materials, pieces, orders, locations, units] = await Promise.all([
+    requirePageUser(),
     getMaterials(),
     getStockPieces(),
     getOrders({ open: true }),

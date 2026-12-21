@@ -3,6 +3,7 @@ import { queryClient } from '@/lib/queryPersist';
 import {
   isCompletedEventMatches,
   fetchEventMatchesCached,
+  fetchSeasonMatchRows,
   fetchTeamEventKeysCached,
   fetchTeamSeasonMatchesCached,
 } from '../seasonEpa';
@@ -53,6 +54,20 @@ describe('season data survives an upstream outage sentinel', () => {
       expect(queryClient.getQueryData(entry.key)).toEqual([]);
     });
   }
+
+  it('fails instead of returning a season with an event missing', async () => {
+    tbaGet.mockImplementation(async (path: string) => {
+      if (path === '/team/frc3256/events/2026') return ['2026past', '2026now'];
+      if (path === '/event/2026past/matches') throw new Error('venue wifi');
+      return [];
+    });
+    await expect(fetchSeasonMatchRows([3256], '2026now', '2026')).rejects.toThrow('venue wifi');
+  });
+
+  it('treats an event or team TBA does not know (404) as having no matches', async () => {
+    tbaGet.mockRejectedValue(Object.assign(new Error('404'), { status: 404 }));
+    expect(await fetchSeasonMatchRows([9001], '2026demo', '2026')).toEqual([]);
+  });
 
   it('does not invent a zero-match season record when no cached data exists', async () => {
     tbaGet.mockResolvedValue({ available: false });

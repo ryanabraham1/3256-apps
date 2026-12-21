@@ -138,10 +138,19 @@ export function useActiveEvent(): ActiveEvent {
   }, [queryClient, channelId]);
 
   const resolved = !query.isPlaceholderData && query.dataUpdatedAt > 0;
-  const serverUnreachable = online && !resolved && query.isError;
+  // React Query clears `isError` and `failureCount` at the start of every refetch.
+  // `errorUpdateCount` doesn't, so a device that already failed one check stays
+  // "unreachable" through each background poll instead of flickering back to
+  // "verifying" (which gates whole screens).
+  const failedBefore = query.errorUpdateCount > 0;
+  const serverUnreachable = online && !resolved && failedBefore;
   const eventKey = query.data !== undefined ? query.data : getStoredActiveEvent();
   const verifying =
-    online && query.isFetching && query.dataUpdatedAt === 0 && query.failureCount === 0;
+    online &&
+    query.isFetching &&
+    query.dataUpdatedAt === 0 &&
+    query.failureCount === 0 &&
+    !failedBefore;
 
   return {
     eventKey,

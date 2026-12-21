@@ -11,7 +11,14 @@ vi.mock('@/lib/supabase', () => ({
   },
 }));
 
-import { db, writeBoardRecords, boardRecordKey } from '@/db/localStore';
+import {
+  db,
+  writeBoardRecords,
+  boardRecordKey,
+  discardBoardDeadLetters,
+  listBoardDeadLetters,
+  requeueBoardDeadLetters,
+} from '@/db/localStore';
 import type { LocalBoardRecord } from '@/db/types';
 import { syncBoardOnce, batchRows } from '../boardSync';
 import { clearSyncCircuit } from '../retrySchedule';
@@ -54,6 +61,39 @@ describe('syncBoardOnce', () => {
     });
     await syncBoardOnce();
     expect((await row('s:a'))?.syncState).toBe('dirty');
+  });
+
+  it.each([
+    ['a permanent failure', { code: '42501', message: 'permission denied' }],
+    ['a temporary failure', { code: '53300', message: 'too many connections' }],
+  ])('leaves a row edited mid-upload alone after %s', async (_what, error) => {
+    await writeBoardRecords('2026casj', [rec('s:a'), rec('s:b')]);
+    rpcMock.mockImplementation(async () => {
+      await writeBoardRecords('2026casj', [rec('s:a', { x: 50 })]);
+      return { data: null, error };
+    });
+    await syncBoardOnce();
+    expect(await row('s:a')).toMatchObject({ syncState: 'dirty', data: { x: 50 } });
+    expect((await row('s:a'))?.lastSyncError ?? null).toBeNull();
+    expect((await row('s:b'))?.lastSyncError).toBe(error.message);
+  });
+
+  it('groups failed items by board, and can requeue or discard them', async () => {
+    await writeBoardRecords('2026casj', [rec('s:a'), rec('s:b')], 'error');
+    await writeBoardRecords('2026other', [rec('s:c')], 'error');
+    await writeBoardRecords('2026casj', [rec('s:ok')], 'synced');
+    expect((await listBoardDeadLetters()).map((b) => [b.boardKey, b.items]).sort()).toEqual([
+      ['2026casj', 2],
+      ['2026other', 1],
+    ]);
+
+    await requeueBoardDeadLetters('2026casj');
+    await discardBoardDeadLetters('2026other');
+    expect(await listBoardDeadLetters()).toEqual([]);
+    rpcMock.mockResolvedValue({ data: { ok: true, rejected: [] }, error: null });
+    expect((await syncBoardOnce()).synced).toBe(2);
+    expect((await row('s:a'))?.syncState).toBe('synced');
+    expect(await db.boardRecords.count()).toBe(3);
   });
 
   it('a network failure keeps rows dirty without counting an attempt', async () => {

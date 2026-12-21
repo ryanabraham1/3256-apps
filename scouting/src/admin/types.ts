@@ -4,6 +4,8 @@ export interface AssignMatch {
   blueTeams: [number, number, number];
   /** TBA scheduled start (ISO). Drives per-day scouter availability. */
   scheduledTime?: string | null;
+  /** The match has a result, so who scouted it is history. */
+  played?: boolean;
 }
 
 export interface AssignScout {

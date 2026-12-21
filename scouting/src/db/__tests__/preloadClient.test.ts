@@ -247,4 +247,14 @@ describe('preloadEventData — event-scoped assignment caches', () => {
     expect(meta?.lastPreloadAt).toBe('2026-01-01T00:00:00.000Z');
     expect(meta?.counts.assignments).toBe(5);
   });
+
+  it('does not claim a saved schedule until a preload has fully succeeded once', async () => {
+    tableResults['match'] = { data: null, error: { message: 'offline' } };
+    await preloadEventData({ eventKey: '2026event', scoutId: 'scout1' });
+    expect((await getPreloadMeta('2026event'))?.lastPreloadAt).toBeNull();
+
+    tableResults['match'] = { data: [], error: null };
+    const { at } = await preloadEventData({ eventKey: '2026event', scoutId: 'scout1' });
+    expect((await getPreloadMeta('2026event'))?.lastPreloadAt).toBe(at);
+  });
 });

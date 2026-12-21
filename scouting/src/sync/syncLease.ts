@@ -53,7 +53,16 @@ async function tryAcquire(
   return coordinationDb.transaction('rw', coordinationDb.leases, async () => {
     const claimedAt = now();
     const current = await coordinationDb.leases.get(SYNC_LEASE_NAME);
-    if (current && current.expiresAt > claimedAt) return null;
+    // A lease can't end further away than its own length. One that does was taken
+    // before the device clock moved back, and would block sync until the clock
+    // caught up if its tab is gone. A live owner notices the new token and stops.
+    if (
+      current &&
+      current.expiresAt > claimedAt &&
+      current.expiresAt <= claimedAt + leaseMs
+    ) {
+      return null;
+    }
 
     const expiresAt = claimedAt + leaseMs;
     await coordinationDb.leases.put({ name: SYNC_LEASE_NAME, token, expiresAt });

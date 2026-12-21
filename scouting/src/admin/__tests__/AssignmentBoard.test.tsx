@@ -181,6 +181,29 @@ describe('AssignmentBoard', () => {
     expect(screen.getByTestId('publish-assignments-btn')).not.toBeDisabled();
   });
 
+  it('warns before an offline draft replaces assignments another lead published', async () => {
+    const seat = { matchKey: '2026casnv_qm1', allianceColor: 'red', station: 1, targetTeamNumber: 254 } as const;
+    assignmentServers.set('2026casnv', { revision: 7, assignments: [{ ...seat, scoutId: 's2' }] });
+    loadMatchAssignmentSnapshot.mockRejectedValueOnce(new Error('offline'));
+    autoAssign.mockReturnValue([{ ...seat, scoutId: 's1' }]);
+    render(<AssignmentBoard eventKey="2026casnv" matches={MATCHES} scouts={SCOUTS} />);
+    await screen.findByTestId('assignments-authority-status');
+    fireEvent.click(screen.getByTestId('auto-generate-btn'));
+    await screen.findByTestId('assignment-grid');
+
+    fireEvent.click(screen.getByRole('button', { name: /retry server check/i }));
+    await waitFor(() => expect(screen.getByTestId('publish-assignments-btn')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('publish-assignments-btn'));
+    expect(await screen.findByTestId('assignments-publish-error')).toHaveTextContent(
+      /changed after you started this draft/i,
+    );
+    expect(publishAssignments).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('publish-assignments-btn'));
+    await screen.findByTestId('assignments-published');
+    expect(publishAssignments).toHaveBeenCalledWith('2026casnv', [{ ...seat, scoutId: 's1' }], 7);
+  });
+
   it('keeps an applied publish successful when its follow-up refresh fails', async () => {
     const generated: Assignment[] = [
       {
@@ -211,6 +234,50 @@ describe('AssignmentBoard', () => {
     fireEvent.click(screen.getByTestId('publish-assignments-btn'));
     await waitFor(() => expect(publishAssignments).toHaveBeenCalledTimes(2));
     expect(publishAssignments.mock.calls[1][2]).toBe(1);
+  });
+
+  it('re-generates only the matches still to come and keeps played ones as published', async () => {
+    const seat = (matchKey: string, scoutId: string, station: 1 | 2 | 3, team: number) =>
+      ({ matchKey, scoutId, allianceColor: 'red', station, targetTeamNumber: team }) as const;
+    const played = seat('2026casnv_qm1', 's1', 1, 254);
+    // Published while another team was the base team; own-team seats aren't on the board.
+    const playedOwnSeat = seat('2026casnv_qm2', 's2', 2, 3256);
+    const upcoming = seat('2026casnv_qm3', 's1', 1, 254);
+    const matches: AssignMatch[] = [
+      { ...MATCHES[0], played: true },
+      { matchKey: '2026casnv_qm2', redTeams: [254, 3256, 100], blueTeams: [200, 300, 400], played: true },
+      { ...MATCHES[0], matchKey: '2026casnv_qm3' },
+    ];
+    assignmentServers.set('2026casnv', {
+      revision: 4,
+      assignments: [played, playedOwnSeat, upcoming],
+    });
+    autoAssign.mockReturnValue([{ ...upcoming, scoutId: 's2' }]);
+    render(<AssignmentBoard eventKey="2026casnv" matches={matches} scouts={SCOUTS} />);
+    await waitFor(() => expect(screen.getByTestId('auto-generate-btn')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('auto-generate-btn'));
+    await screen.findByTestId('assignment-grid');
+
+    expect(autoAssign).toHaveBeenCalledWith([matches[2]], SCOUTS, expect.anything());
+    expect(screen.getByText(/2 played matches were left as published/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('publish-assignments-btn'));
+    await waitFor(() => expect(publishAssignments).toHaveBeenCalled());
+    const rows = publishAssignments.mock.calls[0][1] as Assignment[];
+    expect(rows).toHaveLength(3);
+    expect(rows).toEqual(
+      expect.arrayContaining([played, playedOwnSeat, { ...upcoming, scoutId: 's2' }]),
+    );
+  });
+
+  it('still generates a finished event that never had assignments', async () => {
+    const matches: AssignMatch[] = [{ ...MATCHES[0], played: true }];
+    autoAssign.mockReturnValue([]);
+    render(<AssignmentBoard eventKey="2026casnv" matches={matches} scouts={SCOUTS} />);
+    await waitFor(() => expect(screen.getByTestId('auto-generate-btn')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('auto-generate-btn'));
+    await waitFor(() =>
+      expect(autoAssign).toHaveBeenCalledWith(matches, SCOUTS, expect.anything()),
+    );
   });
 
   it('lets a slot be reassigned manually via a select', async () => {

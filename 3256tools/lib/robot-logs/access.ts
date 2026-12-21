@@ -13,18 +13,27 @@ export function newDeviceToken() {
 
 export type UploadAuth = { kind: "team" } | { kind: "shared" } | { kind: "device"; id: string; name: string };
 
-/** A device token that has not been revoked, or null. Never throws; a database outage fails closed. */
+/**
+ * A device token that still works, or null: not revoked, and approved by someone still on the team.
+ * Upload tokens have no owner, so only revoking stops one. Never throws; a database outage fails closed.
+ */
 async function deviceFor(token: string): Promise<{ id: string; name: string } | null> {
   if (!token.startsWith(DEVICE_TOKEN_PREFIX) || token.length < 40 || token.length > 100) return null;
   try {
     const db = supabaseAdmin();
     const { data, error } = await db
       .from("robot_log_devices")
-      .select("id,name")
+      .select("*") // the owner's columns come from later migrations
       .eq("token_hash", hashToken(token))
       .is("revoked_at", null)
       .maybeSingle();
     if (error || !data) return null;
+    if (data.created_by) {
+      let owner = db.from("work_access").select("email").eq("email", data.created_by.toLowerCase()).eq("disabled", false);
+      if (data.dashboard_user_id) owner = owner.eq("user_id", data.dashboard_user_id);
+      const { data: access, error: accessError } = await owner.maybeSingle();
+      if (accessError || !access) return null;
+    }
     // Best effort: a failed timestamp update must not block the request.
     try {
       await db

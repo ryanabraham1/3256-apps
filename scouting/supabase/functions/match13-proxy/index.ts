@@ -26,6 +26,8 @@ const STALE_MAX_MS = 24 * 60 * 60_000;
 const UPSTREAM_TIMEOUT_MS = 5_000;
 /** After an upstream failure, answer from cache/sentinel for this long. */
 const BREAKER_OPEN_MS = 60_000;
+/** Statuses that reject the season asked for (e.g. not published yet), not the whole API. */
+const SEASON_REJECTED = new Set([400, 404, 422]);
 const MAX_PAGE_BYTES = 2 * 1024 * 1024;
 
 /** Column order of each row in `teams`. */
@@ -39,6 +41,10 @@ interface Season {
 const cache = new Map<number, Season>();
 const inFlight = new Map<number, Promise<string>>();
 let upstreamDownUntil = 0;
+/** One season match13 rejects must not pause the others. */
+const seasonRejectedUntil = new Map<number, number>();
+
+class SeasonRejectedError extends Error {}
 
 function json(body: string, extra: Record<string, string> = {}): Response {
   return new Response(body, {
@@ -60,6 +66,7 @@ async function fetchPage(key: string, year: number, page: number): Promise<Recor
     headers: { Accept: "application/json", Authorization: `Bearer ${key}` },
     signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
+  if (SEASON_REJECTED.has(res.status)) throw new SeasonRejectedError(`match13 ${res.status}`);
   if (!res.ok) throw new Error(`match13 ${res.status}`);
   const body = await readJsonResponse(res, MAX_PAGE_BYTES);
   if (typeof body !== "object" || body === null) throw new Error("match13 bad body");
@@ -110,7 +117,7 @@ Deno.serve(async (req) => {
   if (cached && cached.expires > now) return json(cached.body, { "X-Cache": "HIT" });
   const stale = cached && cached.expires + STALE_MAX_MS > now ? cached : null;
   const degrade = (): Response => stale ? json(stale.body, { "X-Cache": "STALE" }) : unavailable();
-  if (now < upstreamDownUntil) return degrade();
+  if (now < Math.max(upstreamDownUntil, seasonRejectedUntil.get(year) ?? 0)) return degrade();
 
   const key = Deno.env.get("MATCH13_API_KEY");
   if (!key) return degrade();
@@ -125,8 +132,12 @@ Deno.serve(async (req) => {
     upstreamDownUntil = 0;
     cache.set(year, { expires: Date.now() + CACHE_TTL_MS, body });
     return json(body, { "X-Cache": "MISS" });
-  } catch {
-    upstreamDownUntil = Date.now() + BREAKER_OPEN_MS;
+  } catch (error) {
+    if (error instanceof SeasonRejectedError) {
+      seasonRejectedUntil.set(year, Date.now() + CACHE_TTL_MS);
+    } else {
+      upstreamDownUntil = Date.now() + BREAKER_OPEN_MS;
+    }
     return degrade();
   }
 });

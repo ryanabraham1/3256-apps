@@ -222,7 +222,7 @@ export async function preloadEventData(opts: {
     succeeded[key] ? counts[key] : previousCounts[key] ?? 0;
   const meta: PreloadMeta = {
     key: eventKey,
-    lastPreloadAt: errors.length === 0 ? at : previousMeta?.lastPreloadAt ?? at,
+    lastPreloadAt: errors.length === 0 ? at : previousMeta?.lastPreloadAt ?? null,
     counts: {
       matches: countFor('matches'),
       assignments: countFor('assignments'),

@@ -7,6 +7,7 @@
 // hard-coding the tree in the view. (FRC 2023+ double elim; only rosters change.)
 
 import type { MatchRow } from '@/dash/useEventData';
+import { compareMatchKeys } from '@/lib/formatMatch';
 
 export type Feed =
   | { kind: 'seed'; n: number }
@@ -180,7 +181,8 @@ export function projectNextPlayoffMatch(
 ): ProjectedPlayoffMatch | null {
   const bySet = new Map<number, MatchRow>();
   let last: { set: number; row: MatchRow } | null = null;
-  for (const m of matches) {
+  // In play order, so a replayed set (sf3m2 after a tied sf3m1) counts by its last game.
+  for (const m of matches.slice().sort((a, b) => compareMatchKeys(a.match_key, b.match_key))) {
     const lvl = m.comp_level.toLowerCase();
     // Once we're in a finals row (played or not) the schedule already carries
     // our path — nothing to project.
@@ -192,7 +194,7 @@ export function projectNextPlayoffMatch(
     if (!allianceOf(m, allianceTeams)) continue;
     // An unplayed row of ours IS the next match; the schedule wins.
     if (!isPlayed(m)) return null;
-    if (!last || set > last.set) last = { set, row: m };
+    last = { set, row: m };
   }
   if (!last) return null;
   const ours = allianceOf(last.row, allianceTeams)!;

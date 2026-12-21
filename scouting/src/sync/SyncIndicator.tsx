@@ -10,7 +10,12 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useSync } from '@/sync/useSync';
 import { relativeTime } from '@/dash/relativeTime';
-import { listDeadLetters, requeueReport } from '@/db/localStore';
+import {
+  listBoardDeadLetters,
+  listDeadLetters,
+  requeueBoardDeadLetters,
+  requeueReport,
+} from '@/db/localStore';
 import { listPitDeadLetters, requeuePitReport } from '@/pit/pitStore';
 
 export function SyncIndicator({
@@ -34,15 +39,19 @@ export function SyncIndicator({
     if (retrying) return;
     setRetrying(true);
     try {
-      const [letters, pitLetters] = await Promise.all([
+      const [letters, pitLetters, boards] = await Promise.all([
         listDeadLetters(),
         listPitDeadLetters(),
+        listBoardDeadLetters(),
       ]);
       for (const r of letters) {
         await requeueReport(r.id);
       }
       for (const r of pitLetters) {
         await requeuePitReport(r.draftKey);
+      }
+      for (const b of boards) {
+        await requeueBoardDeadLetters(b.boardKey);
       }
       // Re-drain the (now larger) queue.
       syncNow();

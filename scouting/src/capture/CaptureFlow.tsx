@@ -83,6 +83,13 @@ export function CaptureFlow(props: CaptureFlowProps): JSX.Element {
         session={session}
         onSaved={(id) => props.onDone(id)}
         onExit={props.onExit}
+        // A saved report has no live match to return to, and the coach's steps
+        // only run forwards.
+        onBackToLive={
+          props.target.editingReportId || props.renderFrame
+            ? undefined
+            : () => session.setFlowStage('live')
+        }
         editingRevision={props.editingRevision}
         autoHistory={props.autoHistory}
         onStepChange={props.onReviewStepChange}

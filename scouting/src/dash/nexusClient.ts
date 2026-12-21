@@ -4,6 +4,8 @@
 // every field is treated as possibly-missing/malformed: the parser never throws
 // and only surfaces values it can verify.
 
+import { parseTeamKey } from '@/lib/teamKey';
+
 /** Per-match estimated/actual timing (all unix-ms; any field may be absent). */
 export interface NexusMatchTimes {
   estimatedQueueTime: number | null;
@@ -65,20 +67,13 @@ function asFiniteNumber(v: unknown): number | null {
   return null;
 }
 
-/** Parse a Nexus team list like ["100","200"] into [100, 200], dropping junk. */
+/**
+ * Parse a Nexus team list like ["100","254B"] into our team numbers, dropping
+ * junk. A lettered robot keeps its own number, so our B robot isn't us.
+ */
 function parseTeams(v: unknown): number[] {
   if (!Array.isArray(v)) return [];
-  const out: number[] = [];
-  for (const item of v) {
-    const n =
-      typeof item === 'number'
-        ? item
-        : typeof item === 'string'
-          ? Number(item.replace(/[^0-9]/g, ''))
-          : NaN;
-    if (Number.isFinite(n) && n > 0) out.push(n);
-  }
-  return out;
+  return v.map(parseTeamKey).filter((n): n is number => n !== null);
 }
 
 function parseTimes(v: unknown): NexusMatchTimes {
@@ -197,6 +192,14 @@ function queueTouchTime(m: NexusMatch): number | null {
 /** True when the timestamp exists and lies further than `windowMs` in the past. */
 function isStale(t: number | null, now: number, windowMs: number): boolean {
   return t !== null && now - t > windowMs;
+}
+
+/**
+ * Called up but not on the field yet ("Now queuing" / "On deck"), going by a
+ * snapshot taken at `asOf`. An hours-old claim is a leftover, not a call.
+ */
+export function isCalled(m: NexusMatch, asOf: number | null): boolean {
+  return isQueuing(m) && (asOf === null || !isStale(queueTouchTime(m), asOf, QUEUING_STALE_MS));
 }
 
 /**

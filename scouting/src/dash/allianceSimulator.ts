@@ -9,6 +9,7 @@ import { predictMatch, type PredictInput } from './predict';
 import type { ComponentBreakdown } from './predict';
 import type { TeamAgg, ComponentFraction } from './aggregate';
 import type { TeamPit } from './useTeamPit';
+import { formatTeam } from '@/lib/teamKey';
 
 export type RoleStatus = 'strong' | 'partial' | 'none' | 'unknown';
 export type SourceTag = 'scouting' | 'epa' | 'none';
@@ -201,12 +202,12 @@ export function summarizeGaps(
   // --- Data -----------------------------------------------------------------
   for (const r of reads) {
     if (r.source === 'none') {
-      gaps.push({ kind: 'gap', text: `Team ${r.teamNumber}: no data` });
+      gaps.push({ kind: 'gap', text: `Team ${formatTeam(r.teamNumber)}: no data` });
     }
   }
 
   // Match-only teams (have matches but no pit) → single trailing note.
-  const matchOnly = reads.filter((r) => !r.hasPit && r.matchesScouted > 0).map((r) => r.teamNumber);
+  const matchOnly = reads.filter((r) => !r.hasPit && r.matchesScouted > 0).map((r) => formatTeam(r.teamNumber));
   if (matchOnly.length > 0) {
     gaps.push({
       kind: 'note',
@@ -227,7 +228,7 @@ function reliabilityNotes(reads: TeamRoleRead[], agg: Map<number, TeamAgg>): Rol
   for (const r of reads) {
     const a = agg.get(r.teamNumber);
     if (a && a.matchesScouted > 0 && a.reliability < RELIABILITY_RISK) {
-      out.push({ kind: 'note', text: `Team ${r.teamNumber} reliability risk (no-show/died)` });
+      out.push({ kind: 'note', text: `Team ${formatTeam(r.teamNumber)} reliability risk (no-show/died)` });
     }
   }
   return out;

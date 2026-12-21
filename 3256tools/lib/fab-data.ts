@@ -1,6 +1,8 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { supabaseAdmin } from "./supabase";
+import { pacificDays } from "./format";
+import { allRows } from "./paged";
 import { isUnits, UNITS_COOKIE, type Units } from "./units";
 import {
   DEFAULT_FAB_SETTINGS,
@@ -71,11 +73,12 @@ export async function getMaterial(id: string): Promise<FabMaterial | null> {
 
 /** Pieces still on the rack (status = stock). */
 export async function getStockPieces(materialId?: string): Promise<FabPiece[]> {
-  let q = supabaseAdmin().from("fab_pieces").select("*").eq("status", "stock");
-  if (materialId) q = q.eq("material_id", materialId);
-  const { data, error } = await q;
-  if (error) throw error;
-  return (data ?? []).map(toPiece);
+  const rows = await allRows((from, to) => {
+    let q = supabaseAdmin().from("fab_pieces").select("*").eq("status", "stock").order("created_at").order("id").range(from, to);
+    if (materialId) q = q.eq("material_id", materialId);
+    return q;
+  });
+  return rows.map(toPiece);
 }
 
 export async function getOrders(opts: { open?: boolean; materialId?: string } = {}): Promise<FabOrder[]> {
@@ -96,23 +99,17 @@ export interface FabEventsFilter {
 }
 
 export async function getFabEvents(f: FabEventsFilter = {}): Promise<FabEvent[]> {
-  let q = supabaseAdmin()
-    .from("fab_events")
-    .select("*")
-    .order("occurred_at", { ascending: false })
-    .limit(f.limit ?? 500);
-  if (f.type) q = q.eq("type", f.type);
-  if (f.materialId) q = q.eq("material_id", f.materialId);
-  if (f.from) q = q.gte("occurred_at", new Date(f.from).toISOString());
-  if (f.to) {
-    const end = new Date(f.to);
-    end.setDate(end.getDate() + 1);
-    q = q.lt("occurred_at", end.toISOString());
-  }
-  const { data, error } = await q;
-  if (error) throw error;
+  const { start, end } = pacificDays(f.from, f.to);
+  const rows = await allRows((from, to) => {
+    let q = supabaseAdmin().from("fab_events").select("*").order("occurred_at", { ascending: false }).order("id").range(from, to);
+    if (f.type) q = q.eq("type", f.type);
+    if (f.materialId) q = q.eq("material_id", f.materialId);
+    if (start) q = q.gte("occurred_at", start);
+    if (end) q = q.lt("occurred_at", end);
+    return q;
+  }, f.limit ?? 500);
   // The undo snapshot stays on the server; pages only need to know if it's there.
-  return (data ?? []).map(({ undo, ...r }) => ({ ...(r as Omit<FabEvent, "undoable">), undoable: !!undo && !r.undone_at }));
+  return rows.map(({ undo, ...r }) => ({ ...(r as Omit<FabEvent, "undoable">), undoable: !!undo && !r.undone_at }));
 }
 
 export async function getKits(): Promise<{ kits: FabKit[]; items: FabKitItem[] }> {

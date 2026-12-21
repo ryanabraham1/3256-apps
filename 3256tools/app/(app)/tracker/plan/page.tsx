@@ -2,6 +2,7 @@ import { getFabSettings, getLocations, getMaterials, getStockPieces, getUnits } 
 import { getDesigns, getMachines, getParts, getPartsSettings } from "@/lib/parts-data";
 import { checkPart } from "@/lib/dfm";
 import { cutButInProgress, isStockKind, needed, PLAN_STATUSES, planLeft } from "@/lib/parts";
+import { requirePageUser } from "@/lib/work-auth";
 import { PartsPlan, type CutPart, type PlanPart, type SparePart } from "@/components/parts-plan";
 import { PageHead, UnitsToggle } from "@/components/fab-ui";
 
@@ -12,7 +13,8 @@ export const dynamic = "force-dynamic";
  * built, checked for manufacturability and packed onto what's on the rack.
  */
 export default async function PlanPage() {
-  const [parts, designs, materials, pieces, locations, machines, settings, fab, units] = await Promise.all([
+  const [, parts, designs, materials, pieces, locations, machines, settings, fab, units] = await Promise.all([
+    requirePageUser(),
     getParts(),
     getDesigns(),
     getMaterials(),

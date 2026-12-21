@@ -24,7 +24,7 @@ import { syncPitOnce } from '@/sync/pitOutbox';
 import { syncMatchupNotesOnce } from '@/sync/matchupNotesSync';
 import { syncStrategyCanvasOnce } from '@/sync/strategyCanvasSync';
 import { syncBoardOnce } from '@/sync/boardSync';
-import { clearSyncCircuit } from '@/sync/retrySchedule';
+import { clearSyncCircuit, isSyncCircuitOpen } from '@/sync/retrySchedule';
 import { SYNC_QUEUE_CHANGED_EVENT } from '@/sync/queueEvents';
 import { queryClient } from '@/lib/queryPersist';
 import { supabase } from '@/lib/supabase';
@@ -38,6 +38,8 @@ import {
   getStrategyCanvasSyncQueue,
   listStrategyCanvasDeadLetters,
   requeueStrategyCanvas,
+  listBoardDeadLetters,
+  requeueBoardDeadLetters,
 } from '@/db/localStore';
 import { getPitSyncQueue, listPitDeadLetters, requeuePitReport } from '@/pit/pitStore';
 import { isAutoRepairableReportValidationError } from '@/sync/classifyError';
@@ -50,7 +52,7 @@ export interface UseSyncResult {
   deadLetters: number;
   syncing: boolean;
   syncNow: () => void;
-  /** Date.now() of the last fully completed leased drain; null until one finishes. */
+  /** Date.now() of the last completed drain that left nothing waiting; null until one does. */
   lastSyncedAt: number | null;
 }
 
@@ -124,20 +126,28 @@ function subscribeShared(listener: () => void): () => void {
 }
 
 async function refreshSharedCounts(): Promise<void> {
-  const [queue, dead, pitQueue, pitDead, matchupQueue, matchupDead, canvasQueue, canvasDead] =
-    await Promise.all([
-      getSyncQueue(),
-      listDeadLetters(),
-      getPitSyncQueue(),
-      listPitDeadLetters(),
-      getMatchupSyncQueue(),
-      listMatchupDeadLetters(),
-      getStrategyCanvasSyncQueue(),
-      listStrategyCanvasDeadLetters(),
-    ]);
+  // `queued` = the retry worklist (dirty + pending), which EXCLUDES dead-letters.
+  // Dead-letters are surfaced separately so the badge never double-counts them.
+  // Pit reports drain through the same indicator, so their counts are folded in.
+  // Ryan's Board only counts when it fails (once per board, not per item): it
+  // saves on every drag and shows its own saving state.
+  const [
+    queue, dead, pitQueue, pitDead, matchupQueue, matchupDead, canvasQueue, canvasDead, boardDead,
+  ] = await Promise.all([
+    getSyncQueue(),
+    listDeadLetters(),
+    getPitSyncQueue(),
+    listPitDeadLetters(),
+    getMatchupSyncQueue(),
+    listMatchupDeadLetters(),
+    getStrategyCanvasSyncQueue(),
+    listStrategyCanvasDeadLetters(),
+    listBoardDeadLetters(),
+  ]);
   publishShared({
     queued: queue.length + pitQueue.length + matchupQueue.length + canvasQueue.length,
-    deadLetters: dead.length + pitDead.length + matchupDead.length + canvasDead.length,
+    deadLetters:
+      dead.length + pitDead.length + matchupDead.length + canvasDead.length + boardDead.length,
   });
 }
 
@@ -150,6 +160,7 @@ async function runSharedSync(): Promise<void> {
   const generation = controllerGeneration;
   publishShared({ syncing: true });
   let ok = false;
+  let failedUploads = 0;
   let retriedIncompleteDrain = false;
   const landed = { reports: 0, pits: 0, notes: 0, canvases: 0, board: 0 };
   // Each outbox drains in its own guard: a storage/DB failure in one (say a
@@ -157,11 +168,13 @@ async function runSharedSync(): Promise<void> {
   // for the life of the tab. The first failure is rethrown after all four ran.
   let outboxFailure: unknown = null;
   const guarded = async (
-    drain: () => Promise<{ synced: number }>,
+    drain: () => Promise<{ synced: number; deadLettered: number }>,
     key: keyof typeof landed,
   ): Promise<void> => {
     try {
-      landed[key] += (await drain()).synced;
+      const summary = await drain();
+      landed[key] += summary.synced;
+      failedUploads += summary.deadLettered;
     } catch (error) {
       outboxFailure ??= error;
     }
@@ -203,10 +216,16 @@ async function runSharedSync(): Promise<void> {
     ok = false;
   } finally {
     if (generation !== controllerGeneration) return;
+    // The loop above has answered every request so far. One that arrives during
+    // the recount below still sees a run in progress, so it is picked up at the end.
+    sharedRerunRequested = false;
     try {
       await refreshSharedCounts();
+      // The outboxes return normally when the network is dead (rows go back in
+      // the queue), so a finished drain alone doesn't mean anything synced.
+      ok = ok && failedUploads === 0 && sharedState.queued === 0 && !isSyncCircuitOpen();
     } catch {
-      /* best-effort */
+      ok = false;
     }
     sharedRunning = false;
     publishShared({
@@ -214,6 +233,7 @@ async function runSharedSync(): Promise<void> {
       ...(ok ? { lastSyncedAt: Date.now() } : {}),
     });
     invalidateLanded(landed);
+    if (sharedRerunRequested) void runSharedSync();
   }
 }
 
@@ -271,7 +291,7 @@ function subscribeAuthRecovery(): () => void {
 
 /**
  * Requeue every dead-letter that has a chance of succeeding now, across all
- * four outboxes. Runs once per session and again whenever a session (re)appears,
+ * five outboxes. Runs once per session and again whenever a session (re)appears,
  * so a report parked by an outage, a server-side fix that has since deployed, a
  * missing session, or an old app version gets another try without anyone
  * opening the sync screen. Every upload is idempotent, so a row that is still
@@ -282,11 +302,12 @@ function subscribeAuthRecovery(): () => void {
  *   - note/whiteboard conflicts, which autoResolveConflicts merges in-drain.
  */
 async function requeueRecoverableDeadLetters(): Promise<number> {
-  const [matchDead, pitDead, noteDead, canvasDead] = await Promise.all([
+  const [matchDead, pitDead, noteDead, canvasDead, boardDead] = await Promise.all([
     listDeadLetters(),
     listPitDeadLetters(),
     listMatchupDeadLetters(),
     listStrategyCanvasDeadLetters(),
+    listBoardDeadLetters(),
   ]);
   const matchTargets = matchDead.filter(
     (r) => !isAutoRepairableReportValidationError(r.lastSyncError),
@@ -298,8 +319,15 @@ async function requeueRecoverableDeadLetters(): Promise<number> {
     ...pitDead.map((r) => requeuePitReport(r.draftKey)),
     ...noteTargets.map((r) => requeueMatchupNote(r.key)),
     ...canvasTargets.map((r) => requeueStrategyCanvas(r.key)),
+    ...boardDead.map((b) => requeueBoardDeadLetters(b.boardKey)),
   ]);
-  return matchTargets.length + pitDead.length + noteTargets.length + canvasTargets.length;
+  return (
+    matchTargets.length +
+    pitDead.length +
+    noteTargets.length +
+    canvasTargets.length +
+    boardDead.length
+  );
 }
 
 function onSharedQueueChanged(): void {
@@ -364,27 +392,6 @@ export function useSync(): UseSyncResult {
   const online = useOnline();
   const syncState = useSyncExternalStore(subscribeShared, () => sharedState, () => sharedState);
 
-  const refreshCounts = useCallback(async () => {
-    // `queued` = the retry worklist (dirty + pending), which EXCLUDES dead-letters.
-    // Dead-letters are surfaced separately so the badge never double-counts them.
-    // Pit reports drain through the same indicator, so their counts are folded in.
-    const [queue, dead, pitQueue, pitDead, matchupQueue, matchupDead, canvasQueue, canvasDead] =
-      await Promise.all([
-        getSyncQueue(),
-        listDeadLetters(),
-        getPitSyncQueue(),
-        listPitDeadLetters(),
-        getMatchupSyncQueue(),
-        listMatchupDeadLetters(),
-        getStrategyCanvasSyncQueue(),
-        listStrategyCanvasDeadLetters(),
-      ]);
-    publishShared({
-      queued: queue.length + pitQueue.length + matchupQueue.length + canvasQueue.length,
-      deadLetters: dead.length + pitDead.length + matchupDead.length + canvasDead.length,
-    });
-  }, []);
-
   const run = useCallback(async () => {
     await runSharedSync();
   }, []);
@@ -400,8 +407,8 @@ export function useSync(): UseSyncResult {
   useEffect(() => {
     // Always reflect the stored queue on mount, even while offline (offline never
     // runs syncOnce, but the queued/dead-letter counts must still be shown).
-    void refreshCounts();
-  }, [refreshCounts]);
+    void refreshSharedCounts();
+  }, []);
 
   // One shared listener/poll controller for every mounted consumer. Reconnects
   // start it when the first online consumer appears; duplicate hooks only
@@ -422,12 +429,12 @@ export function useSync(): UseSyncResult {
       if (requeued > 0) {
         await run();
       } else {
-        await refreshCounts();
+        await refreshSharedCounts();
       }
     })().finally(() => {
       authRequeuePromise = null;
     });
-  }, [online, run, refreshCounts]);
+  }, [online, run]);
 
   return { online, ...syncState, syncNow };
 }

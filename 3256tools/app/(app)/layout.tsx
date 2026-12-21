@@ -1,6 +1,5 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
-import { getWorkUser } from "@/lib/work-auth";
+import { requirePageUser } from "@/lib/work-auth";
 import { Header } from "@/components/header";
 import { Realtime } from "@/components/realtime";
 import { CompModeProvider } from "@/components/comp-mode";
@@ -17,8 +16,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   // Taken first: the page's reads all start after this.
   const renderedAt = renderTime();
   // Verify the Google account and current team access on the server.
-  const user = await getWorkUser();
-  if (!user) redirect("/login");
+  const user = await requirePageUser();
   return (
     <CompModeProvider>
       <OfflineProvider>
