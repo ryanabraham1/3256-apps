@@ -353,7 +353,10 @@ export interface MaterialSummary {
   total: number;
   fullCount: number;
   low: boolean;
+  /** lines on the shopping list that haven't come in */
   openOrders: number;
+  /** at least one of them has actually been ordered */
+  onOrder: boolean;
 }
 
 export function summarize(
@@ -369,6 +372,7 @@ export function summarize(
     byMat.set(p.material_id, list);
   }
   return materials.map((m) => {
+    const open = orders.filter((o) => o.material_id === m.id && o.status !== "received");
     const ps = (byMat.get(m.id) ?? []).sort((a, b) => pieceAmount(m, b) - pieceAmount(m, a));
     const total = ps.reduce((s, p) => s + pieceAmount(m, p), 0);
     return {
@@ -377,7 +381,8 @@ export function summarize(
       total,
       fullCount: ps.filter((p) => isFullPiece(m, p)).length,
       low: m.min_amount !== null && m.min_amount > 0 && total < m.min_amount,
-      openOrders: orders.filter((o) => o.material_id === m.id && o.status !== "received").length,
+      openOrders: open.length,
+      onOrder: open.some((o) => o.status === "ordered"),
     };
   });
 }

@@ -14,9 +14,11 @@ export function isUnits(v: unknown): v is Units {
 function parseNumber(s: string): number | null {
   s = s.trim();
   if (!s) return null;
-  // European decimal comma, when it can't be a thousands separator
-  if (/^\d+,\d+$/.test(s)) s = s.replace(",", ".");
-  let m = /^(\d+(?:\.\d+)?)?\s*(?:[\s-]\s*)?(\d+)\s*\/\s*(\d+)$/.exec(s);
+  // "1,250" is a thousand and some; any other comma is a European decimal
+  if (/^[1-9]\d{0,2}(,\d{3})+$/.test(s)) s = s.replace(/,/g, "");
+  else if (/^\d+,\d+$/.test(s)) s = s.replace(",", ".");
+  // a whole number needs a space or dash after it, or "15/16" reads as 1 5/16
+  let m = /^(?:(\d+(?:\.\d+)?)?[\s-]+)?(\d+)\s*\/\s*(\d+)$/.exec(s);
   if (m) {
     const whole = m[1] ? Number(m[1]) : 0;
     const den = Number(m[3]);
@@ -102,10 +104,32 @@ export function fmtLength(mm: number | null | undefined, units: Units): string {
   return `${inchFraction(mm / MM_PER_IN)}"`;
 }
 
-/** Length as a plain number in the viewer's units (for inputs): `27 1/2` or `698.5`. */
+/**
+ * Length as a plain number in the viewer's units (for inputs): `27 1/2` or
+ * `698.5`. Never rounded to a size it isn't: .090" is `.09`, not `1/16`.
+ */
 export function lengthInputValue(mm: number | null | undefined, units: Units): string {
   if (mm === null || mm === undefined || !Number.isFinite(mm)) return "";
-  return units === "mm" ? trim(mm, 1) : inchFraction(mm / MM_PER_IN);
+  return units === "mm" ? trim(mm, 3) : fmtNominal(mm, "in");
+}
+
+/** What a length box shows, and the exact length behind it. */
+export interface LengthField {
+  text: string;
+  mm: number | null;
+  units: Units;
+}
+
+/** A box holding a saved length. The text may round it; `mm` doesn't. */
+export const savedLength = (mm: number | null | undefined, units: Units): LengthField => ({ text: lengthInputValue(mm, units), mm: mm ?? null, units });
+
+/** A box someone typed in. */
+export const typedLength = (text: string, units: Units): LengthField => ({ text, mm: parseLength(text, units), units });
+
+/** The same box after the in / mm switch: the length stays, the text is rewritten. */
+export function lengthIn(f: LengthField, units: Units): LengthField {
+  if (f.units === units) return f;
+  return f.mm === null ? typedLength(f.text, units) : savedLength(f.mm, units);
 }
 
 /** Sheet piece: `24" × 48"` / `610 × 1219 mm`. */

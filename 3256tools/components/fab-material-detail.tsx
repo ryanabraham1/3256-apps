@@ -95,7 +95,7 @@ export function FabMaterialDetail({
           <h1 className="display text-3xl sm:text-[34px] break-words">{sizeLabel(m)}</h1>
           <div className="flex flex-wrap gap-1.5 mt-2">
             {s.low && <span className="pill pill-bad">Low stock</span>}
-            {openOrders.length > 0 && <span className="pill pill-warn">On order</span>}
+            {openOrders.some((o) => o.status === "ordered") && <span className="pill pill-warn">On order</span>}
             {m.vendor && <span className="chip">{m.vendor}{m.vendor_part && ` · ${m.vendor_part}`}</span>}
             {m.url && (
               <a href={m.url} target="_blank" rel="noreferrer" className="chip underline">

@@ -240,6 +240,13 @@ export function fileKind(name: string): PartFileKind {
   return "other";
 }
 
+/** Whether a storage path is one `fileUploadUrl` hands out: a single plain name inside the part's own folder. */
+export function isPartFilePath(path: string, partId: string): boolean {
+  const dir = `parts/${partId}/`;
+  const name = path.slice(dir.length);
+  return path.startsWith(dir) && /^[\w.-]+$/.test(name) && !/^\.+$/.test(name);
+}
+
 export type PartEventType = "import" | "stage" | "assign" | "file" | "cut" | "edit";
 export interface FabPartEvent {
   id: string;
@@ -472,7 +479,8 @@ const KIND_SHAPES: Partial<Record<PartKind, FabShape[]>> = {
 /**
  * The inventory material a part is cut from: same stuff (by name), right shape
  * for the kind, and the right size — sheet thickness, tube profile, or the
- * smallest rod/hex that covers the part.
+ * smallest rod/hex that covers the part. A tie goes to the thinner wall, then
+ * the id, so re-matching never flips between two that fit equally well.
  */
 export function matchMaterial(
   part: Pick<FabPart, "kind" | "material_text" | "size_l_mm" | "size_w_mm" | "size_t_mm"> & { stock_dims?: string },
@@ -483,6 +491,8 @@ export function matchMaterial(
   const w = part.size_w_mm;
   // a plate's thickness typed in the tracker ('1/8" thick') beats the model's
   const t = (part.kind === "plate" ? typedThickness(part.stock_dims ?? "") : null) ?? part.size_t_mm;
+  // the model's box says nothing about a tube's wall; the text does ('1/8" wall')
+  const wall = part.kind === "tube" ? typedWall(part.stock_dims ?? "") : null;
   let best: { m: FabMaterial; score: number; slack: number } | null = null;
   for (const m of materials) {
     if (m.archived || !shapes.includes(m.shape)) continue;
@@ -501,12 +511,14 @@ export function matchMaterial(
           const b = m.dim_b_mm ?? 0;
           if ((near(a, w, 0.6) && near(b, t, 0.6)) || (near(a, t, 0.6) && near(b, w, 0.6))) slack = Math.abs(a + b - w - t);
         }
+        slack = wallSlack(m, wall, slack);
         break;
       case "flat_bar":
         if (w !== null && t !== null && near(m.dim_a_mm, w, 0.6) && near(m.wall_mm, t, 0.3)) slack = 0;
         break;
       case "round_tube":
         if (w !== null && near(m.dim_a_mm, w, 0.6)) slack = 0;
+        slack = wallSlack(m, wall, slack);
         break;
       case "round_rod":
       case "hex_shaft":
@@ -515,9 +527,22 @@ export function matchMaterial(
         break;
     }
     if (slack === null) continue;
-    if (!best || score > best.score || (score === best.score && slack < best.slack)) best = { m, score, slack };
+    if (!best || score > best.score || (score === best.score && (slack < best.slack - 1e-6 || (slack < best.slack + 1e-6 && firstOf(m, best.m))))) best = { m, score, slack };
   }
   return best?.m ?? null;
+}
+
+const firstOf = (a: FabMaterial, b: FabMaterial) => ((a.wall_mm ?? 0) - (b.wall_mm ?? 0) || (a.id < b.id ? -1 : 1)) < 0;
+
+/**
+ * How well a tube of the right profile fits, given the wall typed for the part:
+ * the wrong wall is no fit. 1/16" only breaks ties, because the site writes it
+ * in itself when it has no stock to go by (`sheetDefaults`).
+ */
+function wallSlack(m: FabMaterial, wall: number | null, slack: number | null): number | null {
+  if (slack === null || wall === null || m.wall_mm === null) return slack;
+  const off = Math.abs(m.wall_mm - wall);
+  return off <= 0.3 || Math.abs(wall - IN / 16) < 0.01 ? slack + off : null;
 }
 
 // ── Display helpers ──────────────────────────────────────────────────────────
@@ -558,6 +583,17 @@ export function multiplierOf(lines: { base: number; spare: number }[]): 1 | 1.5 
     if (lines.every((l) => l.spare === sparesFor(mode, l.base, l.spare))) return m;
   }
   return null;
+}
+
+/**
+ * What changes on a finished part when more of it are needed than before: back
+ * to Spares Needed, with what was made counted as cut, so only the extra copies
+ * land on the cut plan. Null when it isn't finished or enough are cut already.
+ */
+export function moreNeeded(p: Pick<FabPart, "kind" | "status" | "cut_qty">, before: number, now: number): { status: JobStatus; cut_qty: number } | null {
+  const done = p.status === "finished" || p.status === "spares_finished";
+  if (p.kind === "cots" || !done || now <= Math.max(before, p.cut_qty)) return null;
+  return { status: "spares_needed", cut_qty: Math.max(p.cut_qty, before) };
 }
 
 /** How many copies are still to be cut. */
@@ -703,9 +739,13 @@ export function kindFromMaterial(material: string, tracker: Tracker = "machining
 
 /** The thickness in a Stock / dims cell ('1/8" thick' → 3.175), or null when it doesn't give one. */
 export function typedThickness(stockDims: string): number | null {
-  const m = /([\d./\s-]+)\s*(?:"|in|mm)?\s*(?:thick|thk)/i.exec(stockDims);
-  return m ? parseLength(m[1].replace(/["”]/g, "").trim(), "in") : null;
+  return typedSize(/([\d./\s-]+)\s*("|in|mm)?\s*(?:thick|thk)/i.exec(stockDims));
 }
+/** A tube's wall in a Stock / dims cell ('1/8" wall', '2x1 1/8 wall' → 3.175). Just the last number: the profile can come before it. */
+export function typedWall(stockDims: string): number | null {
+  return typedSize(/(\d+\s*\/\s*\d+|\d*\.?\d+)\s*("|in|mm)?\s*wall/i.exec(stockDims));
+}
+const typedSize = (m: RegExpExecArray | null) => (m ? parseLength(m[1].trim(), m[2]?.toLowerCase() === "mm" ? "mm" : "in") : null);
 
 /**
  * A plate's Stock / dims for a new import of its model: what's there stays,
@@ -738,6 +778,25 @@ export function sizesFromText(material: string, stockDims: string, lengthText: s
   }
   const l = lengthText.trim() ? parseLength(lengthText.replace(/[”]/g, '"').trim(), "in") : null;
   return { l, w, t };
+}
+
+// ── Editing in a form ────────────────────────────────────────────────────────
+
+/** Form fields that only make sense together: change one and the rest are sent as shown. */
+const SIZED_TOGETHER = ["kind", "material", "stock_dims", "length", "size_l_mm", "size_w_mm", "size_t_mm"];
+
+/**
+ * An edit form cut down to what changed since it opened. Someone else may have
+ * marked the part cut meanwhile; saving a note mustn't put the old status back.
+ */
+export function changedFields(opened: FormData, now: FormData): FormData {
+  const changed = (k: string) => opened.get(k) !== now.get(k);
+  const sized = SIZED_TOGETHER.some(changed);
+  const out = new FormData();
+  now.forEach((v, k) => {
+    if (["id", "by"].includes(k) || changed(k) || (sized && SIZED_TOGETHER.includes(k))) out.append(k, v);
+  });
+  return out;
 }
 
 /** Initials for an assignee chip. */
