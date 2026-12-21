@@ -374,8 +374,15 @@ async function flakyServer(rows) {
         return next;
       });
       if (!lost) return Promise.resolve({ ok: true, items: saved });
-      // Never answers; only the timeout ends it.
-      return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+      // Never answers; only the timeout ends it. Like a real request's open connection, this keeps Node
+      // running until then: the timeout's own timer doesn't, and Node 22 would end the test early.
+      return new Promise((_, reject) => {
+        const connection = setInterval(() => {}, 1_000);
+        signal.addEventListener("abort", () => {
+          clearInterval(connection);
+          reject(signal.reason);
+        });
+      });
     },
   });
   return server;
