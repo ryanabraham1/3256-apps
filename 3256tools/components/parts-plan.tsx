@@ -9,7 +9,7 @@ import { BEFORE_CUT, KIND_LABEL, PLAN_STATUSES, SPARE_LABEL, SPARE_MODES, thickL
 import { makeZip } from "@/lib/zip";
 import { STATUS_LABEL, STATUSES, type JobStatus } from "@/lib/tracker";
 import { layerName, placeLoop, svgPath, writeDxf, type Loop } from "@/lib/geom";
-import { nestSheets, nestSticks, zoneToNest, type SheetPlan, type StickPlan } from "@/lib/nest";
+import { nestSheets, nestSticks, usesUp, zoneToNest, type SheetPlan, type StickPlan } from "@/lib/nest";
 import type { Level } from "@/lib/dfm";
 import { fmtLength, fmtRect, type Units } from "@/lib/units";
 import { Empty } from "./ui";
@@ -714,6 +714,8 @@ function Spacing({ m, sheet, defaultGap, units }: { m: FabMaterial; sheet: NonNu
   );
 }
 
+const UNDO_CUT = "Undoing it in the stock log puts the stock back, but not the parts: move those back yourself.";
+
 const HUES = [265, 200, 150, 30, 330, 100, 0, 60, 180, 290];
 
 function SheetCard({
@@ -887,8 +889,8 @@ function SheetCard({
               className="btn btn-primary text-sm"
               pending={commit.pending}
               label="Mark cut"
-              message={`${s.yield > 0.85 ? "This sheet gets used up" : "The cut areas get marked unusable on this sheet"}, and ${s.placements.length} part${s.placements.length > 1 ? "s" : ""} count as cut. Parts with every copy cut move to Finished. You can undo the cut from the stock log.`}
-              onConfirm={() => commit.call({ plan: JSON.stringify({ pieceId: s.pieceId, w: s.w, l: s.l, placements: s.placements, yield: s.yield, gap, project }) })}
+              message={`${usesUp(s) ? "This sheet gets used up" : "The cut areas get marked unusable on this sheet"}, and ${s.placements.length} part${s.placements.length > 1 ? "s" : ""} count as cut. Parts with every copy cut move to Finished. ${UNDO_CUT}`}
+              onConfirm={() => commit.call({ plan: JSON.stringify({ ...s, gap, project }) })}
             />
           )}
         </div>
@@ -1005,7 +1007,7 @@ function StickCard({
               className="btn btn-primary text-sm"
               pending={commit.pending}
               label="Mark cut"
-              message={`${s.cuts.length} cut${s.cuts.length > 1 ? "s" : ""} come off this ${fmtLength(s.len, units)} stick, leaving ${fmtLength(s.leftover, units)}. Parts with every copy cut move to Finished. You can undo the cut from the stock log.`}
+              message={`${s.cuts.length} cut${s.cuts.length > 1 ? "s" : ""} come off this ${fmtLength(s.len, units)} stick, leaving ${fmtLength(s.leftover, units)}. Parts with every copy cut move to Finished. ${UNDO_CUT}`}
               onConfirm={() => commit.call({ plan: JSON.stringify({ pieceId: s.pieceId, len: s.len, cuts: s.cuts.map((c) => ({ partId: c.id, len: c.len })), project }) })}
             />
           )}

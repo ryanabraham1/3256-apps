@@ -145,7 +145,7 @@ export function FabRack({
                   </div>
                   <div className="flex flex-col items-end gap-1 shrink-0">
                     {r.low && <span className="pill pill-bad">Low</span>}
-                    {r.openOrders > 0 && <span className="pill pill-warn">On order</span>}
+                    {r.onOrder && <span className="pill pill-warn">On order</span>}
                   </div>
                 </div>
                 <div className="flex items-baseline gap-2 flex-wrap">
@@ -191,7 +191,7 @@ export function FabRack({
                       {r.material.material} {sizeLabel(r.material)}
                     </span>
                     <span className="ml-auto shrink-0">
-                      {r.openOrders > 0 ? <span className="pill pill-warn">On order</span> : r.low ? <span className="pill pill-bad">Low</span> : <span className="text-sm" style={{ color: "var(--muted)" }}>0 pieces</span>}
+                      {r.onOrder ? <span className="pill pill-warn">On order</span> : r.low ? <span className="pill pill-bad">Low</span> : <span className="text-sm" style={{ color: "var(--muted)" }}>0 pieces</span>}
                     </span>
                   </Link>
                 ))}

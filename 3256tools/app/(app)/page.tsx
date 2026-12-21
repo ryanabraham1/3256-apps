@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { getAllEvents, getBoardData } from "@/lib/data";
 import { getFabEvents, getKits, getLocations, getMaterials, getOrders, getStockPieces, getUnits } from "@/lib/fab-data";
-import { sortReady } from "@/lib/health";
+import { grabFrom, sortReady } from "@/lib/health";
 import { EVENT_LABEL, STATES, STATE_LABEL, STATE_TONE } from "@/lib/types";
 import {
   describeEvent as describeFabEvent,
@@ -68,7 +68,7 @@ export default async function Home() {
   const live = board.items.filter((i) => i.battery.status !== "retired");
   const byState = Object.fromEntries(STATES.map((s) => [s, live.filter((i) => i.battery.state === s)]));
   const ready = sortReady(byState.ready);
-  const grab = ready.find((i) => i.battery.status === "active" && i.health.restRemainingMin === 0) ?? ready[0];
+  const grab = grabFrom(ready);
   // One line per battery: its warnings together, the worst ones first.
   const alerts = live
     .filter((i) => i.health.warnings.length > 0)

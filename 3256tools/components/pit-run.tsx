@@ -7,7 +7,7 @@ import { deletePitRun, finishPitRun, reopenPitRun, setPitCheck } from "@/app/pit
 import { CHECK_LABEL, CHECK_TONE, runItems, runTitle, sortItems, type CheckStatus, type PitCheck, type PitItem, type PitProblem, type PitRun } from "@/lib/pit";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import { ConfirmButton } from "./confirm-button";
-import { ErrorText, useFabAction } from "./fab-ui";
+import { ErrorText, noConnection, useFabAction } from "./fab-ui";
 import { ProblemForm } from "./pit-ui";
 import { Sheet } from "./sheet";
 
@@ -102,7 +102,7 @@ export function PitRunView({
       fd.set("run_id", run.id);
       fd.set("item_id", item.id);
       fd.set("status", s);
-      const r = await setPitCheck(fd);
+      const r = await setPitCheck(fd).catch(noConnection);
       if (!r.ok) setError(r.error);
     });
   }

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { fetchGoogleDoc, importPitItems } from "@/app/pit-actions";
 import { PHASES, PHASE_LABEL, type Phase } from "@/lib/pit";
 import { parseChecklist, pdfPageLines, type ImportRow } from "@/lib/pit-import";
-import { ErrorText, Field } from "./fab-ui";
+import { ErrorText, Field, noConnection } from "./fab-ui";
 
 /** Paste, upload (.docx / .pdf / .txt / .md) or link a Google Doc → review the checks → import. */
 export function PitImport({ hasItems, onDone }: { hasItems: boolean; onDone: () => void }) {
@@ -45,6 +45,7 @@ export function PitImport({ hasItems, onDone }: { hasItems: boolean; onDone: () 
     const fd = new FormData();
     fd.set("url", url);
     fetchGoogleDoc(fd)
+      .catch(noConnection)
       .then((r) => (r.ok ? parse(r.data ?? "") : setError(r.error)))
       .finally(() => setBusy(null));
   }
@@ -56,7 +57,7 @@ export function PitImport({ hasItems, onDone }: { hasItems: boolean; onDone: () 
       const fd = new FormData();
       fd.set("rows", JSON.stringify(rows));
       if (replace) fd.set("replace", "on");
-      const r = await importPitItems(fd);
+      const r = await importPitItems(fd).catch(noConnection);
       if (r.ok) onDone();
       else setError(r.error);
     });

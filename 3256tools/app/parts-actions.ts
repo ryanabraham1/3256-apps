@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase";
+import { allRows } from "@/lib/paged";
 import { requireWorkUser } from "@/lib/work-auth";
 import { getFabSettings, getMaterial, getMaterials, getStockPieces } from "@/lib/fab-data";
 import { FILES_BUCKET, getMachines, getPartsSettings, getPerson, getSubsystems, toPart } from "@/lib/parts-data";
@@ -15,6 +16,7 @@ import {
   guessKind,
   isLengthKind,
   isLengthSpec,
+  isPartFilePath,
   isPartKind,
   kindFromProcess,
   MACHINE_PROCESSES,
@@ -28,6 +30,7 @@ import {
   isStockKind,
   kindFromMaterial,
   matchMaterial,
+  moreNeeded,
   stockDimsForModel,
   needed,
   sheetDefaults,
@@ -52,12 +55,13 @@ import { rematchParts, rematchQuietly, type RematchResult } from "@/lib/parts-ma
 import { isJobStatus, jobKey, readSheet, SHEET_TO_PART, splitPeople, STATUSES, SUGGEST, TEXT_FIELDS, type ImportRow, type JobStatus } from "@/lib/tracker";
 import { checkPart } from "@/lib/dfm";
 import { cotsMaterial, findVendorLink } from "@/lib/vendors";
-import { isSheet } from "@/lib/fab";
-import { nestSheets, nestSticks, placementZones, zoneToNest, type Placement } from "@/lib/nest";
+import { isSheet, toZones } from "@/lib/fab";
+import { nestSheets, nestSticks, placementZones, sameZones, usesUp, zoneToNest, type SheetPlan } from "@/lib/nest";
 import { readDxf, scaleGeom, writeDxf } from "@/lib/geom";
 import { MM_PER_IN } from "@/lib/units";
 import {
   assemblyBom,
+  carriedOver,
   describeElement,
   documentPartMetadata,
   OnshapeLimitError,
@@ -179,8 +183,14 @@ export async function addDesign(fd: FormData): Promise<FabResult<{ id: string; n
       .select("id")
       .single();
     if (error) throw error;
-    const note = await sync(keys, data.id as string);
-    return { id: data.id as string, note };
+    const id = data.id as string;
+    try {
+      return { id, note: await sync(keys, id) };
+    } catch (e) {
+      // leave nothing behind, or trying again adds the design and its parts twice
+      await dropDesign(id).catch(() => {});
+      throw e;
+    }
   });
 }
 
@@ -203,20 +213,39 @@ export async function updateDesign(fd: FormData): Promise<FabResult> {
       await db().from("fab_parts").update({ bot: patch.bot }).eq("design_id", str(fd, "id")).eq("bot", "");
     }
     if (fd.has("archived")) patch.archived = str(fd, "archived") === "1";
-    const { error } = await db().from("fab_designs").update(patch).eq("id", str(fd, "id"));
+    const id = str(fd, "id");
+    const { data: design } = await db().from("fab_designs").select("copies").eq("id", id).maybeSingle();
+    const was = (design?.copies as number) ?? 1;
+    const { error } = await db().from("fab_designs").update(patch).eq("id", id);
     if (error) throw error;
+    if (Number(patch.copies) > was) await reopenFinished(id, was, Number(patch.copies));
+  });
+}
+
+/** More robots: the design's finished parts go back for the extra copies. */
+async function reopenFinished(designId: string, before: number, now: number) {
+  const parts = await allRows<Pick<FabPart, "id" | "kind" | "status" | "quantity" | "spare_qty" | "cut_qty">>((from, to) =>
+    db().from("fab_parts").select("id, kind, status, quantity, spare_qty, cut_qty").eq("design_id", designId).eq("missing", false).in("status", ["finished", "spares_finished"]).order("id").range(from, to),
+  );
+  await pool(parts, 6, async (p) => {
+    const more = moreNeeded(p, needed(p, before), needed(p, now));
+    if (!more) return;
+    const { error: e } = await db().from("fab_parts").update({ ...more, status_changed_at: new Date().toISOString() }).eq("id", p.id);
+    if (e) throw e;
+    await logPart(p.id, "stage", { from: p.status, to: more.status });
   });
 }
 
 /** Deletes the design, its parts, and their stored files. */
 export async function deleteDesign(fd: FormData): Promise<FabResult> {
-  return run(async () => {
-    const id = str(fd, "id");
-    const { data: parts } = await db().from("fab_parts").select("id").eq("design_id", id);
-    await removeStoredFiles((parts ?? []).map((p) => p.id as string));
-    const { error } = await db().from("fab_designs").delete().eq("id", id);
-    if (error) throw error;
-  });
+  return run(() => dropDesign(str(fd, "id")));
+}
+
+async function dropDesign(id: string) {
+  const { data: parts } = await db().from("fab_parts").select("id").eq("design_id", id);
+  await removeStoredFiles((parts ?? []).map((p) => p.id as string));
+  const { error } = await db().from("fab_designs").delete().eq("id", id);
+  if (error) throw error;
 }
 
 async function removeStoredFiles(partIds: string[]) {
@@ -283,9 +312,12 @@ async function sync(keys: OnshapeKeys, designId: string): Promise<string> {
     lines = parts.map((p) => ({ ...p, source: { ...ref, partId: p.partId }, quantity: 1 }));
   }
 
-  const [materials, existingRes] = await Promise.all([getMaterials(), db().from("fab_parts").select("*").eq("design_id", designId)]);
-  if (existingRes.error) throw existingRes.error;
-  const existing = new Map((existingRes.data ?? []).map((r) => [r.onshape_key as string, toPart(r)]));
+  const [materials, rows] = await Promise.all([
+    getMaterials(),
+    allRows<Record<string, unknown>>((from, to) => db().from("fab_parts").select("*").eq("design_id", designId).order("id").range(from, to)),
+  ]);
+  // parts added to the design by hand have no key, and no sync says they left it
+  const existing = new Map(rows.filter((r) => r.onshape_key).map((r) => [r.onshape_key as string, toPart(r)]));
 
   // Merge duplicate BOM lines and group the remaining parts by studio and configuration.
   const merged = new Map<string, BomLine>();
@@ -294,6 +326,12 @@ async function sync(keys: OnshapeKeys, designId: string): Promise<string> {
     const current = merged.get(key);
     if (current) current.quantity += line.quantity;
     else merged.set(key, { ...line });
+  }
+  // A linked document that moved to a new version: its parts are the same parts
+  // under a new key, so their rows (and progress) carry over.
+  for (const [key, oldKey] of carriedOver(new Map([...merged].map(([key, line]) => [key, line.source])), [...existing.values()])) {
+    existing.set(key, existing.get(oldKey)!);
+    existing.delete(oldKey);
   }
   const studios = new Map<string, BomLine[]>();
   for (const line of merged.values()) {
@@ -305,6 +343,8 @@ async function sync(keys: OnshapeKeys, designId: string): Promise<string> {
   }
 
   const failures: string[] = [];
+  /** studios with a read that failed: their parts are left as they are */
+  const unread = new Set<string>();
   let limit: OnshapeLimitError | undefined;
   async function read<T>(request: () => Promise<T>, recordFailure = true): Promise<T | undefined> {
     if (limit) return;
@@ -344,6 +384,7 @@ async function sync(keys: OnshapeKeys, designId: string): Promise<string> {
     if (!metadata.has(key)) {
       const result = await read(() => studioMetadata(keys, source, source.configuration));
       if (result) metadata.set(key, byPartId(result));
+      else unread.add(key);
     }
     const needsGeometry = parts.some((line) => {
       const meta = metadata.get(key)?.get(line.source.partId);
@@ -363,6 +404,7 @@ async function sync(keys: OnshapeKeys, designId: string): Promise<string> {
     if (needsGeometry) {
       const result = await read(() => studioShapes(keys, source, source.configuration));
       if (result) shapes.set(key, result);
+      else unread.add(key);
     }
   });
   if (limit) throw limit;
@@ -397,6 +439,11 @@ async function sync(keys: OnshapeKeys, designId: string): Promise<string> {
     }
   }
 
+  // rows about to take in their copies' rows below, which settles their status there
+  const folding = new Set([...twinOf].filter(([k]) => existing.has(k)).map(([, keep]) => keep));
+  const names = new Set([...existing].filter(([k]) => merged.has(k)).map(([, p]) => p.name.trim().toLowerCase()));
+  const copies = (design.copies as number) ?? 1;
+
   const seen = new Set<string>();
   let added = 0;
   let skippedProcess = 0;
@@ -404,6 +451,13 @@ async function sync(keys: OnshapeKeys, designId: string): Promise<string> {
   const dxfJobs: { partId: string; name: string; geometry: PartGeometry }[] = [];
 
   await pool([...merged.entries()], 6, async ([key, line]) => {
+    // Its studio couldn't be read, so this is only half the story: writing it would
+    // blank the material, turn the part into COTS, or add a copy that's already
+    // counted on another row. Whatever is stored stays until a sync can read it.
+    if (unread.has(studioKey(line.source)) && (existing.has(key) || names.has(line.name.trim().toLowerCase()))) {
+      seen.add(key);
+      return;
+    }
     const meta = metadata.get(studioKey(line.source))?.get(line.source.partId);
     const shape = shapes.get(studioKey(line.source))?.get(line.source.partId) ?? null;
     const props = trimProps({ ...line.props, ...(meta?.props ?? {}) });
@@ -501,8 +555,12 @@ async function sync(keys: OnshapeKeys, designId: string): Promise<string> {
     let partId: string;
     if (old) {
       if (!old.bot && design.bot) row.bot = design.bot;
+      // finished, but the design now has more of it: the extra ones still need making
+      const more = folding.has(key) ? null : moreNeeded({ ...old, kind }, needed(old, copies), needed({ ...old, quantity: line.quantity }, copies));
+      if (more) Object.assign(row, more, { status_changed_at: new Date().toISOString() });
       const { error: e } = await db().from("fab_parts").update(row).eq("id", old.id);
       if (e) throw e;
+      if (more) await logPart(old.id, "stage", { from: old.status, to: more.status });
       partId = old.id;
     } else {
       row.status = "not_started";
@@ -530,6 +588,9 @@ async function sync(keys: OnshapeKeys, designId: string): Promise<string> {
     const before = existing.get(keepKey);
     if (!before) continue;
     const fold = foldTwins([before, ...olds]);
+    const was = [before, ...olds].reduce((n, o) => n + o.quantity, 0);
+    const more = moreNeeded({ ...before, ...fold }, needed({ ...fold, quantity: was }, copies), needed({ ...fold, quantity: merged.get(keepKey)!.quantity }, copies));
+    if (more) Object.assign(fold, more);
     const patch: Record<string, unknown> = { cut_qty: fold.cut_qty, done_qty: fold.done_qty, assignees: fold.assignees, spare_qty: fold.spare_qty };
     if (fold.status !== before.status) {
       patch.status = fold.status;
@@ -549,7 +610,7 @@ async function sync(keys: OnshapeKeys, designId: string): Promise<string> {
   }
 
   // 4. Parts that left the design.
-  const gone = [...existing.values()].filter((p) => !seen.has(p.onshape_key ?? "") && !p.missing);
+  const gone = [...existing].filter(([key, p]) => !seen.has(key) && !p.missing).map(([, p]) => p);
   if (gone.length) {
     const { error: e } = await db().from("fab_parts").update({ missing: true }).in("id", gone.map((p) => p.id));
     if (e) throw e;
@@ -989,12 +1050,8 @@ export async function setSpares(fd: FormData): Promise<FabResult<number>> {
         const spare = sparesFor(mode, r.quantity * c, r.spare_qty ?? 0);
         const patch: Record<string, unknown> = {};
         if (spare !== r.spare_qty) patch.spare_qty = spare;
-        const done = r.status === "finished" || r.status === "spares_finished";
-        if (r.kind !== "cots" && done && spare > (r.spare_qty ?? 0)) {
-          patch.status = "spares_needed";
-          patch.status_changed_at = new Date().toISOString();
-          patch.cut_qty = Math.max(r.cut_qty, needed(r, c));
-        }
+        const more = moreNeeded(r, needed(r, c), needed({ ...r, spare_qty: spare }, c));
+        if (more) Object.assign(patch, more, { status_changed_at: new Date().toISOString() });
         if (!Object.keys(patch).length) return;
         const { error: u } = await db().from("fab_parts").update(patch).eq("id", r.id);
         if (u) throw u;
@@ -1147,7 +1204,8 @@ async function takeFromRack(part: FabPart, count: number): Promise<string> {
     const gap = (material.nest_gap_mm ?? settings.nest_gap_mm) + (best?.tool_diameter_mm ?? 0);
     const res = nestSheets(
       Array.from({ length: count }, () => ({ id: part.id, name: part.name, w, h, loops: part.geometry?.loops ?? null })),
-      pieces.filter((p) => p.width_mm).map((p) => ({ pieceId: p.id, w: p.width_mm!, l: p.length_mm, zones: p.dead_zones.map(zoneToNest) })),
+      // same as the cut plan: a cut-up sheet only counts when the rack knows where the cuts are
+      pieces.filter((p) => p.width_mm && (!p.has_cutouts || p.dead_zones.length)).map((p) => ({ pieceId: p.id, w: p.width_mm!, l: p.length_mm, zones: p.dead_zones.map(zoneToNest) })),
       { gap, margin: Math.max(settings.nest_margin_mm, best?.workhold_mm ?? 0), bed: best?.bed_w_mm && best.bed_l_mm ? { w: best.bed_w_mm, l: best.bed_l_mm } : null, full: null },
     );
     for (const sheet of res.sheets) {
@@ -1176,10 +1234,11 @@ async function takeFromRack(part: FabPart, count: number): Promise<string> {
  * Record a nested sheet as cut: the placed parts become unusable areas on it,
  * or it's used up when there's little left. Checks it hasn't changed since.
  */
-async function cutPlannedSheet(pieceId: string, plan: { w: number; l: number; placements: Placement[]; yield: number }, gap: number, project: string) {
+async function cutPlannedSheet(pieceId: string, plan: Omit<SheetPlan, "pieceId">, gap: number, project: string) {
   const { data: piece } = await db().from("fab_pieces").select("*").eq("id", pieceId).maybeSingle();
   if (!piece || piece.status !== "stock") throw new Error("That sheet isn't on the rack any more — refresh the plan");
-  if (Math.abs(Number(piece.width_mm) - plan.w) > 0.5 || Math.abs(Number(piece.length_mm) - plan.l) > 0.5)
+  // cutting parts out keeps its size and adds to its zones, so those have to match too
+  if (Math.abs(Number(piece.width_mm) - plan.w) > 0.5 || Math.abs(Number(piece.length_mm) - plan.l) > 0.5 || !sameZones(toZones(piece.dead_zones).map(zoneToNest), plan.zones))
     throw new Error("That sheet has changed since the plan was made — refresh the plan");
   let zones = placementZones(plan.placements, gap);
   if (zones.length > 40) {
@@ -1190,7 +1249,7 @@ async function cutPlannedSheet(pieceId: string, plan: { w: number; l: number; pl
   }
   const cut = new FormData();
   cut.set("piece_id", pieceId);
-  cut.set("mode", plan.yield > 0.85 ? "whole" : "cutouts");
+  cut.set("mode", usesUp(plan) ? "whole" : "cutouts");
   cut.set("zones", JSON.stringify(zones));
   cut.set("cutout_note", plan.placements.length > 1 ? `${plan.placements.length} parts` : plan.placements[0]?.name ?? "");
   cut.set("project", project);
@@ -1232,9 +1291,8 @@ export async function importSheet(fd: FormData): Promise<FabResult<{ added: numb
     if (!rows.length) throw new Error("No parts found under the header row");
     if (rows.length > 2000) throw new Error("That's more than 2000 rows — paste it in parts");
 
-    const { data: existing, error: ee } = await db().from("fab_parts").select("*").eq("missing", false);
-    if (ee) throw ee;
-    const mine = (existing ?? []).map(toPart).filter((p) => p.kind !== "cots" && trackerOf(p.kind) === tracker);
+    const existing = await allRows<Record<string, unknown>>((from, to) => db().from("fab_parts").select("*").eq("missing", false).order("id").range(from, to));
+    const mine = existing.map(toPart).filter((p) => p.kind !== "cots" && trackerOf(p.kind) === tracker);
     const byKey = new Map(mine.map((p) => [jobKey(p), p]));
     const has = new Set<string>(columns);
 
@@ -1264,7 +1322,10 @@ export async function importSheet(fd: FormData): Promise<FabResult<{ added: numb
       const old = byKey.get(key);
       const row = patch(r);
       if (old) {
-        if (row.status && row.status !== old.status) row.status_changed_at = new Date().toISOString();
+        if (row.status && row.status !== old.status) {
+          row.status_changed_at = new Date().toISOString();
+          if (backBeforeCut(old, row.status as JobStatus)) row.cut_qty = 0;
+        }
         await fillFromText(row, old);
         const { error: ue } = await db().from("fab_parts").update(row).eq("id", old.id);
         if (ue) throw ue;
@@ -1342,7 +1403,7 @@ export async function recordFile(fd: FormData): Promise<FabResult<string>> {
   return run(async () => {
     const part = await loadPart(str(fd, "part_id"));
     const path = str(fd, "path");
-    if (!path.startsWith(`parts/${part.id}/`)) throw new Error("Bad file path");
+    if (!isPartFilePath(path, part.id)) throw new Error("Bad file path");
     const name = str(fd, "name") || path.split("/").pop()!;
     const kind = fileKind(name);
     const { error } = await db()
@@ -1377,7 +1438,7 @@ async function applyDxf(part: FabPart, text: string, unitsPick: string): Promise
     else scale = big && big < 60 ? MM_PER_IN : 1;
     why = `units: ${scale === 1 ? "mm" : "in"} (guessed — pick them if that's wrong)`;
   }
-  const g = toPartGeometry(scaleGeom(read.geometry, scale), "dxf", { open: read.openChains });
+  const g = toPartGeometry(scaleGeom(read.geometry, scale), "dxf", { open: read.openChains, approx: read.approx });
   if (!g) throw new Error("Couldn't find an outline in that DXF");
   const { error } = await db().from("fab_parts").update({ geometry: g }).eq("id", part.id);
   if (error) throw error;
@@ -1473,18 +1534,25 @@ async function markCut(counts: CommitCount[], what: string, advance = true) {
   const byPart = new Map<string, number>();
   for (const c of counts) byPart.set(c.partId, (byPart.get(c.partId) ?? 0) + c.count);
   for (const [partId, n] of byPart) {
-    const part = await loadPart(partId);
-    const { data: d } = part.design_id ? await db().from("fab_designs").select("copies").eq("id", part.design_id).maybeSingle() : { data: null };
-    const need = needed(part, (d?.copies as number) ?? 1);
-    const cut_qty = part.cut_qty + n;
-    const patch: Record<string, unknown> = { cut_qty };
-    if (advance && isStockKind(part.kind) && cut_qty >= need && PLAN_STATUSES.includes(part.status)) {
-      patch.status = cutDoneStatus(part.status);
-      patch.status_changed_at = new Date().toISOString();
+    // Only saved over the count it was read with, so two sheets marked cut at once both count.
+    for (let tries = 5; ; tries--) {
+      const part = await loadPart(partId);
+      const { data: d } = part.design_id ? await db().from("fab_designs").select("copies").eq("id", part.design_id).maybeSingle() : { data: null };
+      const need = needed(part, (d?.copies as number) ?? 1);
+      const cut_qty = part.cut_qty + n;
+      const patch: Record<string, unknown> = { cut_qty };
+      if (advance && isStockKind(part.kind) && cut_qty >= need && PLAN_STATUSES.includes(part.status)) {
+        patch.status = cutDoneStatus(part.status);
+        patch.status_changed_at = new Date().toISOString();
+      }
+      const { data: saved, error } = await db().from("fab_parts").update(patch).eq("id", partId).eq("cut_qty", part.cut_qty).eq("status", part.status).select("id");
+      if (error) throw error;
+      if (saved.length) {
+        await logPart(partId, "cut", { count: n, from: what, total: cut_qty, of: need, moved_to: patch.status });
+        break;
+      }
+      if (!tries) throw new Error(`The stock was cut, but ${part.name} kept changing — add ${n} to its cut count yourself`);
     }
-    const { error } = await db().from("fab_parts").update(patch).eq("id", partId);
-    if (error) throw error;
-    await logPart(partId, "cut", { count: n, from: what, total: cut_qty, of: need, moved_to: patch.status });
   }
 }
 
@@ -1549,7 +1617,7 @@ export async function markPlanDone(fd: FormData): Promise<FabResult<number>> {
 /** Cut a planned sheet from the cut plan; the parts on it count as cut. */
 export async function commitSheet(fd: FormData): Promise<FabResult> {
   return run(async () => {
-    const plan = JSON.parse(str(fd, "plan") || "{}") as { pieceId: string; w: number; l: number; placements: Placement[]; yield: number; gap: number; project: string };
+    const plan = JSON.parse(str(fd, "plan") || "{}") as Omit<SheetPlan, "pieceId"> & { pieceId: string; gap: number; project: string };
     if (!plan.pieceId) throw new Error("Receive that sheet into stock before cutting it");
     await cutPlannedSheet(plan.pieceId, plan, plan.gap, plan.project);
     const counts = new Map<string, number>();

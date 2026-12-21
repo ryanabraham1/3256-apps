@@ -34,7 +34,7 @@ export interface HealthSummary {
    * mean V / A / W and the expected Ah so the UI can say which one it used.
    */
   latestCba: (CbaTestData & { at: string; pct: number; rateCorrected: boolean; tier: CbaTier; derived: CbaDerived }) | null;
-  /** Capacity fade: latest CBA vs the battery's first, same metric (Wh preferred). Null with < 2 tests. */
+  /** Capacity fade: latest CBA vs the battery's first at the same mode and rate, same metric (Wh preferred). Null with < 2 such tests. */
   cbaSoh: { pct: number; unit: "Wh" | "Ah"; firstAt: string } | null;
   /** BD380 internal-resistance drift: latest vs the lowest ever recorded. Null with < 2 IR readings. */
   cbaIrRise: { pct: number; latest: number; best: number } | null;
@@ -97,6 +97,18 @@ export function loadTestPass(d: LoadTestData, s: Settings): boolean {
   return d.held_10s && d.loaded_voltage >= s.load_test_min_v;
 }
 
+/**
+ * Two CBA tests run the same way: same mode (none = the old Andymark CBA's fixed
+ * profile), and the same setting to within 10% where both recorded it.
+ */
+export function sameCbaTest(a: CbaTestData, b: CbaTestData): boolean {
+  if ((a.mode ?? null) !== (b.mode ?? null)) return false;
+  return (["test_current_a", "test_power_w", "test_resistance_ohm", "test_voltage_v"] as const).every((k) => {
+    const [x, y] = [a[k], b[k]];
+    return typeof x !== "number" || typeof y !== "number" || Math.abs(x - y) <= 0.1 * Math.max(x, y);
+  });
+}
+
 function clamp(n: number, lo = 0, hi = 100) {
   return Math.max(lo, Math.min(hi, n));
 }
@@ -147,15 +159,19 @@ export function computeHealth(
   const cbas = sorted.filter((e) => e.type === "cba_test").reverse();
   const cbaSoh = (() => {
     if (cbas.length < 2) return null;
-    const first = cbas[0].data as unknown as CbaTestData;
     const last = cbas[cbas.length - 1].data as unknown as CbaTestData;
+    // A harder discharge gives less out of the same battery, so the first test
+    // to compare with is the first one run the same way.
+    const start = cbas.findIndex((e) => sameCbaTest(e.data as unknown as CbaTestData, last));
+    if (start === cbas.length - 1) return null;
+    const first = cbas[start].data as unknown as CbaTestData;
     const a = cbaCapacityMetric(first);
     const b = cbaCapacityMetric(last);
     // Fall back to Ah if only one of the two recorded Wh.
     const unit = a.unit === b.unit ? a.unit : "Ah";
     const from = unit === "Wh" ? a.value : first.measured_ah;
     const to = unit === "Wh" ? b.value : last.measured_ah;
-    return from > 0 ? { pct: (to / from) * 100, unit, firstAt: cbas[0].occurred_at } : null;
+    return from > 0 ? { pct: (to / from) * 100, unit, firstAt: cbas[start].occurred_at } : null;
   })();
   const cbaIrRise = (() => {
     const irs = cbas.map((e) => (e.data as unknown as CbaTestData).ir_mohm).filter((x): x is number => typeof x === "number" && x > 0);
@@ -395,9 +411,13 @@ export interface BatteryWithHealth {
   health: HealthSummary;
 }
 
-/** Ready order: rested before resting; then IR tier; then health desc; then longest in state. */
+/** Known bad, whatever its IR says. A failed 100 A load test always lands here (it caps the score). */
+const isBad = (i: BatteryWithHealth) => i.health.badge === "bad";
+
+/** Ready order: known-bad ones last; rested before resting; then IR tier; then health desc; then longest in state. */
 export function sortReady(list: BatteryWithHealth[]): BatteryWithHealth[] {
   return [...list].sort((a, b) => {
+    if (isBad(a) !== isBad(b)) return isBad(a) ? 1 : -1;
     const ar = a.health.restRemainingMin > 0 ? 1 : 0;
     const br = b.health.restRemainingMin > 0 ? 1 : 0;
     if (ar !== br) return ar - br;
@@ -409,6 +429,11 @@ export function sortReady(list: BatteryWithHealth[]): BatteryWithHealth[] {
     if (as !== bs) return bs - as;
     return a.battery.state_changed_at.localeCompare(b.battery.state_changed_at);
   });
+}
+
+/** The one to grab, from a `sortReady` list: the best active battery that's rested and not known bad, else the first. */
+export function grabFrom(ready: BatteryWithHealth[]): BatteryWithHealth | undefined {
+  return ready.find((i) => i.battery.status === "active" && i.health.restRemainingMin === 0 && !isBad(i)) ?? ready[0];
 }
 
 /** Group all events by battery id (newest first within each). */

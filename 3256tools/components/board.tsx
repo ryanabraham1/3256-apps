@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { sortReady, type BatteryWithHealth } from "@/lib/health";
+import { grabFrom, sortReady, type BatteryWithHealth } from "@/lib/health";
 import { STATES, STATE_LABEL, STATE_TONE, type BatteryState, type Settings } from "@/lib/types";
 import { BatteryActionSheet, useBatteryActions } from "./battery-actions";
 import { BatteryCard, restRemaining } from "./battery-card";
@@ -66,8 +66,7 @@ export function Board({ items, settings }: { items: BatteryWithHealth[]; setting
     return by;
   }, [items, q, now, outbox.length, pendingState]);
 
-  const grabId =
-    columns.ready.find((i) => i.battery.status === "active" && restRemaining(i, now) === 0)?.battery.id ?? columns.ready[0]?.battery.id;
+  const grabId = grabFrom(columns.ready)?.battery.id;
 
   function doBrownout(id: string) {
     setBusyId(id);

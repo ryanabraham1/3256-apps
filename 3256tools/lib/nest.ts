@@ -46,9 +46,13 @@ export interface SheetPlan extends SheetStock {
   placements: Placement[];
   /** The clean rectangles left over, biggest first. */
   remaining: Leftover[];
-  /** Area of parts ÷ usable area, 0–1. */
+  /** Area of parts ÷ usable area of the whole sheet (not just what the machine's bed reaches), 0–1. */
   yield: number;
 }
+
+/** Cutting this plan leaves nothing worth putting back on the rack. */
+export const usesUp = (p: Pick<SheetPlan, "yield" | "remaining">) => p.yield > 0.85 && !p.remaining.length;
+
 export interface SheetNestResult {
   sheets: SheetPlan[];
   /** Parts too big for any sheet (or the machine bed). */
@@ -119,7 +123,7 @@ export interface SheetNestOptions {
   gap: number;
   /** keep-out around the sheet edge, mm */
   margin: number;
-  /** machine bed (w ≤ l); a bigger sheet only uses this much at a time */
+  /** machine bed (w ≤ l); a bigger sheet only uses this much at a time, whichever part of it has room */
   bed?: { w: number; l: number } | null;
   /** size of a new sheet, for working out how many to buy */
   full?: { w: number; l: number } | null;
@@ -139,14 +143,10 @@ export function nestSheets(items: SheetItem[], stock: SheetStock[], o: SheetNest
   // webs left between old cutouts (they flex, and there's nothing to hold).
   // `hole` is how far to grow a zone; parts already carry half a gap each side.
   const hole = Math.max(gap, margin) - gap / 2;
+  // how much of a sheet the machine reaches: its long side lined up with the bed's
+  const reach = (s: { w: number; l: number }) => ({ w: Math.min(s.w, o.bed?.w ?? Infinity), l: Math.min(s.l, o.bed?.l ?? Infinity) });
   const usable = (s: { w: number; l: number }) => {
-    let w = s.w;
-    let l = s.l;
-    if (o.bed) {
-      // line the sheet's long side up with the bed's
-      w = Math.min(w, o.bed.w);
-      l = Math.min(l, o.bed.l);
-    }
+    const { w, l } = reach(s);
     // parts carry half a gap on every side, so the edge margin only needs the rest
     return { w: w - 2 * margin + gap, h: l - 2 * margin + gap };
   };
@@ -163,7 +163,32 @@ export function nestSheets(items: SheetItem[], stock: SheetStock[], o: SheetNest
   let left = queue.filter((it) => !tooBig.includes(it));
 
   const plans: SheetPlan[] = [];
+  /**
+   * Lay out one sheet. One bigger than the bed that's already been cut into is
+   * tried with the bed over each part of it, and the spot that takes the most is
+   * used: the corner that was cut first is often full while the rest is clean.
+   */
   const fill = (s: SheetStock): SheetPlan | null => {
+    const { w, l } = reach(s);
+    if (!s.zones?.length || (w === s.w && l === s.l)) return fillBed(s);
+    const before = left;
+    let best: { plan: SheetPlan; left: SheetItem[]; area: number } | null = null;
+    for (const y of bedStops(s.l, l)) {
+      for (const x of bedStops(s.w, w)) {
+        left = before;
+        const plan = fillBed({ pieceId: s.pieceId, w, l, zones: s.zones.map((z) => ({ ...z, x: z.x - x, y: z.y - y })) });
+        if (!plan) continue;
+        const area = placedArea(plan.placements);
+        if (best && area <= best.area + 1e-6) continue;
+        const placements = plan.placements.map((p) => ({ ...p, x: p.x + x, y: p.y + y }));
+        best = { plan: { ...s, placements, remaining: [], yield: Math.min(1, area / room(s)) }, left, area };
+        if (!left.length) return best.plan;
+      }
+    }
+    left = best?.left ?? before;
+    return best?.plan ?? null;
+  };
+  const fillBed = (s: SheetStock): SheetPlan | null => {
     if (left.some((it) => it.loops?.length)) return shapeFill(s);
     const u = usable(s);
     if (u.w <= 0 || u.h <= 0) return null;
@@ -194,7 +219,7 @@ export function nestSheets(items: SheetItem[], stock: SheetStock[], o: SheetNest
     if (!placements.length) return null;
     left = rest;
     // leftover strips only make sense on a sheet with nothing cut out of it yet
-    return { ...s, placements, remaining: s.zones?.length ? [] : leftovers(s, placements, gap, minKeep), yield: yieldOf(placements, u) };
+    return { ...s, placements, remaining: s.zones?.length ? [] : leftovers(s, placements, gap, minKeep), yield: Math.min(1, placedArea(placements) / room(s)) };
   };
 
   // true-shape: each part drawn on a grid from its outline, slid bottom-left
@@ -206,9 +231,11 @@ export function nestSheets(items: SheetItem[], stock: SheetStock[], o: SheetNest
     if (!areas.has(it.id)) areas.set(it.id, outlineArea(it.loops) || it.w * it.h);
     return areas.get(it.id)!;
   };
+  const placedArea = (ps: Placement[]) => ps.reduce((t, p) => t + areaOf(byId.get(p.id)!), 0);
+  /** What of a whole sheet can hold parts, bed or no bed. */
+  const room = (s: { w: number; l: number }) => Math.max(1, (s.w - 2 * margin) * (s.l - 2 * margin));
   const shapeFill = (s: SheetStock): SheetPlan | null => {
-    const W = o.bed ? Math.min(s.w, o.bed.w) : s.w;
-    const L = o.bed ? Math.min(s.l, o.bed.l) : s.l;
+    const { w: W, l: L } = reach(s);
     // the grid runs half a gap past the margin: every part is grown by half a gap
     const o0 = margin - gap / 2;
     const ew = W - 2 * margin + gap;
@@ -263,9 +290,7 @@ export function nestSheets(items: SheetItem[], stock: SheetStock[], o: SheetNest
     }
     if (!placements.length) return null;
     left = rest;
-    const used = placements.reduce((t, p) => t + areaOf(byId.get(p.id)!), 0);
-    const room = Math.max(1, (W - 2 * margin) * (L - 2 * margin));
-    return { ...s, placements, remaining: s.zones?.length ? [] : leftovers(s, placements, gap, minKeep), yield: Math.min(1, used / room) };
+    return { ...s, placements, remaining: s.zones?.length ? [] : leftovers(s, placements, gap, minKeep), yield: Math.min(1, placedArea(placements) / room(s)) };
   };
 
   for (const s of [...stock].sort((a, b) => a.w * a.l - b.w * b.l)) {
@@ -282,9 +307,11 @@ export function nestSheets(items: SheetItem[], stock: SheetStock[], o: SheetNest
   return { sheets: plans, tooBig: [...tooBig, ...left] };
 }
 
-function yieldOf(ps: Placement[], u: { w: number; h: number }) {
-  const used = ps.reduce((s, p) => s + p.w * p.h, 0);
-  return Math.min(1, used / Math.max(1, u.w * u.h));
+/** Where to put a bed along a side longer than it: end to end from the corner, the last one against the far edge. */
+function bedStops(side: number, bed: number): number[] {
+  const out: number[] = [];
+  for (let at = 0; at < side - bed; at += bed) out.push(at);
+  return [...out, side - bed];
 }
 
 export interface Leftover {
@@ -385,6 +412,12 @@ export function nestSticks(items: StickItem[], stock: StickStock[], kerf: number
  * across the width; the nester works the other way round. These convert.
  */
 export const zoneToNest = (z: { x: number; y: number; w: number; h: number }) => ({ x: z.y, y: z.x, w: z.h, h: z.w });
+
+/** Whether a sheet's cut areas are still the ones a plan was made with. */
+export function sameZones(a: SheetStock["zones"], b: SheetStock["zones"]): boolean {
+  const [x, y] = [a ?? [], b ?? []];
+  return x.length === y.length && x.every((z, i) => (["x", "y", "w", "h"] as const).every((k) => Math.abs(z[k] - y[i][k]) < 0.01));
+}
 
 /** Placed parts (plus half the gap around each, where the bit went) as rack zones. */
 export function placementZones(ps: Placement[], gap: number): { x: number; y: number; w: number; h: number }[] {

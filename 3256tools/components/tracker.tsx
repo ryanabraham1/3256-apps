@@ -26,7 +26,7 @@ import { timeAgo } from "@/lib/format";
 import { Sheet } from "./sheet";
 import { Empty } from "./ui";
 import { DeletePartSheet, DeletePartsSheet } from "./delete-part-sheet";
-import { ErrorText, Field, SubmitButton, useFabAction } from "./fab-ui";
+import { ErrorText, Field, SubmitButton, useChangedFields, useFabAction } from "./fab-ui";
 import { FabablePill, PersonChip } from "./parts-ui";
 
 /** The width of the tracker sheet's first column, the pick boxes. */
@@ -2261,7 +2261,8 @@ function JobForm({
   onDeleted: (id: string) => void;
 }) {
   const [note, setNote] = useState<string | null>(null);
-  const a = useFabAction(job ? updatePart : addPart, (n) => {
+  const { formRef, changed } = useChangedFields();
+  const a = useFabAction((fd: FormData) => (job ? updatePart(changed(fd)) : addPart(fd)), (n) => {
     // a status change that took stock says so before closing
     if (job && typeof n === "string" && n) setNote(n);
     else onDone();
@@ -2279,7 +2280,7 @@ function JobForm({
 
   return (
     <div className="flex flex-col gap-5">
-      <form onSubmit={a.submit} className="flex flex-col gap-3">
+      <form ref={formRef} onSubmit={a.submit} className="flex flex-col gap-3">
         {j && <input type="hidden" name="id" value={j.id} />}
         <input type="hidden" name="tracker" value={tracker} />
         <input type="hidden" name="by" value={person} />

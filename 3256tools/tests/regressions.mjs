@@ -523,7 +523,7 @@ test('the Work save endpoint only accepts same-origin requests and passes change
   assert.equal(seen[0][0].data.status, 'Done');
 });
 
-function fabActionFixture({ design, parts = [], respond, vendors }) {
+function fabActionFixture({ design, parts = [], pieces = [], respond, vendors, fabActions = {}, materials = [], settings = {} }) {
   const paths = [];
   const writes = [];
   const json = (body, status = 200) => Response.json(body, { status });
@@ -539,18 +539,27 @@ function fabActionFixture({ design, parts = [], respond, vendors }) {
     fab_designs: [{ name: "Fixture assembly", ...design }],
     fab_parts: parts,
     fab_part_events: [],
+    fab_part_files: [],
+    fab_pieces: pieces,
   };
   const db = {
     from(table) {
       const matches = [];
       let patch;
       let insert;
+      let remove = false;
+      let page;
       return {
         select() { return this; },
         eq(key, value) { matches.push((row) => row[key] === value); return this; },
         is(key, value) { return this.eq(key, value); },
+        in(key, values) { matches.push((row) => values.includes(row[key])); return this; },
+        order() { return this; },
+        range(from, to) { page = [from, to + 1]; return this; },
         single() { return this.then(({ data }) => ({ data: data[0], error: null })); },
+        maybeSingle() { return this.then(({ data }) => ({ data: data[0] ?? null, error: null })); },
         update(row) { patch = row; return this; },
+        delete() { remove = true; return this; },
         insert(row) { insert = row; return this; },
         then(resolve) {
           const rows = data[table].filter((row) => matches.every((match) => match(row)));
@@ -564,20 +573,24 @@ function fabActionFixture({ design, parts = [], respond, vendors }) {
             data[table].push(row);
             return resolve({ data: [row], error: null });
           }
-          return resolve({ data: rows, error: null });
+          if (remove) data[table] = data[table].filter((row) => !rows.includes(row));
+          // like PostgREST: never more than 1,000 rows a request
+          return resolve({ data: page ? rows.slice(...page) : rows.slice(0, 1000), error: null });
         },
       };
     },
   };
   const tracker = load('lib/tracker.ts');
-  const partsLib = load('lib/parts.ts', { './units': load('lib/units.ts') });
+  const units = load('lib/units.ts');
+  const partsLib = load('lib/parts.ts', { './units': units });
   const actions = load('app/parts-actions.ts', {
     'next/cache': { revalidatePath() {} },
     '@/lib/supabase': { supabaseAdmin: () => db },
+    '@/lib/paged': load('lib/paged.ts'),
     '@/lib/work-auth': { requireWorkUser: async () => ({ userId: 'fixture-user' }) },
-    '@/lib/fab-data': { getMaterials: async () => [] },
-    '@/lib/parts-data': { toPart: (p) => p, getPerson: async () => 'Fixture', getPartsSettings: async () => partsLib.DEFAULT_PARTS_SETTINGS },
-    '@/app/fab-actions': {},
+    '@/lib/fab-data': { getMaterials: async () => materials },
+    '@/lib/parts-data': { toPart: (p) => ({ ...p }), getPerson: async () => 'Fixture', getPartsSettings: async () => ({ ...partsLib.DEFAULT_PARTS_SETTINGS, ...settings }) },
+    '@/app/fab-actions': fabActions,
     '@/lib/parts': partsLib,
     '@/lib/tracker': tracker,
     '@/lib/onshape': onshape,
@@ -586,12 +599,12 @@ function fabActionFixture({ design, parts = [], respond, vendors }) {
     '@/lib/parts-match': {},
     '@/lib/part-twins': load('lib/part-twins.ts', { './tracker': tracker }),
     '@/lib/vendors': vendors ?? load('lib/vendors.ts', { 'server-only': {} }),
-    '@/lib/fab': {},
-    '@/lib/nest': {},
+    '@/lib/fab': load('lib/fab.ts', { './units': units }),
+    '@/lib/nest': load('lib/nest.ts', { './nest-shape': {} }),
     '@/lib/geom': {},
-    '@/lib/units': {},
-  });
-  return { actions, paths, writes };
+    '@/lib/units': units,
+  }, { FormData });
+  return { actions, paths, writes, data };
 }
 
 const fabForm = (fields) => {
@@ -704,4 +717,139 @@ test('moving a tracker part keeps its identity and only resets an incompatible s
   const partWrites = writes.filter(([table]) => table === 'fab_parts');
   assert.equal(partWrites.length, 2);
   assert.equal('status' in partWrites[1][1], false);
+});
+
+// A linked document ("linked") used by an assembly, at one version or another
+const linkedDesign = { id: 'design', document_id: 'doc', wvm: 'w', wvm_id: 'workspace', element_id: 'assembly', element_type: 'assembly', copies: 1 };
+const linkedKey = (version, partId) => `linked/v/${version}/studio/default:${partId}`;
+const linkedRow = (version, partId, extra = {}) => ({
+  id: `row-${partId}`, design_id: 'design', onshape_key: linkedKey(version, partId), missing: false, name: `Plate ${partId}`, kind: 'plate',
+  source: { did: 'linked', wvm: 'v', wvmid: version, eid: 'studio', partId, configuration: 'default' },
+  status: 'finished', quantity: 1, spare_qty: 0, cut_qty: 1, done_qty: 0, assignees: ['Sam'], notes: 'Deburred',
+  part_number: '', description: '', properties: { Process: 'Router' }, material_id: 'sheet', material_locked: false, material_text: 'Aluminum Sheet',
+  stock_dims: '1/4" thick', length_text: '', machine: 'CNC Router', bot: 'Bot', subsystem: 'Arm', geometry: null, size_t_mm: 6.35, ...extra,
+});
+const linkedSync = (version, lines, parts, { broken = false } = {}) => fabActionFixture({
+  design: linkedDesign, parts,
+  respond(request, json) {
+    if (request.pathname.endsWith('/bom')) return json({
+      headers: [{ id: 'name', name: 'Name' }, { id: 'qty', name: 'Quantity' }],
+      rows: lines.map(([partId, quantity = 1, name = `Plate ${partId}`]) => ({
+        headerIdToValue: { name, qty: String(quantity) },
+        itemSource: { documentId: 'linked', elementId: 'studio', partId, wvmType: 'version', wvmId: version, fullConfiguration: 'default' },
+      })),
+    });
+    if (broken) return json({}, 500);
+    if (request.pathname.endsWith('/bodydetails')) return json({ bodies: [] });
+    return json({ items: lines.map(([partId]) => ({ partId, properties: [{ name: 'Process', value: 'Router' }] })) });
+  },
+});
+
+test('a linked document moved to a new version keeps its parts and their progress', async () => {
+  const parts = [linkedRow('v1', 'A'), linkedRow('v1', 'B', { status: 'in_progress', cut_qty: 0 }), linkedRow('v1', 'gone')];
+  const { actions, data } = linkedSync('v2', [['A'], ['B'], ['new']], parts);
+  const result = await actions.syncDesign(fabForm({ id: 'design' }));
+  assert.equal(result.ok, true, result.error);
+  const byId = Object.fromEntries(data.fab_parts.map((p) => [p.id, p]));
+  assert.equal(data.fab_parts.length, 4); // the three that were there, and the new one
+  assert.deepEqual([byId['row-A'].onshape_key, byId['row-A'].source.wvmid, byId['row-A'].status, byId['row-A'].cut_qty, byId['row-A'].notes, byId['row-A'].missing], [linkedKey('v2', 'A'), 'v2', 'finished', 1, 'Deburred', false]);
+  assert.deepEqual([byId['row-B'].status, byId['row-B'].missing], ['in_progress', false]);
+  assert.equal(byId['row-gone'].missing, true);
+});
+
+test('a Part Studio that could not be read leaves its parts as they were', async () => {
+  const before = linkedRow('v1', 'A', { quantity: 2, cut_qty: 2 });
+  const parts = [{ ...before }];
+  // the second body is a copy already counted in the first one's quantity
+  const { actions, data } = linkedSync('v1', [['A', 1], ['A-copy', 1, 'Plate A']], parts, { broken: true });
+  const result = await actions.syncDesign(fabForm({ id: 'design' }));
+  assert.equal(result.ok, true, result.error);
+  assert.match(result.data, /Part Studio reads? failed/);
+  assert.deepEqual(data.fab_parts, [before]);
+});
+
+test('a sync leaves parts added to an Onshape design by hand alone', async () => {
+  const byHand = { ...linkedRow('v1', 'hand'), onshape_key: null, source: null };
+  const { actions, data } = linkedSync('v1', [['A']], [linkedRow('v1', 'A'), byHand]);
+  const result = await actions.syncDesign(fabForm({ id: 'design' }));
+  assert.equal(result.ok, true, result.error);
+  assert.equal(data.fab_parts.find((p) => p.id === 'row-hand').missing, false);
+});
+
+test('a finished part comes back for the extra copies when more are needed', async () => {
+  const { actions, data } = linkedSync('v1', [['A', 3], ['B', 1]], [linkedRow('v1', 'A'), linkedRow('v1', 'B')]);
+  const synced = await actions.syncDesign(fabForm({ id: 'design' }));
+  assert.equal(synced.ok, true, synced.error);
+  const row = (id) => data.fab_parts.find((p) => p.id === id);
+  assert.deepEqual([row('row-A').status, row('row-A').cut_qty, row('row-A').quantity], ['spares_needed', 1, 3]);
+  assert.equal(row('row-B').status, 'finished');
+
+  // a second robot
+  const more = await actions.updateDesign(fabForm({ id: 'design', copies: '2' }));
+  assert.equal(more.ok, true, more.error);
+  assert.deepEqual([row('row-B').status, row('row-B').cut_qty], ['spares_needed', 1]);
+  // renaming the design doesn't
+  row('row-B').status = 'finished';
+  await actions.updateDesign(fabForm({ id: 'design', name: 'Renamed', copies: '2' }));
+  assert.equal(row('row-B').status, 'finished');
+});
+
+test('a sync reads every part of a design with more than 1,000', async () => {
+  const ids = Array.from({ length: 1100 }, (_, i) => `p${i}`);
+  const { actions, data } = linkedSync('v1', ids.map((id) => [id]), ids.map((id) => linkedRow('v1', id)));
+  const result = await actions.syncDesign(fabForm({ id: 'design' }));
+  assert.equal(result.ok, true, result.error);
+  assert.equal(data.fab_parts.length, 1100);
+});
+
+test('a planned sheet can only be marked cut once, and only what is really used up leaves the rack', async () => {
+  const cuts = [];
+  const piece = { id: 'sheet', status: 'stock', width_mm: 610, length_mm: 1220, dead_zones: [] };
+  const fabActions = {
+    cutSheet: async (fd) => {
+      cuts.push(fd.get('mode'));
+      piece.dead_zones = [...piece.dead_zones, ...JSON.parse(fd.get('zones'))];
+      return { ok: true };
+    },
+  };
+  const part = { id: 'part', kind: 'plate', status: 'not_started', quantity: 4, spare_qty: 0, cut_qty: 0, design_id: null };
+  const { actions } = fabActionFixture({ design: {}, parts: [part], pieces: [piece], fabActions });
+  const placements = [{ id: 'part', name: 'Part', x: 12, y: 12, rotated: false, w: 570, h: 570 }];
+  const plan = { pieceId: 'sheet', w: 610, l: 1220, placements, remaining: [{ w: 610, l: 630 }], yield: 0.9, gap: 3, project: '' };
+  const commit = () => actions.commitSheet(fabForm({ plan: JSON.stringify(plan) }));
+  const first = await commit();
+  assert.equal(first.ok, true, first.error);
+  assert.equal(part.cut_qty, 1);
+  const again = await commit();
+  assert.equal(again.ok, false);
+  assert.match(again.error, /refresh the plan/);
+  assert.equal(part.cut_qty, 1);
+  assert.deepEqual(cuts, ['cutouts']);
+});
+
+test('two sheets of one part marked cut at the same moment both count', async () => {
+  const sheet = (id) => ({ id, status: 'stock', width_mm: 610, length_mm: 1220, dead_zones: [] });
+  const part = { id: 'part', name: 'Part', kind: 'plate', status: 'in_progress', quantity: 2, spare_qty: 0, cut_qty: 0, design_id: null };
+  const { actions, data } = fabActionFixture({ design: {}, parts: [part], pieces: [sheet('one'), sheet('two')], fabActions: { cutSheet: async () => ({ ok: true }) } });
+  const placements = [{ id: 'part', name: 'Part', x: 12, y: 12, rotated: false, w: 570, h: 570 }];
+  const commit = (pieceId) => actions.commitSheet(fabForm({ plan: JSON.stringify({ pieceId, w: 610, l: 1220, placements, yield: 0.4, gap: 3, project: '' }) }));
+  for (const result of await Promise.all([commit('one'), commit('two')])) assert.equal(result.ok, true, result.error);
+  assert.deepEqual([part.cut_qty, part.status], [2, 'finished']);
+  assert.deepEqual(data.fab_part_events.map((e) => e.data.total), [1, 2]);
+});
+
+test('pasting a part back to Not Started puts it back on the cut plan', async () => {
+  const part = { id: 'part', name: 'Bracket', bot: 'Bot', kind: 'plate', status: 'finished', missing: false, quantity: 2, spare_qty: 0, cut_qty: 2, source: {}, material_locked: true };
+  const { actions } = fabActionFixture({ design: {}, parts: [part] });
+  const result = await actions.importSheet(fabForm({ text: 'Status\tBot\tPart #_Name\nNot Started\tBot\tBracket' }));
+  assert.equal(result.ok, true, result.error);
+  assert.deepEqual([part.status, part.cut_qty], ['not_started', 0]);
+});
+
+test('a file can only be recorded inside its own part folder', async () => {
+  const { actions, data } = fabActionFixture({ design: {}, parts: [{ id: 'part' }] });
+  for (const path of ['parts/part/../../../robot-logs/abc.wpilog', 'parts/part/..', 'parts/part//a.pdf', 'parts/part/', 'parts/part/sub/a.pdf', 'parts/other/a.pdf', '/parts/part/a.pdf', 'parts/part/%2e%2e%2fa.pdf'])
+    assert.equal((await actions.recordFile(fabForm({ part_id: 'part', path, name: 'a.pdf' }))).error, 'Bad file path', path);
+  assert.equal(data.fab_part_files.length, 0);
+  assert.equal((await actions.recordFile(fabForm({ part_id: 'part', path: 'parts/part/m1x2-a_b.v2.pdf', name: 'a.pdf' }))).ok, true);
 });
