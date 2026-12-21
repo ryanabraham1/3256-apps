@@ -1,4 +1,5 @@
 import type { CachedMatch } from '@/db/types';
+import { formatTeam } from '@/lib/teamKey';
 import type { AssignScout, AssignTeam, Assignment, PitAssignment } from './types';
 
 export interface AssignmentExportInput {
@@ -37,8 +38,16 @@ function columnName(index: number): string {
   return name;
 }
 
+// Excel dates have no time zone, so write the local wall-clock time.
 function excelDate(value: Date): number {
-  return value.getTime() / 86_400_000 + 25_569;
+  return (value.getTime() - value.getTimezoneOffset() * 60_000) / 86_400_000 + 25_569;
+}
+
+// Lettered robots (254B) are stored as an encoded number; plain teams stay numeric
+// so the column still sorts and filters as numbers.
+function teamCell(teamNumber: number): CellValue {
+  const label = formatTeam(teamNumber);
+  return label === String(teamNumber) ? teamNumber : label;
 }
 
 function cell(value: CellValue, row: number, column: number, striped: boolean): string {
@@ -118,7 +127,7 @@ export async function createAssignmentWorkbook(
         matchLabel(assignment.matchKey),
         timestamp ? new Date(timestamp) : null,
         nameFor(assignment.scoutId),
-        assignment.targetTeamNumber,
+        teamCell(assignment.targetTeamNumber),
         assignment.allianceColor === 'red' ? 'Red' : 'Blue',
         assignment.station,
       ];
@@ -133,7 +142,7 @@ export async function createAssignmentWorkbook(
   const pitRows: CellValue[][] = [...pitByTeam.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([teamNumber, crew]) => [
-      teamNumber,
+      teamCell(teamNumber),
       teamNames.get(teamNumber) ?? '',
       crew
         .map((assignment) => nameFor(assignment.scoutId))
