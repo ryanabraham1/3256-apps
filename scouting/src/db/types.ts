@@ -159,7 +159,7 @@ export interface CachedTeam {
 /** Bookkeeping for the last successful preload of an event. */
 export interface PreloadMeta {
   key: string; // event_key (the roster is folded into each event's preload + counts)
-  lastPreloadAt: string; // ISO timestamp
+  lastPreloadAt: string | null; // ISO timestamp; null until a preload fully succeeds
   counts: {
     matches?: number;
     assignments?: number;

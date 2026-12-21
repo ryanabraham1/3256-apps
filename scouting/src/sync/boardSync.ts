@@ -95,8 +95,7 @@ export async function syncBoardOnce(): Promise<BoardSyncSummary> {
   for (const [boardKey, rows] of byBoard) {
     for (const batch of batchRows(rows)) {
       summary.attempted += batch.length;
-      const keys = batch.map((r) => r.key);
-      await markBoardRecordsPending(keys);
+      await markBoardRecordsPending(batch.map((r) => r.key));
       let failure: unknown = null;
       let verdict: Verdict | null = null;
       try {
@@ -123,16 +122,16 @@ export async function syncBoardOnce(): Promise<BoardSyncSummary> {
         if (!verdict.ok) {
           // The whole board was refused (e.g. the event was deleted): keep the
           // rows locally as errors so nothing is silently lost.
-          await markBoardRecordsError(keys, `The server did not save this board (${verdict.reason ?? 'rejected'}).`);
+          await markBoardRecordsError(batch, `The server did not save this board (${verdict.reason ?? 'rejected'}).`);
           summary.deadLettered += batch.length;
           continue;
         }
         const rejected = new Set(verdict.rejected);
         const bad = batch.filter((r) => rejected.has(r.recordId));
         const good = batch.filter((r) => !rejected.has(r.recordId));
-        await markBoardRecordsSynced(good.map((r) => ({ key: r.key, updatedAt: r.updatedAt })));
+        await markBoardRecordsSynced(good);
         await markBoardRecordsError(
-          bad.map((r) => r.key),
+          bad,
           'The server rejected this board item (too large or malformed).',
         );
         summary.synced += good.length;
@@ -145,14 +144,14 @@ export async function syncBoardOnce(): Promise<BoardSyncSummary> {
       if (isNetworkFailure(failure)) {
         // A dead venue network is normal: don't count it, stop draining.
         const nextSyncAt = Date.now() + retryDelayMs(failure, attempts);
-        await markBoardRecordsRetry(keys, message, nextSyncAt, false);
+        await markBoardRecordsRetry(batch, message, nextSyncAt, false);
         openSyncCircuit(nextSyncAt);
         summary.retried += batch.length;
         return summary;
       }
       if (classifySyncError(failure) === 'transient') {
         const nextSyncAt = Date.now() + retryDelayMs(failure, attempts);
-        await markBoardRecordsRetry(keys, message, nextSyncAt, true);
+        await markBoardRecordsRetry(batch, message, nextSyncAt, true);
         summary.retried += batch.length;
         if (isSharedOutage(failure)) {
           openSyncCircuit(nextSyncAt);
@@ -160,7 +159,7 @@ export async function syncBoardOnce(): Promise<BoardSyncSummary> {
         }
         continue;
       }
-      await markBoardRecordsError(keys, message);
+      await markBoardRecordsError(batch, message);
       summary.deadLettered += batch.length;
     }
   }

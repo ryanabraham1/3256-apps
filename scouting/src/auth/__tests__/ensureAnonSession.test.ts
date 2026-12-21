@@ -13,6 +13,11 @@ vi.mock('../../lib/supabase', () => ({
   },
 }));
 
+import {
+  AuthApiError,
+  AuthRefreshDiscardedError,
+  AuthRetryableFetchError,
+} from '@supabase/supabase-js';
 import { ensureAnonSession } from '../ensureAnonSession';
 
 const user = { id: 'auth-uid-1' };
@@ -46,6 +51,35 @@ describe('ensureAnonSession', () => {
     await ensureAnonSession(makeOpts().opts);
 
     expect(signInAnonymously).not.toHaveBeenCalled();
+  });
+
+  // A new sign-up gets a new auth.uid(), which orphans the 3256 Tools sign-in.
+  it.each([
+    ['its refresh could not reach the server', new AuthRetryableFetchError('Failed to fetch', 0)],
+    ['another tab refreshed it first', new AuthRefreshDiscardedError()],
+  ])('keeps the stored session when %s', async (_why, error) => {
+    getSession.mockResolvedValueOnce({ data: { session: null }, error });
+    signInAnonymously.mockResolvedValue({ data: { user: { id: 'auth-uid-2' } }, error: null });
+
+    await expect(ensureAnonSession(makeOpts().opts)).rejects.toBe(error);
+    expect(signInAnonymously).not.toHaveBeenCalled();
+
+    // The caller's next retry finds the refreshed session.
+    getSession.mockResolvedValueOnce({ data: { session: { user } }, error: null });
+    await expect(ensureAnonSession(makeOpts().opts)).resolves.toBeUndefined();
+    expect(signInAnonymously).not.toHaveBeenCalled();
+  });
+
+  it('signs up again once the server has rejected the refresh token', async () => {
+    getSession.mockResolvedValue({
+      data: { session: null },
+      error: new AuthApiError('Invalid Refresh Token', 400, 'refresh_token_not_found'),
+    });
+    signInAnonymously.mockResolvedValue({ data: { user }, error: null });
+
+    await ensureAnonSession(makeOpts().opts);
+
+    expect(signInAnonymously).toHaveBeenCalledTimes(1);
   });
 
   it('retries on 429 then succeeds', async () => {
