@@ -6,6 +6,7 @@
 
 import type { MatchRow } from '@/dash/useEventData';
 import { formatMatchKeyRaw, compareMatchKeys } from '@/lib/formatMatch';
+import { formatTeam } from '@/lib/teamKey';
 
 export function redTeamsOf(m: MatchRow): number[] {
   return [m.red1, m.red2, m.red3].filter((t): t is number => t != null);
@@ -43,8 +44,8 @@ export function matchOptionLabel(m: MatchRow): string {
   // shares match_number=1 (it's the game-within-set), so the latter labels them all
   // "Semi 1". The key tail (sf3m1) carries the distinguishing SET number.
   const name = formatMatchKeyRaw(m.match_key);
-  const red = redTeamsOf(m).join('/') || '—';
-  const blue = blueTeamsOf(m).join('/') || '—';
+  const red = redTeamsOf(m).map(formatTeam).join('/') || '—';
+  const blue = blueTeamsOf(m).map(formatTeam).join('/') || '—';
   const time = shortTime(m.scheduled_time);
   const played = !isUnplayed(m) ? ' · played' : '';
   return `${name} — R ${red} vs B ${blue}${time ? ` · ${time}` : ''}${played}`;

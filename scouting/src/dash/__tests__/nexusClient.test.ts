@@ -242,4 +242,12 @@ describe('parseNexusEventStatus', () => {
     expect(s.matches[0].blueTeams).toEqual([]);
     expect(s.matches[0].times.estimatedStartTime).toBeNull();
   });
+
+  it('keeps a lettered robot apart from the plain team', () => {
+    const s = parseNexusEventStatus({
+      matches: [{ label: 'Qualification 3', redTeams: ['3256B', '3256'], blueTeams: [254] }],
+    });
+    expect(s.matches[0].redTeams).toEqual([103256, 3256]);
+    expect(s.matches[0].blueTeams).toEqual([254]);
+  });
 });

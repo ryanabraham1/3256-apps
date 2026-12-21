@@ -159,6 +159,19 @@ describe('whiteboardReducer', () => {
     expect(st.strokes).toEqual([]);
   });
 
+  it('undo and redo keep working on strokes that came back under fresh ids', () => {
+    let st = whiteboardReducer(INITIAL_WHITEBOARD, { type: 'add', stroke: stroke('a', 1) });
+    st = whiteboardReducer(st, { type: 'add', stroke: stroke('b', 2) });
+    st = whiteboardReducer(st, { type: 'clear' });
+    const counts: number[] = [];
+    for (const type of ['undo', 'undo', 'undo', 'redo', 'redo', 'redo', 'undo', 'undo', 'undo'] as const) {
+      st = whiteboardReducer(st, { type });
+      counts.push(st.strokes.length);
+    }
+    // clear undone, b undone, a undone, then all back and undone again.
+    expect(counts).toEqual([2, 1, 0, 1, 2, 0, 2, 1, 0]);
+  });
+
   it('undo/redo on empty stacks are no-ops', () => {
     expect(whiteboardReducer(INITIAL_WHITEBOARD, { type: 'undo' })).toBe(INITIAL_WHITEBOARD);
     expect(whiteboardReducer(INITIAL_WHITEBOARD, { type: 'redo' })).toBe(INITIAL_WHITEBOARD);

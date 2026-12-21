@@ -385,6 +385,9 @@ describe('summarizeGaps', () => {
     ];
     const gaps = summarizeGaps(reads, new Map());
     expect(gaps.some((g) => g.text === 'Team 3: no data')).toBe(true);
+    // A second robot (254B) is stored as 100254.
+    const lettered = summarizeGaps([read(100254, {}, { source: 'none', hasPit: false, matchesScouted: 0 })], new Map());
+    expect(lettered.some((g) => g.text === 'Team 254B: no data')).toBe(true);
   });
 });
 

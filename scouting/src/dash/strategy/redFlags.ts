@@ -6,7 +6,7 @@
 // ("Died in 2 of 5 scouted matches"), never vibes.
 
 import type { MsrRow } from '@/dash/types';
-import { TREND_WINDOW, type TeamAgg } from '@/dash/aggregate';
+import { deduplicateMatchObservations, TREND_WINDOW, type TeamAgg } from '@/dash/aggregate';
 import { compareMatchKeys } from '@/lib/formatMatch';
 
 export interface RedFlag {
@@ -62,13 +62,17 @@ function pct(x: number): string {
  * scouted with the timer) — callers render "—", not a fake 0%. Shared by the
  * defense-specialist red flag, the team cards, and the matchup dashboard.
  */
-export function defenseTimeShare(reports: MsrRow[]): number | null {
+export function defenseTimeShare(rows: MsrRow[]): number | null {
+  const reports = deduplicateMatchObservations(rows);
   if (reports.length === 0) return null;
-  const timed = reports.some(
-    (r) => (r.defense_duration_ms ?? 0) > 0 || r.defense_intervals != null,
-  );
-  if (!timed) return null;
   const ms = reports.reduce((s, r) => s + (r.defense_duration_ms ?? 0), 0);
+  // The app saves an empty interval list when the timer was never pressed, so
+  // rated defense without any time means "not timed", not 0%.
+  const timed =
+    ms > 0 ||
+    (reports.some((r) => r.defense_intervals != null) &&
+      !reports.some((r) => r.defense_rating > 0));
+  if (!timed) return null;
   return ms / (reports.length * TELEOP_MS);
 }
 
@@ -76,9 +80,11 @@ export function defenseTimeShare(reports: MsrRow[]): number | null {
  * Derive red flags from one team's scouted reports (+ optional TeamAgg for the
  * scoring-trend signal). Ordered most-severe first. Empty input (unscouted
  * team) yields no flags — absence of data is shown by the card's "scouted: 0",
- * not by a fake all-clear.
+ * not by a fake all-clear. Counts are per match: two scouts on one robot are
+ * one observation, as in the aggregates.
  */
-export function teamRedFlags(reports: MsrRow[], agg?: TeamAgg): RedFlag[] {
+export function teamRedFlags(rows: MsrRow[], agg?: TeamAgg): RedFlag[] {
+  const reports = deduplicateMatchObservations(rows);
   const n = reports.length;
   if (n === 0) return [];
   const flags: RedFlag[] = [];

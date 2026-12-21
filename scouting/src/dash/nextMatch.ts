@@ -11,7 +11,7 @@
 // without rendering the view or hitting the network.
 
 import type { MatchRow } from '@/dash/useEventData';
-import type { NexusEventStatus, NexusMatch } from '@/dash/nexusClient';
+import { isCalled, type NexusEventStatus, type NexusMatch } from '@/dash/nexusClient';
 import { compareMatchKeys } from '@/lib/formatMatch';
 
 /** Selector order for "earliest" match: qm → ef → qf → sf → f, then number. */
@@ -195,6 +195,29 @@ export function matchRowForNexus(matches: MatchRow[], nm: NexusMatch): MatchRow 
 }
 
 /**
+ * Has the field already moved past this match, going by Nexus? Nexus often leaves
+ * a finished match flagged "On field", and its result sync may have been dropped,
+ * so the DB can't always tell. Shared by the hero and the Upcoming rail.
+ *
+ * At or before the match ON FIELD is past. With nothing on the field (first match
+ * of the day, after lunch) the queue is all we have, and a match that is queuing
+ * or on deck is still to come: only uncalled matches before it are past.
+ */
+export function isPastLiveField(
+  row: MatchRow,
+  matches: MatchRow[],
+  status: NexusEventStatus | null,
+): boolean {
+  if (!status) return false;
+  const onField = status.onField && matchRowForNexus(matches, status.onField);
+  if (onField) return byPlayOrder(row, onField) <= 0;
+  const queuing = status.queuing && matchRowForNexus(matches, status.queuing);
+  if (!queuing || byPlayOrder(row, queuing) >= 0) return false;
+  const own = status.matches.find((nm) => nexusMatchesRow(nm, row));
+  return !(own && isCalled(own, status.dataAsOfTime));
+}
+
+/**
  * OUR next match the view should track, preferring LIVE Nexus data when it's
  * available and falling back to the schedule otherwise:
  *
@@ -215,27 +238,15 @@ export function trackedNextMatch(
 ): MatchRow | null {
   matches = relevantScheduledMatches(matches);
   if (status) {
-    // Live frontier: the match currently ON FIELD (else the one queuing). Mirrors
-    // the Upcoming rail (NextMatchView). Any upcoming entry AT OR BEFORE this in
-    // play order has already happened — Nexus often leaves a finished match flagged
-    // "On field" without flipping it to "Completed", and if THAT match's result
-    // sync was dropped, isUnplayedMatch is still true (no DB score). The DB-only
-    // guard below then can't tell it's done, so we'd re-pin the hero to a match we
-    // already played while the rail correctly advanced. Skipping at/before the
-    // frontier keeps the hero and rail consistent.
-    const frontierNm = status.onField ?? status.queuing;
-    const frontierRow = frontierNm ? matchRowForNexus(matches, frontierNm) : null;
-
     // Walk Nexus' ordered upcoming list and take the first of OUR matches that
-    // resolves to a schedule row WE STILL HAVEN'T PLAYED and that is strictly AFTER
-    // the live frontier. A played/at-frontier/unresolvable entry is skipped, not
-    // returned — so we fall through to the schedule only when Nexus offers nothing
-    // live for us.
+    // resolves to a schedule row WE STILL HAVEN'T PLAYED and that the field hasn't
+    // passed. A played/passed/unresolvable entry is skipped, not returned — so we
+    // fall through to the schedule only when Nexus offers nothing live for us.
     for (const nm of status.upcoming) {
       if (!nexusIncludesTeam(nm, allianceTeams)) continue;
       const row = matchRowForNexus(matches, nm);
       if (!row || !isUnplayedMatch(row)) continue;
-      if (frontierRow && byPlayOrder(row, frontierRow) <= 0) continue;
+      if (isPastLiveField(row, matches, status)) continue;
       return row;
     }
   }
