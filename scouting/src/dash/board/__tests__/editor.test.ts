@@ -167,6 +167,56 @@ describe('BoardEditor text', () => {
   });
 });
 
+describe('BoardEditor closing a text box without a blur', () => {
+  const typeAt = (text: string): string => {
+    ed.setTool('text');
+    ed.pointerDown(ptr(100, 100));
+    ed.editingText = text;
+    return ed.editingId!;
+  };
+
+  it('keeps what was typed when the tool changes', () => {
+    const id = typeAt('Defend 254');
+    ed.setTool('pen');
+    expect(ed.editingId).toBeNull();
+    expect(ed.shapes.get(id)).toMatchObject({ type: 'text', text: 'Defend 254' });
+  });
+
+  it('keeps an edit to existing text, as one undo step', () => {
+    const id = typeAt('old plan');
+    ed.setTool('select');
+    ed.startEditing(id);
+    ed.editingText = 'new plan';
+    ed.setTool('pen');
+    expect(ed.shapes.get(id)).toMatchObject({ text: 'new plan' });
+    ed.undo();
+    expect(ed.shapes.get(id)).toMatchObject({ text: 'old plan' });
+  });
+
+  it('leaves existing text alone when nothing was typed', () => {
+    const id = typeAt('old plan');
+    ed.setTool('select');
+    ed.startEditing(id);
+    ed.setTool('pen');
+    expect(ed.shapes.get(id)).toMatchObject({ text: 'old plan' });
+  });
+
+  it('still drops a box nothing was typed in', () => {
+    typeAt('');
+    ed.setTool('pen');
+    expect(ed.shapes.size).toBe(0);
+    expect(ed.canUndo).toBe(false);
+  });
+
+  it('undo takes back the text that was just typed, and redo returns it', () => {
+    const id = typeAt('Defend 254');
+    ed.undo();
+    expect(ed.shapes.has(id)).toBe(false);
+    ed.redo();
+    expect(ed.shapes.get(id)).toMatchObject({ text: 'Defend 254' });
+  });
+});
+
 describe('BoardEditor sync hooks', () => {
   it('emits local changes with stamped revs and tombstones on delete', () => {
     const events: { puts: number; tombs: number; source: string }[] = [];

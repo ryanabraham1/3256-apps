@@ -118,8 +118,10 @@ export default function RyansBoard({ eventKey }: { eventKey: string }): JSX.Elem
     if (prefs.tool && prefs.tool !== 'laser') editor.tool = prefs.tool;
     const cam = loadCamera(eventKey);
     editor.setCamera(cam ?? { x: 120, y: 80, z: 1 });
-    // Pull the cloud copy and merge it (newer rev wins per record). Runs on
-    // open and on every offline->online edge; realtime covers the rest.
+    // Pull the cloud copy and merge it (newer rev wins per record). Realtime
+    // brings changes only while it is connected, so this runs on open and again
+    // whenever some may have been missed: each realtime (re)connect, back online,
+    // and back to a tab the browser may have parked.
     const pull = (): void => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       fetchBoardRecords(eventKey)
@@ -128,15 +130,19 @@ export default function RyansBoard({ eventKey }: { eventKey: string }): JSX.Elem
         })
         .catch((err: unknown) => console.warn("Ryan's Board: cloud pull failed", err));
     };
+    const onVisible = (): void => {
+      if (document.visibilityState === 'visible') pull();
+    };
     loadBoardRecords(eventKey)
       .then((records) => {
         if (cancelled) return;
         editor.load(records);
         dispose = persistBoard(editor, eventKey);
         setStatus('ready');
-        live.start();
+        live.start(pull);
         pull();
         window.addEventListener('online', pull);
+        document.addEventListener('visibilitychange', onVisible);
       })
       .catch((err: unknown) => {
         console.error("Ryan's Board: local load failed", err);
@@ -145,6 +151,9 @@ export default function RyansBoard({ eventKey }: { eventKey: string }): JSX.Elem
     return () => {
       cancelled = true;
       window.removeEventListener('online', pull);
+      document.removeEventListener('visibilitychange', onVisible);
+      // Leaving with a text box open: keep the text before the save stops.
+      editor.finishEditing();
       live.dispose();
       dispose?.();
     };

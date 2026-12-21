@@ -116,7 +116,8 @@ export class BoardLive {
     return this.connected;
   }
 
-  start(): void {
+  /** `onConnected` runs on every (re)connect: changes made while disconnected are never replayed. */
+  start(onConnected?: () => void): void {
     const me = this.editor.clientId;
     const ch = supabase.channel(`board:${this.boardKey}`, {
       config: { broadcast: { self: false, ack: false }, presence: { key: me } },
@@ -232,7 +233,10 @@ export class BoardLive {
 
     ch.subscribe((status) => {
       this.connected = status === 'SUBSCRIBED';
-      if (this.connected) void ch.track({ name: this.name, color: this.color });
+      if (this.connected) {
+        void ch.track({ name: this.name, color: this.color });
+        onConnected?.();
+      }
       this.emit();
     });
 

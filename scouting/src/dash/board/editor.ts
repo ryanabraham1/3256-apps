@@ -187,6 +187,8 @@ export class BoardEditor {
   tool: Tool = 'select';
   style: BoardStyle = { color: 'white', highlighterColor: 'yellow', size: 'm', align: 'start' };
   editingId: string | null = null;
+  /** What the open text box says so far; only meaningful while `editingId` is set. */
+  editingText = '';
   marquee: Rect | null = null;
   pendingErase: ReadonlySet<string> = new Set();
   penMode = false;
@@ -771,6 +773,7 @@ export class BoardEditor {
     this.setShapes(next);
     this.draftTextId = t.id;
     this.editingId = t.id;
+    this.editingText = '';
     this.selection = new Set([t.id]);
     this.notify();
   }
@@ -779,6 +782,7 @@ export class BoardEditor {
     const s = this.shapes.get(id);
     if (!s || s.type !== 'text' || s.locked) return;
     this.editingId = id;
+    this.editingText = s.text;
     this.selection = new Set([id]);
     this.notify();
   }
@@ -822,18 +826,12 @@ export class BoardEditor {
     this.commit([updated], [], [id]);
   }
 
+  /**
+   * Close the open text box and keep what was typed. The TextEditor commits on
+   * blur, but a toolbar tap closes the box without one.
+   */
   finishEditing(): void {
-    // The TextEditor commits on blur; this only clears a dangling draft.
-    if (this.editingId && this.draftTextId === this.editingId) {
-      const s = this.shapes.get(this.editingId);
-      if (s && s.type === 'text' && !s.text) {
-        const next = new Map(this.shapes);
-        next.delete(s.id);
-        this.setShapes(next);
-      }
-      this.draftTextId = null;
-    }
-    this.editingId = null;
+    if (this.editingId) this.commitText(this.editingId, this.editingText);
   }
 
   // -------------------------------------------------------------------------
