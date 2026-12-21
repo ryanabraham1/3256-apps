@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { isSessionStillStored } from './ensureAnonSession';
 import type { ScoutRow } from './scoutRow';
 import { rememberScoutIdentity } from '@/roster/scoutIdentityCache';
 import { isScouterLoggedOut } from '@/roster/selectScouter';
@@ -108,7 +109,8 @@ export function useSession(): UseSessionResult {
   useEffect(() => {
     mounted.current = true;
 
-    async function apply(next: Session | null): Promise<void> {
+    // `stillStored`: no session to hand out right now, but this device has one.
+    async function apply(next: Session | null, stillStored = false): Promise<void> {
       if (!mounted.current) return;
       setSession(next);
 
@@ -143,9 +145,10 @@ export function useSession(): UseSessionResult {
         // earlier online visit. Keep that identity so the scout can still see
         // their schedule and capture locally. An explicit Change scouter action
         // is still authoritative and clears the cache before this hook mounts.
+        // `stillStored` covers venue wifi that is connected but dead.
         const offline =
           typeof navigator !== 'undefined' && navigator.onLine === false;
-        if (!offline || isScouterLoggedOut()) {
+        if (!(offline || stillStored) || isScouterLoggedOut()) {
           setScout(null);
           writeCachedScout(null);
         }
@@ -159,13 +162,16 @@ export function useSession(): UseSessionResult {
       }
     }
 
-    supabase.auth.getSession().then(({ data }) => {
-      void apply(data.session ?? null);
+    supabase.auth.getSession().then(({ data, error }) => {
+      void apply(data.session ?? null, isSessionStillStored(error));
     });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, next) => {
+    } = supabase.auth.onAuthStateChange((event, next) => {
+      // A null INITIAL_SESSION means either "no session" or "couldn't refresh it",
+      // and doesn't say which. getSession() above does.
+      if (event === 'INITIAL_SESSION' && !next) return;
       void apply(next ?? null);
     });
 

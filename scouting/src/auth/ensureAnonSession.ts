@@ -1,4 +1,5 @@
 // src/auth/ensureAnonSession.ts
+import { isAuthRefreshDiscardedError, isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 
 /**
@@ -102,6 +103,16 @@ function delayForAttempt(
   return Math.round(exponential * (0.5 + random() * 0.5));
 }
 
+/**
+ * Whether a null `getSession()` still has a good session behind it: the refresh
+ * couldn't reach the server (supabase-js repeats that answer for a minute, even
+ * once back online), or another tab refreshed it first. A refresh token the
+ * server rejected is neither: supabase-js has dropped that session.
+ */
+export function isSessionStillStored(error: unknown): boolean {
+  return isAuthRetryableFetchError(error) || isAuthRefreshDiscardedError(error);
+}
+
 // De-dupe concurrent callers: main.tsx awaits this at boot while the same tab may
 // also fire it from the `online` retry. A shared in-flight promise means N callers
 // share ONE sign-in attempt-chain instead of each spawning its own signup storm.
@@ -118,8 +129,12 @@ async function run(options: RetryOptions): Promise<void> {
   // Reuse the persisted session — one auth.uid() per device, never a duplicate.
   const {
     data: { session },
+    error: sessionError,
   } = await supabase.auth.getSession();
   if (session?.user) return;
+  // Signing up now would replace the auth.uid() this device's 3256 Tools sign-in
+  // is tied to. Fail instead and let the caller retry.
+  if (isSessionStillStored(sessionError)) throw sessionError;
 
   let lastError: unknown = null;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
