@@ -21,15 +21,39 @@ interface Step {
   hint: string;
 }
 
-function stepsFor(blueLeft: boolean): Step[] {
-  return [
-    { name: 'blue_hub_center', label: 'Blue hub', hint: 'Middle of the hub where it meets the floor' },
-    { name: 'red_hub_center', label: 'Red hub', hint: 'Middle of the hub where it meets the floor' },
-    { name: blueLeft ? 'center_line_yW' : 'center_line_y0', label: 'Center line, far', hint: 'Where it meets the far edge of the carpet' },
-    { name: blueLeft ? 'center_line_y0' : 'center_line_yW', label: 'Center line, near', hint: 'Where it meets the near edge of the carpet' },
-    { name: 'blue_hub_top', label: 'Blue hub top', hint: 'Middle of the top opening (optional)' },
-    { name: 'red_hub_top', label: 'Red hub top', hint: 'Middle of the top opening (optional)' },
-  ];
+const FAR = 'center_line_far';
+const NEAR = 'center_line_near';
+const STEPS: Step[] = [
+  { name: 'blue_hub_center', label: 'Blue hub', hint: 'Middle of the hub where it meets the floor' },
+  { name: 'red_hub_center', label: 'Red hub', hint: 'Middle of the hub where it meets the floor' },
+  { name: FAR, label: 'Center line, far', hint: 'Where it meets the far edge of the carpet' },
+  { name: NEAR, label: 'Center line, near', hint: 'Where it meets the near edge of the carpet' },
+  { name: 'blue_hub_top', label: 'Blue hub top', hint: 'Middle of the top opening (optional)' },
+  { name: 'red_hub_top', label: 'Red hub top', hint: 'Middle of the top opening (optional)' },
+];
+/** The points a calibration can't do without: the hubs and both center line ends. */
+const REQUIRED = STEPS.slice(0, 4).map((step) => step.name);
+
+/**
+ * Which end of the center line is which in field coordinates. The stream can show
+ * the field from either side but never mirrored, so the hubs settle it: looking from
+ * the blue hub to the red one, the yW end is on the left. Null when the taps don't
+ * put the two ends clearly on opposite sides, by at least `minGap` pixels each.
+ */
+function centerLineEnds(
+  points: Record<string, Point>,
+  minGap: number,
+): { center_line_y0: Point; center_line_yW: Point } | null {
+  const [blue, red, far, near] = REQUIRED.map((name) => points[name] as Point | undefined);
+  if (!blue || !red || !far || !near) return null;
+  const [dx, dy] = [red[0] - blue[0], red[1] - blue[1]];
+  const apart = Math.hypot(dx, dy);
+  if (apart < 5 * minGap) return null;
+  // Pixels to the right of the blue-to-red line (y runs down the picture).
+  const right = ([x, y]: Point) => (dx * (y - blue[1]) - dy * (x - blue[0])) / apart;
+  if (right(far) <= -minGap && right(near) >= minGap) return { center_line_yW: far, center_line_y0: near };
+  if (right(near) <= -minGap && right(far) >= minGap) return { center_line_yW: near, center_line_y0: far };
+  return null;
 }
 
 const svgPath = (points: Point[], close = true) =>
@@ -54,15 +78,16 @@ export default function AutoScoutCalibrationPanel({ eventKey, onClose }: { event
   const send = useSendAutoScoutCommand(eventKey);
   const calibration = calibrationQ.data;
 
+  // Taps by step; `landmarks` below names them for the field.
   const [points, setPoints] = useState<Record<string, Point>>({});
-  const [blueLeft, setBlueLeft] = useState(true);
+  const [savedMirrored, setSavedMirrored] = useState(false);
   const [active, setActive] = useState(0);
   const [band, setBand] = useState<[number, number]>([0.5, 0.85]);
   const [link, setLink] = useState('');
   const loaded = useRef<string | null>(null);
 
   const size = (calibration?.frame_size ?? [1920, 1080]) as [number, number];
-  const steps = useMemo(() => stepsFor(blueLeft), [blueLeft]);
+  const minGap = size[1] * 0.01;
   const latest = commandsQ.data ?? [];
   const capturing = latest.find((c) => c.kind === 'capture_frame');
   const saving = latest.find((c) => c.kind === 'save_calibration');
@@ -79,9 +104,12 @@ export default function AutoScoutCalibrationPanel({ eventKey, onClose }: { event
     if (!calibration?.frame_at || loaded.current === calibration.frame_at) return;
     loaded.current = calibration.frame_at;
     if (calibration.points) {
-      setPoints(calibration.points);
-      const { blue_hub_center: blue, red_hub_center: red } = calibration.points;
-      if (blue && red) setBlueLeft(blue[0] < red[0]);
+      const { center_line_y0: y0, center_line_yW: yW, ...rest } = calibration.points;
+      const saved: Record<string, Point> = { ...rest };
+      if (y0 && yW) [saved[FAR], saved[NEAR]] = y0[1] < yW[1] ? [y0, yW] : [yW, y0];
+      setPoints(saved);
+      const ends = centerLineEnds(saved, size[1] * 0.01);
+      setSavedMirrored(ends != null && ends.center_line_y0 !== y0);
     }
     if (calibration.view) {
       const [, top, , height] = calibration.view;
@@ -89,10 +117,20 @@ export default function AutoScoutCalibrationPanel({ eventKey, onClose }: { event
     }
   }, [calibration, size]);
 
+  const missing = REQUIRED.filter((name) => !points[name]).length;
+  // What gets drawn and saved; null until the taps settle which side is which.
+  const landmarks = useMemo((): Record<string, Point> | null => {
+    const ends = centerLineEnds(points, minGap);
+    if (!ends) return null;
+    const { [FAR]: _far, [NEAR]: _near, ...rest } = points;
+    return { ...rest, ...ends };
+  }, [points, minGap]);
+
   const h = useMemo(() => {
-    const names = Object.keys(LANDMARKS).filter((name) => points[name]);
-    return homography(names.map((n) => LANDMARKS[n]), names.map((n) => points[n]));
-  }, [points]);
+    if (!landmarks) return null;
+    const names = Object.keys(LANDMARKS);
+    return homography(names.map((n) => LANDMARKS[n]), names.map((n) => landmarks[n]));
+  }, [landmarks]);
 
   const drawn = useMemo(() => {
     if (!h) return null;
@@ -105,25 +143,26 @@ export default function AutoScoutCalibrationPanel({ eventKey, onClose }: { event
     const box = event.currentTarget.getBoundingClientRect();
     const x = ((event.clientX - box.left) / box.width) * size[0];
     const y = ((event.clientY - box.top) / box.height) * size[1];
-    setPoints((current) => ({ ...current, [steps[active].name]: [Math.round(x), Math.round(y)] }));
-    setActive((i) => (i + 1) % steps.length);
+    setPoints((current) => ({ ...current, [STEPS[active].name]: [Math.round(x), Math.round(y)] }));
+    setActive((i) => (i + 1) % STEPS.length);
   }
 
   function nudge(dx: number, dy: number): void {
-    const name = steps[active].name;
+    const name = STEPS[active].name;
     setPoints((current) => (current[name] ? { ...current, [name]: [current[name][0] + dx, current[name][1] + dy] } : current));
   }
 
   function save(): void {
+    if (!landmarks) return;
     const top = Math.round(band[0] * size[1]);
     const bottom = Math.round(band[1] * size[1]);
     send.mutate({
       kind: 'save_calibration',
-      payload: { points, view: [0, top, size[0], bottom - top], frame_size: size },
+      payload: { points: landmarks, view: [0, top, size[0], bottom - top], frame_size: size },
     });
+    setSavedMirrored(false);
   }
 
-  const missing = Object.keys(LANDMARKS).filter((name) => !points[name]).length;
   const frame = calibration?.frame_jpeg;
 
   return (
@@ -182,7 +221,7 @@ export default function AutoScoutCalibrationPanel({ eventKey, onClose }: { event
                   {drawn.hubs.map((d) => <path key={d} d={d} fill="none" stroke="#4ade80" strokeWidth="3" />)}
                 </>
               )}
-              {steps.map((step, i) =>
+              {STEPS.map((step, i) =>
                 points[step.name] ? (
                   <g key={step.name}>
                     <circle cx={points[step.name][0]} cy={points[step.name][1]} r={i === active ? 12 : 8} fill="none" stroke={i === active ? '#22d3ee' : '#fff'} strokeWidth="3" />
@@ -194,12 +233,8 @@ export default function AutoScoutCalibrationPanel({ eventKey, onClose }: { event
           </div>
 
           <div className="flex min-w-0 flex-col gap-3 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={blueLeft} onChange={(e) => setBlueLeft(e.target.checked)} />
-              Blue alliance is on the left
-            </label>
             <ol className="flex flex-col gap-1">
-              {steps.map((step, i) => (
+              {STEPS.map((step, i) => (
                 <li key={step.name}>
                   <button
                     type="button"
@@ -216,7 +251,7 @@ export default function AutoScoutCalibrationPanel({ eventKey, onClose }: { event
                 </li>
               ))}
             </ol>
-            <p className="text-xs text-muted-foreground">{steps[active].hint}. Tap the picture to place it.</p>
+            <p className="text-xs text-muted-foreground">{STEPS[active].hint}. Tap the picture to place it.</p>
             <div className="grid grid-cols-4 gap-1" aria-label="Nudge the selected point">
               {[['←', -2, 0], ['↑', 0, -2], ['↓', 0, 2], ['→', 2, 0]].map(([label, dx, dy]) => (
                 <Button key={label as string} type="button" size="sm" variant="outline" onClick={() => nudge(dx as number, dy as number)}>
@@ -235,10 +270,19 @@ export default function AutoScoutCalibrationPanel({ eventKey, onClose }: { event
             <p className="text-xs text-muted-foreground">
               The yellow outline should sit on the carpet edges and the green squares on the hub bases. The dashed box should include the field and the air above the hubs.
             </p>
+            {missing === 0 && !landmarks ? (
+              <p role="alert" className="text-sm text-warning">
+                These points don&apos;t settle which side of the field is which. The two center line points must be on opposite sides of the line between the hubs. Check the taps, or capture a frame with a wider view.
+              </p>
+            ) : savedMirrored ? (
+              <p role="alert" className="text-sm text-warning">
+                The saved calibration has the field mirrored. The points here are corrected: save to fix it.
+              </p>
+            ) : null}
             <button
               type="button"
               className="lead-primary-action disabled:opacity-50"
-              disabled={missing > 0 || send.isPending || busy(saving)}
+              disabled={!landmarks || send.isPending || busy(saving)}
               onClick={save}
             >
               {busy(saving) ? 'Saving…' : missing > 0 ? `Place ${missing} more` : 'Save calibration'}
