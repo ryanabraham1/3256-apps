@@ -14,7 +14,7 @@ const tableResults: Record<string, BuilderResult> = {};
 function makeBuilder(result: BuilderResult) {
   const builder: Record<string, unknown> = {};
   const chain = () => builder;
-  for (const method of ['select', 'eq', 'gte', 'order', 'in', 'is']) {
+  for (const method of ['select', 'eq', 'gte', 'order', 'range', 'in', 'is']) {
     builder[method] = vi.fn(chain);
   }
   // Awaiting the builder resolves to the result.
@@ -59,7 +59,10 @@ import {
   useEventAssignments,
   useEventPitAssignments,
   useTbaRankings,
+  useTbaEventAlliances,
+  useEventInfo,
   useEventEpa,
+  seasonEpaForTeam,
   useNexusEventStatus,
   useTeamSeasonStats,
   mergeMatchupNotes,
@@ -281,6 +284,45 @@ describe('useEventData', () => {
       expect(full.eq).toHaveBeenCalledWith('deleted', false);
       expect(full.gte).not.toHaveBeenCalled();
       expect(refetched?.map((r) => r.id).sort()).toEqual(['a', 'z']);
+    } finally {
+      now.mockRestore();
+      fromMock.mockImplementation((table: string) =>
+        makeBuilder(tableResults[table] ?? { data: [], error: null }),
+      );
+    }
+  });
+
+  it('useEventReports reads past the 1000-row response limit', async () => {
+    const all = Array.from({ length: 1002 }, (_, i) => ({
+      id: String(i).padStart(4, '0'),
+      match_key: 'qm1',
+      target_team_number: 254,
+      server_received_at: '2026-09-20T10:00:00Z',
+      deleted: false,
+    }));
+    fromMock.mockImplementation(() => {
+      let rows = all.slice(0, 1000);
+      const builder = makeBuilder({ data: null, error: null });
+      builder.range = vi.fn((from: number, to: number) => {
+        rows = all.slice(from, Math.min(to + 1, from + 1000));
+        return builder;
+      });
+      builder.then = (resolve: (r: BuilderResult) => unknown) =>
+        resolve({ data: rows, error: null });
+      return builder;
+    });
+    const now = vi.spyOn(Date, 'now');
+    try {
+      const { result } = renderHook(() => useEventReports('2026casnv'), { wrapper: wrapper() });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(result.current.data).toHaveLength(1002);
+      // The reconcile must not take the rows past the first page for deleted.
+      now.mockReturnValue(Date.now() + REPORTS_FULL_REFRESH_MS + 1);
+      let refetched: MsrRow[] | undefined;
+      await act(async () => {
+        refetched = (await result.current.refetch()).data;
+      });
+      expect(refetched).toHaveLength(1002);
     } finally {
       now.mockRestore();
       fromMock.mockImplementation((table: string) =>
@@ -520,6 +562,45 @@ describe('useEventData', () => {
     expect(tbaGetMock).toHaveBeenCalledWith('/event/2026casnv/rankings');
   });
 
+  it('keeps the event header and alliances through a failed TBA refetch', async () => {
+    const w = wrapper();
+    const outage = Object.assign(new Error('tba-proxy 502'), { status: 502 });
+    tbaGetMock.mockImplementation(async (path: string) =>
+      path.endsWith('/alliances')
+        ? [{ picks: ['frc254', 'frc1678', 'frc3256'] }]
+        : { name: 'Silicon Valley', webcasts: [{ type: 'twitch', channel: 'first' }] },
+    );
+    const { result } = renderHook(
+      () => ({ info: useEventInfo('2026casj'), alliances: useTbaEventAlliances('2026casj') }),
+      { wrapper: w },
+    );
+    await waitFor(() => expect(result.current.info.isSuccess).toBe(true));
+    await waitFor(() => expect(result.current.alliances.isSuccess).toBe(true));
+    const before = { info: result.current.info.data, alliances: result.current.alliances.data };
+
+    tbaGetMock.mockRejectedValue(outage);
+    await act(async () => {
+      await Promise.all([result.current.info.refetch(), result.current.alliances.refetch()]);
+    });
+    await waitFor(() => expect(result.current.info.isError).toBe(true));
+    expect(before.info?.name).toBe('Silicon Valley');
+    expect(result.current.info.data).toEqual(before.info);
+    expect(before.alliances).toHaveLength(1);
+    expect(result.current.alliances.data).toEqual(before.alliances);
+  });
+
+  it('an event TBA does not know (404) has no header and no alliances', async () => {
+    tbaGetMock.mockRejectedValue(Object.assign(new Error('tba-proxy 404'), { status: 404 }));
+    const { result } = renderHook(
+      () => ({ info: useEventInfo('2026demo'), alliances: useTbaEventAlliances('2026demo') }),
+      { wrapper: wrapper() },
+    );
+    await waitFor(() => expect(result.current.info.isSuccess).toBe(true));
+    expect(result.current.info.data).toEqual({ name: null, webcast: null, webcasts: [] });
+    await waitFor(() => expect(result.current.alliances.isSuccess).toBe(true));
+    expect(result.current.alliances.data).toBeNull();
+  });
+
   it('does not run any query when eventKey is null (enabled guard)', async () => {
     renderHook(() => useEventReports(null), { wrapper: wrapper() });
     renderHook(() => useTbaRankings(null), { wrapper: wrapper() });
@@ -588,6 +669,30 @@ describe('useEventData', () => {
     await waitFor(() => expect(offline.result.current.isSuccess).toBe(true));
     expect(offline.result.current.data?.epaByTeam.get(254)).toBe(lastGood);
     expect(offline.result.current.data?.source).toBe('local');
+  });
+
+  it('never shows a BSR replayed without one of the team events', async () => {
+    let pastEventUp = false;
+    tbaGetMock.mockImplementation((path: string) => {
+      if (path === '/team/frc254/events/2026') return Promise.resolve(['2026past', '2026casnv']);
+      if (path === '/event/2026casnv/matches') return Promise.resolve([localEpaMatch()]);
+      if (!pastEventUp) return Promise.reject(new Error('venue wifi'));
+      return Promise.resolve([{ ...localEpaMatch(), key: '2026past_qm1', event_key: '2026past', actual_time: 50 }]);
+    });
+
+    // Labelled match13 number when there is one, nothing when there isn't.
+    match13SeasonMock.mockResolvedValue(m13({ 254: { xp: 77 } }));
+    expect(await seasonEpaForTeam(254, '2026casnv', '2026')).toMatchObject({ epa: 77, source: 'match13' });
+    sharedQueryClient.clear();
+    match13SeasonMock.mockResolvedValue({ available: false });
+    expect(await seasonEpaForTeam(254, '2026casnv', '2026')).toMatchObject({ epa: null, source: 'none' });
+
+    // The miss is not cached as an answer: the next read tries again.
+    pastEventUp = true;
+    expect(await seasonEpaForTeam(254, '2026casnv', '2026')).toMatchObject({
+      epa: expect.any(Number),
+      source: 'inhouse',
+    });
   });
 
   it('treats a genuine successful empty TBA refresh as empty, not last-good', async () => {

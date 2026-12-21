@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, renderHook, act, waitFor } from '@testing-library/react';
 import type { LocalMatchReport } from '@/db/types';
 import type { FuelBurst } from '@/scoring';
-import { db, saveReport } from '@/db/localStore';
+import { db, saveReport, writeBoardRecords } from '@/db/localStore';
 import { SYNC_POLL_MS } from '@/sync/constants';
 import { resetSyncLeaseForTests } from '@/sync/syncLease';
 
@@ -29,6 +29,10 @@ const syncStrategyCanvasOnceMock = vi.fn(async () => ({ attempted: 0, synced: 0,
 vi.mock('@/sync/strategyCanvasSync', () => ({
   syncStrategyCanvasOnce: () => syncStrategyCanvasOnceMock(),
 }));
+const syncBoardOnceMock = vi.fn(async () => ({ attempted: 0, synced: 0, retried: 0, deadLettered: 0 }));
+vi.mock('@/sync/boardSync', () => ({
+  syncBoardOnce: () => syncBoardOnceMock(),
+}));
 const withCrossTabSyncLeaseMock = vi.fn(
   async (
     work: (stillOwner: () => Promise<boolean>) => Promise<'completed' | 'incomplete'>,
@@ -43,7 +47,7 @@ vi.mock('@/sync/syncLease', () => ({
 
 import { resetSyncControllerForTests, useSync, SyncController } from '../useSync';
 import { notifySyncQueueChanged } from '../queueEvents';
-import { openSyncCircuit, isSyncCircuitOpen } from '../retrySchedule';
+import { clearSyncCircuit, openSyncCircuit, isSyncCircuitOpen } from '../retrySchedule';
 import { queryClient } from '@/lib/queryPersist';
 
 function makeReport(overrides: Partial<LocalMatchReport> = {}): LocalMatchReport {
@@ -105,6 +109,8 @@ describe('useSync', () => {
     resetSyncControllerForTests();
     await resetSyncLeaseForTests();
     await db.reports.clear();
+    await db.boardRecords.clear();
+    clearSyncCircuit();
     onlineRef.value = true;
     syncOnceMock.mockClear();
     syncOnceMock.mockResolvedValue({ attempted: 0, synced: 0, retried: 0, deadLettered: 0 });
@@ -292,6 +298,51 @@ describe('useSync', () => {
     expect(result.current.lastSyncedAt).toBe(before);
   });
 
+  it.each([
+    ['the report is still queued', { attempted: 1, synced: 0, retried: 1, deadLettered: 0 }, true],
+    ['the report was rejected', { attempted: 1, synced: 0, retried: 0, deadLettered: 1 }, false],
+  ])('does not stamp lastSyncedAt when nothing uploaded: %s', async (_why, summary, queued) => {
+    if (queued) await saveReport(makeReport());
+    syncOnceMock.mockResolvedValue(summary);
+    const { result } = renderHook(() => useSync());
+    const before = result.current.lastSyncedAt;
+    await waitFor(() => expect(syncOnceMock).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.syncing).toBe(false));
+    expect(result.current.lastSyncedAt).toBe(before);
+
+    // Everything landed on the next drain.
+    await db.reports.clear();
+    syncOnceMock.mockResolvedValue({ attempted: 1, synced: 1, retried: 0, deadLettered: 0 });
+    const now = vi.spyOn(Date, 'now').mockReturnValue((before ?? 0) + 1);
+    try {
+      act(() => result.current.syncNow());
+      await waitFor(() => expect(result.current.lastSyncedAt).toBe((before ?? 0) + 1));
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('counts a board with failed items as one problem', async () => {
+    onlineRef.value = false;
+    await writeBoardRecords(
+      '2026casj',
+      ['a', 'b'].map((id) => ({ id, data: { id }, deleted: false })),
+      'error',
+    );
+    const { result } = renderHook(() => useSync());
+    await waitFor(() => expect(result.current.deadLetters).toBe(1));
+  });
+
+  it('requeues failed board items on first online mount', async () => {
+    await writeBoardRecords('2026casj', [{ id: 'a', data: { id: 'a' }, deleted: false }], 'error');
+    const { result } = renderHook(() => useSync());
+    await waitFor(async () =>
+      expect((await db.boardRecords.get('2026casj:a'))?.syncState).toBe('dirty'),
+    );
+    await waitFor(() => expect(result.current.deadLetters).toBe(0));
+    await waitFor(() => expect(syncBoardOnceMock).toHaveBeenCalled());
+  });
+
   it('does not stamp a partial drain after lease loss and retries it only once', async () => {
     let releaseRetry!: () => void;
     const retryMayStart = new Promise<void>((resolve) => {
@@ -376,6 +427,36 @@ describe('useSync', () => {
     });
     await waitFor(() => expect(result.current.syncing).toBe(false));
     expect(syncOnceMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('runs again for a syncNow that lands while a finished drain is recounting', async () => {
+    const { result } = renderHook(() => useSync());
+    await waitFor(() => expect(result.current.lastSyncedAt).not.toBeNull());
+    await waitFor(() => expect(result.current.syncing).toBe(false));
+
+    // The outboxes are mocked, so the next board read after a drain starts is its recount.
+    let armed = false;
+    const where = db.boardRecords.where.bind(db.boardRecords) as (index: string) => unknown;
+    const recount = vi.spyOn(db.boardRecords, 'where').mockImplementation(((index: string) => {
+      if (armed) {
+        armed = false;
+        result.current.syncNow();
+      }
+      return where(index);
+    }) as never);
+    try {
+      syncOnceMock.mockClear();
+      syncOnceMock.mockImplementationOnce(async () => {
+        armed = true;
+        return { attempted: 0, synced: 0, retried: 0, deadLettered: 0 };
+      });
+      act(() => result.current.syncNow());
+      await waitFor(() => expect(syncOnceMock).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(result.current.syncing).toBe(false));
+      expect(syncOnceMock).toHaveBeenCalledTimes(2);
+    } finally {
+      recount.mockRestore();
+    }
   });
 
   it('shares one same-tab controller across multiple mounted consumers', async () => {

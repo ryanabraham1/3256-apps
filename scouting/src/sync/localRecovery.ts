@@ -1,13 +1,13 @@
+import type { Table } from 'dexie';
 import { supabase } from '@/lib/supabase';
 import {
+  db,
   deleteMatchupNote,
   deleteStrategyCanvas,
   listMatchupDeadLetters,
   listStrategyCanvasDeadLetters,
   requeueMatchupNote,
   requeueStrategyCanvas,
-  saveMatchupNoteLocal,
-  saveStrategyCanvasLocal,
 } from '@/db/localStore';
 import type {
   LocalMatchupNote,
@@ -127,6 +127,28 @@ function nextRevisionIso(localUpdatedAt: string, serverRevision: number | null):
   return new Date(Math.max(Date.now(), localRevision + 1, (serverRevision ?? 0) + 1)).toISOString();
 }
 
+/**
+ * Replace (or, with null, drop) a failed copy, but only while it is still the
+ * copy this resolution was worked out from. Loading the server version can take
+ * many seconds, and an edit saved meanwhile must win over the old merge.
+ */
+async function settleRecovery(
+  record: LocalRecoveryRecord,
+  next: LocalMatchupNote | LocalStrategyCanvas | null,
+): Promise<void> {
+  const table: Table<LocalMatchupNote | LocalStrategyCanvas, string> =
+    record.kind === 'matchup-note' ? db.matchupNotes : db.strategyCanvas;
+  await db.transaction('rw', table, async () => {
+    const current = await table.get(record.key);
+    if (current?.syncState !== 'error' || current.updatedAt !== record.local.updatedAt) {
+      throw new Error('This item has changed since. Close it and look again.');
+    }
+    if (next) await table.put(next);
+    else await table.delete(record.key);
+  });
+  notifyRecoveryChanged();
+}
+
 export async function resolveLocalRecovery(
   record: LocalRecoveryRecord,
   versions: RecoveryVersions,
@@ -134,7 +156,7 @@ export async function resolveLocalRecovery(
 ): Promise<void> {
   if (resolution === 'server') {
     if (versions.server == null) throw new Error('No server version is available.');
-    await discardLocalRecovery(record);
+    await settleRecovery(record, null);
     return;
   }
 
@@ -143,7 +165,7 @@ export async function resolveLocalRecovery(
     if (resolution === 'merge' && versions.server != null && versions.server !== versions.local) {
       note = `${versions.server.trim()}\n\n--- Recovered local copy ---\n${versions.local.trim()}`.trim();
     }
-    await saveMatchupNoteLocal({
+    await settleRecovery(record, {
       ...record.local,
       note,
       updatedAt: nextRevisionIso(record.local.updatedAt, versions.serverRevision),
@@ -158,7 +180,7 @@ export async function resolveLocalRecovery(
       resolution === 'merge' && versions.server
         ? mergeCanvasDocs(versions.server, versions.local)
         : versions.local;
-    await saveStrategyCanvasLocal({
+    await settleRecovery(record, {
       ...record.local,
       strokes: doc.strokes,
       deletedIds: doc.deletedIds,
@@ -173,7 +195,6 @@ export async function resolveLocalRecovery(
   } else {
     throw new Error('Recovery data no longer matches the selected item.');
   }
-  notifyRecoveryChanged();
 }
 
 /**
@@ -206,7 +227,8 @@ export async function autoResolveConflicts(): Promise<number> {
       await resolveLocalRecovery(record, versions, resolution);
       resolved += 1;
     } catch {
-      // Could not read the server copy (offline / transient): try next drain.
+      // Could not read the server copy (offline / transient), or the row was
+      // edited meanwhile: try next drain.
     }
   }
   return resolved;

@@ -41,7 +41,7 @@ import {
   trackedNextMatch,
   lastMatchForTeam,
   lastMatchOverall,
-  matchRowForNexus,
+  isPastLiveField,
   nexusMatchesRow,
   isUnplayedMatch,
 } from '@/dash/nextMatch';
@@ -418,19 +418,15 @@ export default function NextMatchView({ eventKey }: NextMatchViewProps): JSX.Ele
   // schedule (the source of truth for who-plays-what) and filtered two ways so a
   // match we've already played never lingers here:
   //   1. drop anything with a result (isUnplayedMatch),
-  //   2. drop anything at/before the match Nexus says is on the field — this
+  //   2. drop anything Nexus says the field has passed (isPastLiveField) — this
   //      removes already-played matches even when their results haven't synced to
-  //      the DB yet (Nexus tells us the live frontier). Each row is enriched with
-  //      the Nexus label/time when available. (The On-Field/Queuing tiles still
-  //      reflect the whole field.)
-  const frontierRow =
-    (status?.onField ? matchRowForNexus(allMatches, status.onField) : null) ??
-    (status?.queuing ? matchRowForNexus(allMatches, status.queuing) : null);
+  //      the DB yet. Each row is enriched with the Nexus label/time when
+  //      available. (The On-Field/Queuing tiles still reflect the whole field.)
   const upcoming: UpcomingItem[] =
     allMatches
       .filter((m) => redTeamsOf(m).includes(baseTeam) || blueTeamsOf(m).includes(baseTeam))
       .filter((m) => isUnplayedMatch(m))
-      .filter((m) => !frontierRow || byPlay(m, frontierRow) > 0)
+      .filter((m) => !isPastLiveField(m, allMatches, status))
       .sort(byPlay)
       .slice(0, 6)
       .map((m) => {

@@ -238,8 +238,9 @@ export function shouldWriteMatchRow(
  * match gets match_number = the GAME within its set, exactly what the
  * match_score path writes for the same key.
  *
- * `team_keys` is red[0..2] then blue[3..5]; roster columns are written only
- * when all six are present so a partial payload cannot NULL a stored roster.
+ * Roster columns are never written: `team_keys` doesn't say who is on which
+ * alliance, and its order varies (official events list blue first). The
+ * reconcile and match_score fill the roster from TBA's `alliances` instead.
  */
 export function upcomingMatchToRow(data: Record<string, unknown>): MatchRow | null {
   const matchKey = typeof data.match_key === "string" ? data.match_key : "";
@@ -257,12 +258,6 @@ export function upcomingMatchToRow(data: Record<string, unknown>): MatchRow | nu
     comp_level: lvl,
     match_number: Number.isSafeInteger(num) ? num : null,
   };
-  const teamKeys = Array.isArray(data.team_keys) ? data.team_keys : [];
-  if (teamKeys.length >= 6) {
-    TEAM_COLUMNS.forEach((column, index) => {
-      row[column] = teamNum(teamKeys[index]);
-    });
-  }
   const scheduled = epochToIso(data.scheduled_time);
   const predicted = epochToIso(data.predicted_time);
   if (scheduled) row.scheduled_time = scheduled;

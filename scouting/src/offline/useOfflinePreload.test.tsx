@@ -3,11 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PreloadResult } from '@/db/preloadClient';
 
 const preload = vi.fn();
+const getMeta = vi.fn();
 vi.mock('@/db/preloadClient', () => ({
   preloadEventData: (...args: unknown[]) => preload(...args),
-  getPreloadMeta: vi.fn().mockResolvedValue(undefined),
+  getPreloadMeta: (...args: unknown[]) => getMeta(...args),
 }));
-vi.mock('@/sync/useOnline', () => ({ useOnline: () => true }));
+const online = { value: true };
+vi.mock('@/sync/useOnline', () => ({ useOnline: () => online.value }));
 vi.mock('@/lib/supabase', () => {
   const channel = {
     on: vi.fn().mockReturnThis(),
@@ -33,7 +35,21 @@ function result(event: string, matches: number): PreloadResult {
 }
 
 describe('useOfflinePreload event races', () => {
-  beforeEach(() => preload.mockReset());
+  beforeEach(() => {
+    preload.mockReset();
+    getMeta.mockReset().mockResolvedValue(undefined);
+    online.value = true;
+  });
+
+  it('is not ready offline when no preload ever fully succeeded', async () => {
+    online.value = false;
+    const counts = { matches: 0, assignments: 0, pitAssignments: 0, roster: 0, teams: 0 };
+    getMeta.mockResolvedValue({ key: '2026event', lastPreloadAt: null, counts });
+    const hook = renderHook(() => useOfflinePreload('2026event'));
+    await waitFor(() => expect(hook.result.current.counts).toEqual(counts));
+    expect(hook.result.current.status).toBe('idle');
+    expect(hook.result.current.lastPreloadAt).toBeNull();
+  });
 
   it('does not publish a previous event result after the scope changes', async () => {
     const resolvers = new Map<string, (value: PreloadResult) => void>();

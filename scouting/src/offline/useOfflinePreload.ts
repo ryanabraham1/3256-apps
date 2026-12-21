@@ -74,7 +74,7 @@ export function useOfflinePreload(
           roster: meta.counts.roster ?? 0,
           teams: meta.counts.teams ?? 0,
         });
-        setStatus('ready');
+        setStatus(meta.lastPreloadAt ? 'ready' : 'idle');
       } else {
         setStatus('idle');
       }
@@ -96,7 +96,7 @@ export function useOfflinePreload(
       if (!mounted.current || generation.current !== requestGeneration) return true;
       const meta = result.errors.length ? await getPreloadMeta(eventKey) : undefined;
       if (!mounted.current || generation.current !== requestGeneration) return true;
-      setLastPreloadAt(meta?.lastPreloadAt ?? result.at);
+      setLastPreloadAt(result.errors.length ? meta?.lastPreloadAt ?? null : result.at);
       setCounts(
         meta
           ? {

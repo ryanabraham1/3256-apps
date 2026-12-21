@@ -63,6 +63,16 @@ describe('completed QR receive staging', () => {
     expect(await listStagedQrTransfers()).toEqual([]);
   });
 
+  it('keeps a transfer when the device clock moves back', async () => {
+    const saved = await stageCompletedQrTransfer({
+      sessionId: 'sid-clock',
+      compressed: false,
+      payload: payload(),
+    });
+    expect(await listStagedQrTransfers(saved.completedAt - 3_600_000)).toHaveLength(1);
+    expect(await listStagedQrTransfers()).toHaveLength(1);
+  });
+
   it('expires old staging instead of replaying it forever', async () => {
     const saved = await stageCompletedQrTransfer({
       sessionId: 'sid-old',

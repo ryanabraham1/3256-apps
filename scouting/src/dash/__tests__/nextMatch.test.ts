@@ -5,12 +5,13 @@ import {
   relevantScheduledMatches,
   nextMatchForTeam,
   matchRowForNexus,
+  isPastLiveField,
   trackedNextMatch,
   lastMatchForTeam,
   lastMatchOverall,
 } from '@/dash/nextMatch';
 import type { MatchRow } from '@/dash/useEventData';
-import type { NexusEventStatus, NexusMatch } from '@/dash/nexusClient';
+import { parseNexusEventStatus, type NexusEventStatus, type NexusMatch } from '@/dash/nexusClient';
 
 const OURS = 3256;
 
@@ -248,6 +249,70 @@ describe('trackedNextMatch', () => {
       upcoming: [onFieldNm, nextNm],
     };
     expect(trackedNextMatch(playedFrontier, OURS, st)?.match_key).toBe('qm4');
+  });
+});
+
+describe('nothing on the field yet (start of day, after lunch)', () => {
+  const NOW = 1_700_000_000_000;
+  const MIN = 60_000;
+  const nm = (n: number, st: string, startsIn: number, teams = ['1', '2', '3']) => ({
+    label: `Qualification ${n}`,
+    status: st,
+    redTeams: teams,
+    blueTeams: ['4', '5', '6'],
+    times: {
+      estimatedQueueTime: NOW + (startsIn - 20) * MIN,
+      estimatedStartTime: NOW + startsIn * MIN,
+    },
+  });
+  const US = [String(OURS), '1', '2'];
+  const qm = (n: number, o: Partial<MatchRow> = {}) =>
+    match({ match_key: `2026evt_qm${n}`, match_number: n, ...o });
+  const live = (nowQueuing: string | null, ...matches: unknown[]) =>
+    parseNexusEventStatus({ dataAsOfTime: NOW, nowQueuing, matches }, NOW);
+
+  it('stays on OUR match while it is the one queuing', () => {
+    const rows = [qm(1, { red1: OURS }), qm(2), qm(9, { blue1: OURS })];
+    const st = live(
+      'Qualification 1',
+      nm(1, 'Now queuing', 20, US),
+      nm(2, 'Queuing soon', 28),
+      nm(9, 'Queuing soon', 90, US),
+    );
+    expect(st.onField).toBeNull();
+    expect(trackedNextMatch(rows, OURS, st)?.match_key).toBe('2026evt_qm1');
+    expect(isPastLiveField(rows[0], rows, st)).toBe(false);
+  });
+
+  it('stays on OUR match on deck while the one behind it queues', () => {
+    const rows = [
+      qm(40, { actual_red_score: 10, actual_blue_score: 9, winner: 'red' }),
+      qm(41, { red1: OURS }),
+      qm(42),
+      qm(47, { blue1: OURS }),
+    ];
+    const st = live(
+      'Qualification 42',
+      nm(40, 'On field', -60), // an hour old: a leftover, not live
+      nm(41, 'On deck', 8, US),
+      nm(42, 'Now queuing', 16),
+      nm(47, 'Queuing soon', 60, US),
+    );
+    expect(st.onField).toBeNull();
+    expect(st.queuing?.label).toBe('Qualification 42');
+    expect(trackedNextMatch(rows, OURS, st)?.match_key).toBe('2026evt_qm41');
+  });
+
+  it('still skips OUR earlier match when its result never synced', () => {
+    const rows = [qm(30, { red1: OURS }), qm(31, { red1: OURS }), qm(41), qm(47, { blue1: OURS })];
+    const st = live(
+      'Qualification 41',
+      nm(30, 'On field', -90, US),
+      nm(31, 'On deck', -100, US), // a call from two hours ago is a leftover
+      nm(41, 'Now queuing', 8),
+      nm(47, 'Queuing soon', 60, US),
+    );
+    expect(trackedNextMatch(rows, OURS, st)?.match_key).toBe('2026evt_qm47');
   });
 });
 

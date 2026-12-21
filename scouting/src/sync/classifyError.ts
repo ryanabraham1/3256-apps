@@ -25,6 +25,17 @@ const TRANSIENT_4XX = new Set([408, 429]);
  */
 const TRANSIENT_SQLSTATE = /^(08|53|57P|57014|55P03|40001|40P01)/i;
 
+/**
+ * PostgREST itself could not reach or read the database (restart, schema-cache
+ * reload, connection-pool timeout). supabase-js puts the 503/504 on the response,
+ * not on the error the outboxes see, so the code is all there is to go on.
+ */
+const POSTGREST_DB_DOWN = /^PGRST00[0-3]$/;
+
+function isTransientDbCode(code: string): boolean {
+  return TRANSIENT_SQLSTATE.test(code) || POSTGREST_DB_DOWN.test(code);
+}
+
 /** Extract a numeric HTTP-ish status from a `.status` or `.code` field. */
 function numericStatus(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -74,7 +85,8 @@ export function classifySyncError(err: unknown): SyncErrorKind {
       //   53xxx  insufficient resources (e.g. 53300 too_many_connections)
       //   57Pxx  operator intervention (admin_shutdown / cannot_connect_now)
       //   40001  serialization_failure   40P01  deadlock_detected
-      if (typeof e.code === 'string' && TRANSIENT_SQLSTATE.test(e.code)) {
+      //   PGRST000-003  PostgREST cannot reach the database
+      if (typeof e.code === 'string' && isTransientDbCode(e.code)) {
         return 'transient';
       }
       // Any other code = a DB/PostgREST/Postgres error code → terminal
@@ -136,7 +148,7 @@ export function isSharedOutage(err: unknown): boolean {
   if (status !== null && status >= 100 && status <= 599) {
     return status >= 500 || TRANSIENT_4XX.has(status);
   }
-  return typeof e.code === 'string' && TRANSIENT_SQLSTATE.test(e.code);
+  return typeof e.code === 'string' && isTransientDbCode(e.code);
 }
 
 /**

@@ -58,4 +58,11 @@ describe('bounded proxy paths', () => {
       isSafeProxyPath(`/?${Array.from({ length: 21 }, (_, i) => `k${i}=v`).join('&')}`),
     ).toBe(false);
   });
+
+  it('rejects traversal, including percent-encoded dots', () => {
+    // fetch() resolves the encoded forms to https://host/account too.
+    for (const path of ['/../../account', '/%2e%2e/%2E%2E/account', '/event/.%2e/x']) {
+      expect(isSafeProxyPath(path), path).toBe(false);
+    }
+  });
 });

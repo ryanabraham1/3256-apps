@@ -28,6 +28,7 @@ describe('relativeTime', () => {
   it('formats hours+minutes for <24h and drops " 0m"', () => {
     expect(relativeTime(ago(75 * MIN), NOW)).toBe('1h 15m ago');
     expect(relativeTime(ago(2 * HOUR), NOW)).toBe('2h ago');
+    expect(relativeTime(ago(2 * HOUR - 10 * SEC), NOW)).toBe('1h 59m ago'); // never "1h 60m"
   });
 
   it('formats days for >=24h', () => {

@@ -97,6 +97,32 @@ describe('cross-tab sync lease fallback', () => {
     expect(began).toEqual(['expired-owner', 'successor']);
   });
 
+  it('takes over a crashed tab’s lease after the device clock moves back', async () => {
+    let now = 10 * 3_600_000;
+    let releaseCrashedTab!: () => void;
+    const crashedTabFinished = new Promise<void>((resolve) => {
+      releaseCrashedTab = resolve;
+    });
+    const began = vi.fn();
+    const crashedTab = withCrossTabSyncLease(
+      async () => {
+        began();
+        await crashedTabFinished;
+        return 'completed';
+      },
+      { renew: false, now: () => now },
+    );
+    await vi.waitFor(() => expect(began).toHaveBeenCalled());
+
+    now -= 3 * 3_600_000;
+    expect(await withCrossTabSyncLease(async () => 'completed', { now: () => now })).toBe(
+      'completed',
+    );
+
+    releaseCrashedTab();
+    await crashedTab;
+  });
+
   it('reports incomplete when ownership expires between work phases', async () => {
     let now = 20_000;
 
