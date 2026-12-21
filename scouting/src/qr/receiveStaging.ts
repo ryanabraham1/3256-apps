@@ -80,7 +80,8 @@ export async function stageCompletedQrTransfer(
 
 /**
  * Every staged transfer still worth uploading, oldest first. Malformed and
- * expired entries are removed. A legacy single-slot entry is moved to its
+ * expired entries are removed; one stamped in the future (the device clock has
+ * since moved back) is kept. A legacy single-slot entry is moved to its
  * per-session key so it is uploaded and cleared like the others.
  */
 export async function listStagedQrTransfers(
@@ -92,7 +93,6 @@ export async function listStagedQrTransfers(
     const key = String(rawKey);
     if (
       !validStaging(value) ||
-      value.completedAt > now ||
       now - value.completedAt > QR_RECEIVE_STAGING_MAX_AGE
     ) {
       await del(rawKey, stagingStore);

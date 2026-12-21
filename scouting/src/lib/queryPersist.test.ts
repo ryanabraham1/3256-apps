@@ -169,6 +169,28 @@ describe('query persistence policy', () => {
     expect(data.selected.has(254)).toBe(true);
   });
 
+  it('keeps the cache when the device clock moves back, and lets newer fetches replace it', async () => {
+    const fastClock = new QueryClient();
+    fastClock.setQueryData(['reports'], 'saved', { updatedAt: 9_000 });
+    fastClock.setQueryData(['pits'], 'saved', { updatedAt: 9_000 });
+    const storage = memoryStorage(JSON.stringify(persisted(fastClock, 9_000)));
+    const persister = createMergeSafePersister(storage, { now: () => 5_000 });
+
+    const restored = await persister.restoreClient();
+    expect(restored?.clientState.queries.map((q) => q.state.data)).toEqual(['saved', 'saved']);
+    // Not stamped in the future, so React Query sees it as stale and refetches.
+    expect(restored?.clientState.queries.map((q) => q.state.dataUpdatedAt)).toEqual([0, 0]);
+
+    const live = new QueryClient();
+    live.setQueryData(['reports'], 'new', { updatedAt: 4_900 });
+    await persister.persistClient(persisted(live, 5_000));
+    const after = await persister.restoreClient();
+    expect(
+      Object.fromEntries(after!.clientState.queries.map((q) => [q.queryKey[0], q.state.data])),
+    ).toEqual({ reports: 'new', pits: 'saved' });
+    expect(after?.timestamp).toBe(5_000);
+  });
+
   it('removes corrupt, expired, and wrong-buster cache snapshots', async () => {
     const corrupt = memoryStorage('{bad json');
     const corruptPersister = createMergeSafePersister(corrupt, { now: () => 5_000 });
