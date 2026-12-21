@@ -654,6 +654,43 @@ export default function ScoutHome() {
     };
   }, [effective, editId, setSearchParams]);
 
+  // Match capture takes over the whole screen; it's only reachable in match mode.
+  // It comes BEFORE the scouter gate: `effective` drops to null whenever the active
+  // event is re-checked or switched, and unmounting a running capture loses the
+  // match. The target carries its own event and scout, so it needs neither.
+  if (active && mode === 'match') {
+    const isEdit = Boolean(active.editingReportId);
+    // Navigation is owned ENTIRELY by ScoutHome (CaptureFlow has no router access):
+    // an edit save re-uploads an existing report, so jump to My Data with the
+    // updated flag; a fresh capture/exit clears the active target in place.
+    // An edit opened from the Done tab lands back on this screen (with a saved
+    // notice); one opened from My Data's deep link returns there.
+    const leaveEdit = (saved: boolean) => {
+      setActive(null);
+      setEditingRev(undefined);
+      if (editReturn === 'home') {
+        if (saved) setSavedNotice('updated');
+        void refreshLocal();
+        return;
+      }
+      navigate(saved ? '/my-data?updated=1' : '/my-data');
+    };
+    const leaveFresh = () => {
+      setActive(null);
+      void refreshLocal();
+    };
+    return (
+      <CaptureFlow
+        target={active}
+        suggestedBps={suggestedBps}
+        startStage={isEdit ? 'review' : 'live'}
+        editingRevision={isEdit ? editingRev : undefined}
+        onDone={isEdit ? () => leaveEdit(true) : () => { setSavedNotice('saved'); leaveFresh(); }}
+        onExit={isEdit ? () => leaveEdit(false) : leaveFresh}
+      />
+    );
+  }
+
   // Gate: no scouter selected yet on this device → pick a name (or wait for an event).
   if (!effective) {
     return (
@@ -720,40 +757,6 @@ export default function ScoutHome() {
           )}
         </main>
       </div>
-    );
-  }
-
-  // Match capture takes over the whole screen; it's only reachable in match mode.
-  if (active && mode === 'match') {
-    const isEdit = Boolean(active.editingReportId);
-    // Navigation is owned ENTIRELY by ScoutHome (CaptureFlow has no router access):
-    // an edit save re-uploads an existing report, so jump to My Data with the
-    // updated flag; a fresh capture/exit clears the active target in place.
-    // An edit opened from the Done tab lands back on this screen (with a saved
-    // notice); one opened from My Data's deep link returns there.
-    const leaveEdit = (saved: boolean) => {
-      setActive(null);
-      setEditingRev(undefined);
-      if (editReturn === 'home') {
-        if (saved) setSavedNotice('updated');
-        void refreshLocal();
-        return;
-      }
-      navigate(saved ? '/my-data?updated=1' : '/my-data');
-    };
-    const leaveFresh = () => {
-      setActive(null);
-      void refreshLocal();
-    };
-    return (
-      <CaptureFlow
-        target={active}
-        suggestedBps={suggestedBps}
-        startStage={isEdit ? 'review' : 'live'}
-        editingRevision={isEdit ? editingRev : undefined}
-        onDone={isEdit ? () => leaveEdit(true) : () => { setSavedNotice('saved'); leaveFresh(); }}
-        onExit={isEdit ? () => leaveEdit(false) : leaveFresh}
-      />
     );
   }
 

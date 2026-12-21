@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -633,6 +633,54 @@ describe('ScoutHome resume click', () => {
     await waitFor(() => {
       expect(screen.getByTestId('capture-start')).toBeTruthy();
     });
+  });
+});
+
+describe('ScoutHome capture survives active-event checks', () => {
+  afterEach(() => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+  });
+
+  /** Start scouting qm5 and get to the live START button; returns that DOM node. */
+  async function startLiveCapture(): Promise<HTMLElement> {
+    fireEvent.click(await screen.findByTestId('scout-assignment'));
+    fireEvent.pointerUp(await screen.findByTestId('capture-field'), { pointerId: 1 });
+    fireEvent.click(await screen.findByTestId('capture-placement-submit'));
+    return screen.findByTestId('capture-start');
+  }
+
+  it('keeps the same capture mounted when wifi returns and the event is checked for the first time', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    renderHome();
+    const start = await startLiveCapture();
+
+    storedActiveEvent = null; // set again only by a successful server check
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => expect(storedActiveEvent).toBe('2026demo'));
+
+    // Same DOM node = never unmounted (a remount would lose the running match).
+    expect(screen.getByTestId('capture-start')).toBe(start);
+  });
+
+  it('keeps the capture mounted when the lead switches the active event mid-match', async () => {
+    renderHome();
+    const start = await startLiveCapture();
+
+    activeEventRows = [{ event_key: '2026casnv', is_active: true }];
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'active_event_key', newValue: '2026casnv' }),
+      );
+    });
+    await waitFor(() => expect(storedActiveEvent).toBe('2026casnv'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('capture-start')).toBe(start);
   });
 });
 
