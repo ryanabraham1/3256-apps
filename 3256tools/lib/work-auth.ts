@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { createServerClient } from "@supabase/ssr";
 import { supabaseAdmin } from "./supabase";
 import { WORK_COOKIE_OPTIONS } from "./work-cookie";
@@ -80,6 +81,14 @@ export const getWorkUser = cache(async (): Promise<WorkUser | null> => {
     scoutingLead: access.scouting_lead === true,
   };
 });
+/**
+ * The signed-in teammate, or a redirect to /login. Every page under app/(app) awaits this before it
+ * renders: a layout's redirect doesn't stop the page below it from rendering, or its data from being
+ * sent. Fine to await in one Promise.all with the page's reads. Lint checks for it (eslint.config.mjs).
+ */
+export async function requirePageUser(): Promise<WorkUser> {
+  return (await getWorkUser()) ?? redirect("/login");
+}
 export async function requireWorkUser(write = false, admin = false) {
   const user = await getWorkUser();
   if (!user) throw new Error("Sign in with Google to access team tools.");

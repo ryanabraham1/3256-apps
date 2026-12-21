@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getWorkUser, getWorkAccess } from "@/lib/work-auth";
+import { requirePageUser, getWorkAccess } from "@/lib/work-auth";
 import { AccessPanel } from "@/components/work/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Admin · 3256 Tools" };
 
 export default async function AdminPage() {
-  const user = await getWorkUser();
-  if (!user || user.role !== "admin") notFound();
+  const user = await requirePageUser();
+  if (user.role !== "admin") notFound();
   const accounts = await getWorkAccess();
   return (
     <div className="max-w-4xl mx-auto">

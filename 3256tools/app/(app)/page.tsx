@@ -19,7 +19,7 @@ import { getParts } from "@/lib/parts-data";
 import { trackerOf } from "@/lib/parts";
 import { isDone, priorityLabel, TRACKER_LABEL } from "@/lib/tracker";
 import { getWorkHome } from "@/lib/work-data";
-import { getWorkUser } from "@/lib/work-auth";
+import { requirePageUser } from "@/lib/work-auth";
 import { AccountCard } from "@/components/account-card";
 import { activeWorkItems, done, issueCode } from "@/lib/work";
 import { getPitEvents, getPitProblems, getPitRuns } from "@/lib/pit-data";
@@ -42,7 +42,7 @@ export default async function Home() {
     // null until the tracker tables are set up, so the dashboard still loads
     getParts({ outlines: false }).catch(() => null),
     getWorkHome(),
-    getWorkUser(),
+    requirePageUser(),
     // null until the pit tables are set up
     getPitEvents()
       .then(async (events) => {
@@ -413,7 +413,7 @@ export default async function Home() {
 
       <div className="mt-4">
         <Link prefetch={false} href="/logs" className="block rounded-xl border p-4 mb-4" style={{ borderColor: "var(--line)", background: "var(--surface)" }}><strong>Robot logs</strong> <span aria-hidden style={{ color: "var(--muted)" }}>→</span></Link>
-        {user && <AccountCard user={user} />}
+        <AccountCard user={user} />
       </div>
 
       <div className="card mt-4">
