@@ -2,6 +2,7 @@ import { isAuthed } from "@/lib/auth";
 import { getMaterials, getOrders } from "@/lib/fab-data";
 import { SHAPE_LABEL, sizeLabel } from "@/lib/fab";
 import { toCsv } from "@/lib/format";
+import { today } from "@/lib/work";
 import { MM_PER_IN } from "@/lib/units";
 
 const r2 = (n: number | null) => (n === null ? null : Math.round(n * 100) / 100);
@@ -40,7 +41,7 @@ export async function GET() {
   return new Response(csv, {
     headers: {
       "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="fab-shopping-${new Date().toISOString().slice(0, 10)}.csv"`,
+      "content-disposition": `attachment; filename="fab-shopping-${today()}.csv"`,
     },
   });
 }

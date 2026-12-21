@@ -67,6 +67,11 @@ function describeTeamCoverage(
   return `Every team is scouted in ${range} of its matches.`;
 }
 
+/** Who is in which seat, comparable between two loads of the live assignments. */
+function rowsSignature(rows: readonly Assignment[]): string {
+  return rows.map((row) => `${slotKey(row)}=${row.scoutId}`).sort().join('|');
+}
+
 export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardProps): JSX.Element {
   // The base/own team is never scouted (you don't scout yourself), so its slots
   // are excluded. Configurable in Setup; defaults to 3256.
@@ -87,6 +92,8 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
   const [editorEventKey, setEditorEventKey] = useState(eventKey);
   const currentEventKey = useRef(eventKey);
   currentEventKey.current = eventKey;
+  // The live rows the draft was started from; null after a conflict, which already warned the lead.
+  const draftBase = useRef<string | null>(null);
 
   // Auto-generate tuning — surfaced to the lead so they control HOW seats get
   // filled, not just that they do.
@@ -281,15 +288,26 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
     () => matches.filter((m) => isQualMatchKey(m.matchKey)),
     [matches],
   );
-  // How many quals the own team plays in, and how many the generator can fill
+  // The generator only fills matches still to come. Re-dealing a played match
+  // hands its seats to people who weren't there and shows them (and whoever did
+  // scout it) as having missed it. A finished event with nothing published has no
+  // history to protect, so it can still be generated in full.
+  const openMatches = useMemo(
+    () =>
+      publishedRows.length > 0 || qualMatches.some((m) => !m.played)
+        ? qualMatches.filter((m) => !m.played)
+        : qualMatches,
+    [qualMatches, publishedRows.length],
+  );
+  // How many of those the own team plays in, and how many the generator can fill
   // once those are (optionally) skipped — drives the coverage preview.
   const ownMatchCount = useMemo(
-    () => qualMatches.filter((m) => matchHasTeam(m, ownTeam)).length,
-    [qualMatches, ownTeam],
+    () => openMatches.filter((m) => matchHasTeam(m, ownTeam)).length,
+    [openMatches, ownTeam],
   );
   const coverableMatchCount = skipOwnMatches
-    ? qualMatches.length - ownMatchCount
-    : qualMatches.length;
+    ? openMatches.length - ownMatchCount
+    : openMatches.length;
 
   // Calendar days of the qual schedule (needs TBA scheduled times). With only
   // one day there is nothing to restrict, so the availability grid stays hidden.
@@ -382,7 +400,7 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
   }, [generated, slots, picks, publishedMapped]);
 
   function generateFrom(activePool: AssignScout[]): void {
-    const plan = autoAssignPlan(qualMatches, applyDaysOff(activePool, days, daysOff), {
+    const plan = autoAssignPlan(openMatches, applyDaysOff(activePool, days, daysOff), {
       ownTeam,
       scheduleMode,
       blockAssignments,
@@ -398,6 +416,10 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
     for (const a of plan.assignments) {
       next[slotKey(a)] = a.scoutId;
     }
+    const openKeys = new Set(openMatches.map((m) => m.matchKey));
+    for (const a of publishedRows) {
+      if (!openKeys.has(a.matchKey)) next[slotKey(a)] = a.scoutId;
+    }
     setGenerationWarning(
       plan.relaxedMatchKeys.length > 0
         ? `Full coverage required relaxing the blocked schedule in ${plan.relaxedMatchKeys.length} match${plan.relaxedMatchKeys.length === 1 ? '' : 'es'}. Add more available scouters or reduce the spacing or break length to honor it exactly.`
@@ -405,14 +427,20 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
     );
     const skipped = plan.skippedMatchKeys.length;
     const own = plan.ownMatchKeys.length;
-    const coveredCount = qualMatches.length - skipped;
+    const coveredCount = openMatches.length - skipped;
+    const keptCount = qualMatches.length - openMatches.length;
     const noteParts: string[] = [];
+    if (keptCount > 0) {
+      noteParts.push(
+        `${keptCount} played ${keptCount === 1 ? 'match was' : 'matches were'} left as published.`,
+      );
+    }
     if (own > 0) {
       noteParts.push(`Skipping the ${own} ${own === 1 ? 'match' : 'matches'} ${ownTeam} plays in.`);
     }
     if (skipped > own) {
       noteParts.push(
-        `Covering ${coveredCount} of ${qualMatches.length - own} ${own > 0 ? 'other ' : ''}qualification matches (${coveragePercent}%). ${describeTeamCoverage(qualMatches, plan.skippedMatchKeys, ownTeam)}`,
+        `Covering ${coveredCount} of ${openMatches.length - own} ${own > 0 ? 'other ' : ''}qualification matches (${coveragePercent}%). ${describeTeamCoverage(openMatches, plan.skippedMatchKeys, ownTeam)}`,
       );
     }
     if (skipped > 0) {
@@ -426,6 +454,7 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
       );
     }
     setGenerationNote(noteParts.length > 0 ? noteParts.join(' ') : null);
+    draftBase.current = rowsSignature(publishedRows);
     setPicks(next);
     setGenerated(true);
     setPublished(null);
@@ -495,6 +524,7 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
       const v = (a.scoutId ?? '').trim();
       if (v) next[slotKey(a)] = v;
     }
+    draftBase.current = rowsSignature(publishedMapped);
     setPicks(next);
     setGenerated(true);
     setPublished(null);
@@ -547,6 +577,7 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
         await refreshAuthoritativeSnapshot(false);
         if (currentEventKey.current !== publishEventKey) return;
         if (clearingAll) setConfirmClearAll(false);
+        draftBase.current = null;
         setError(
           'Another lead changed match assignments. Your draft was kept; review the refreshed live coverage before publishing again.',
         );
@@ -557,6 +588,7 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
       // and returned revision/count are therefore the authoritative post-RPC
       // snapshot even if the optional read-back below cannot reach the server.
       setPublishedRows(assignments);
+      draftBase.current = rowsSignature(assignments);
       setBatchRevision(result.revision);
       setPublished(result.count);
       updatePublishedCaches(publishEventKey, assignments);
@@ -602,7 +634,30 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
     }
   }
 
+  // Publishing replaces every row, and own-team seats aren't on the board. One in a
+  // played match (published under another base team) would silently disappear.
+  function playedOwnTeamRows(): Assignment[] {
+    const played = new Map(qualMatches.filter((m) => m.played).map((m) => [m.matchKey, m]));
+    return publishedRows.filter((row) => {
+      const match = played.get(row.matchKey);
+      const teams = row.allianceColor === 'red' ? match?.redTeams : match?.blueTeams;
+      // The server rejects the whole batch if a seat no longer matches the lineup.
+      return row.targetTeamNumber === ownTeam && teams?.[row.station - 1] === ownTeam;
+    });
+  }
+
   async function onPublish(): Promise<void> {
+    // A server check can load another lead's newer rows under this draft. The revision
+    // then matches, so the server would let the draft replace them without a conflict.
+    const live = rowsSignature(publishedRows);
+    if (draftBase.current !== null && draftBase.current !== live) {
+      draftBase.current = live;
+      setPublished(null);
+      setError(
+        'Live match assignments changed after you started this draft. Your draft was kept; review the live coverage, then publish again to replace them.',
+      );
+      return;
+    }
     const assignments: Assignment[] = slots
       .map((s) => ({ ...s, scoutId: picks[slotKey(s)] ?? '' }))
       .filter((s) => s.scoutId !== '')
@@ -613,7 +668,7 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
         station: s.station,
         targetTeamNumber: s.targetTeamNumber,
       }));
-    await publishDraft(assignments);
+    await publishDraft([...assignments, ...playedOwnTeamRows()]);
   }
 
   async function onClearAll(): Promise<void> {
@@ -910,7 +965,7 @@ export function AssignmentBoard({ eventKey, matches, scouts }: AssignmentBoardPr
                 {qualMatches.length > 0 ? (
                   <span data-testid="opt-coverage-preview" className="text-xs text-muted-foreground">
                     ({Math.round((coverableMatchCount * coveragePercent) / 100)} of{' '}
-                    {qualMatches.length})
+                    {openMatches.length})
                   </span>
                 ) : null}
               </div>

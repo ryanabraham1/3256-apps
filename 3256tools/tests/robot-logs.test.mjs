@@ -593,7 +593,8 @@ test("Mayhem approval checks the browser's exact host and port when Next normali
 });
 
 test("a signed-in teammate approves Mayhem; the code works once, with the right verifier, for five minutes", async () => {
-  const db = memoryDB({ robot_log_devices: [] });
+  const sam = { email: "sam@example.com", user_id: "account-1", disabled: false };
+  const db = memoryDB({ robot_log_devices: [], work_access: [sam] });
   const routes = signIn(db);
   const approve = (extra = {}, headers = {}) =>
     routes.authorize.POST(
@@ -656,6 +657,10 @@ test("a signed-in teammate approves Mayhem; the code works once, with the right 
   const who = await (await routes.session.GET(bearer(grant.token))).json();
   assert.equal(who.device.name, "Mayhem on Pit laptop");
   assert.equal(who.account.email, "sam@example.com");
+  // Removing Sam from the team stops the laptop too, until they're back.
+  sam.disabled = true;
+  assert.equal(await routes.access.uploadAuth(bearer(grant.token)), null);
+  sam.disabled = false;
   assert.equal((await routes.session.DELETE(new Request("https://tools.test/x", { method: "DELETE", headers: { authorization: "Bearer " + grant.token } }))).status, 200);
   assert.equal(await routes.access.uploadAuth(bearer(grant.token)), null);
   assert.equal((await routes.session.GET(bearer(grant.token))).status, 401);

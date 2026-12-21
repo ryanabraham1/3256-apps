@@ -143,6 +143,36 @@ describe('PitAssignmentBoard', () => {
     expect(screen.getByTestId('publish-pit-assignments')).not.toBeDisabled();
   });
 
+  it('warns before an offline draft replaces crews another lead published', async () => {
+    pitServers.set('2026casj', {
+      revision: 7,
+      assignments: [{ teamNumber: 254, scoutId: 'b', source: 'manual' }],
+    });
+    loadPitAssignmentSnapshot.mockRejectedValueOnce(new Error('offline'));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PitAssignmentBoard
+          eventKey="2026casj"
+          scouts={scouts}
+          teams={[{ teamNumber: 254, nickname: null }]}
+        />
+      </QueryClientProvider>,
+    );
+    await screen.findByTestId('pit-assignments-authority-status');
+    fireEvent.click(screen.getByTestId('pit-auto-generate'));
+    await screen.findByTestId('pit-member-254-a');
+
+    fireEvent.click(screen.getByRole('button', { name: /retry server check/i }));
+    await waitFor(() => expect(screen.getByTestId('publish-pit-assignments')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('publish-pit-assignments'));
+    expect(await screen.findByText(/changed after you started this draft/i)).toBeInTheDocument();
+    expect(publish).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('publish-pit-assignments'));
+    await waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
+    expect(publish.mock.calls[0][2]).toBe(7);
+  });
+
   it('keeps an applied pit publish successful when its follow-up refresh fails', async () => {
     const client = new QueryClient();
     render(

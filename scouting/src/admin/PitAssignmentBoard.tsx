@@ -29,6 +29,11 @@ function assignmentKey(teamNumber: number, scoutId: string): string {
   return `${teamNumber}:${scoutId}`;
 }
 
+/** Who is on which crew, comparable between two loads of the live assignments. */
+function rowsSignature(rows: readonly PitAssignment[]): string {
+  return rows.map((row) => assignmentKey(row.teamNumber, row.scoutId)).sort().join('|');
+}
+
 export function PitAssignmentBoard({
   eventKey,
   teams,
@@ -52,6 +57,8 @@ export function PitAssignmentBoard({
   const [editorEventKey, setEditorEventKey] = useState(eventKey);
   const currentEventKey = useRef(eventKey);
   currentEventKey.current = eventKey;
+  // The live crews the draft was started from; null after a conflict, which already warned the lead.
+  const draftBase = useRef<string | null>(null);
 
   useEffect(() => setPool(scouts), [eventKey, scouts]);
   useEffect(() => {
@@ -229,6 +236,7 @@ export function PitAssignmentBoard({
         ];
         nextSources[assignmentKey(assignment.teamNumber, assignment.scoutId)] = 'auto';
       }
+      draftBase.current = rowsSignature(publishedRows);
       setPicks(next);
       setSources(nextSources);
       setGenerated(true);
@@ -260,6 +268,7 @@ export function PitAssignmentBoard({
         }
         nextSources[assignmentKey(row.teamNumber, row.scoutId)] = row.source;
       }
+      draftBase.current = rowsSignature(publishedRows);
       setPicks(next);
       setSources(nextSources);
       setGenerated(true);
@@ -300,6 +309,7 @@ export function PitAssignmentBoard({
         await refreshAuthoritativeSnapshot(false);
         if (currentEventKey.current !== publishEventKey) return;
         if (clearingAll) setConfirmClearAll(false);
+        draftBase.current = null;
         setError(
           'Another lead changed pit assignments. Your draft was kept; review the refreshed live crews before publishing again.',
         );
@@ -307,6 +317,7 @@ export function PitAssignmentBoard({
       }
 
       setPublishedRows(assignments);
+      draftBase.current = rowsSignature(assignments);
       setBatchRevision(result.revision);
       updatePublishedCaches(publishEventKey, assignments);
       setMessage(
@@ -353,6 +364,17 @@ export function PitAssignmentBoard({
   }
 
   async function publish(): Promise<void> {
+    // A server check can load another lead's newer crews under this draft. The revision
+    // then matches, so the server would let the draft replace them without a conflict.
+    const live = rowsSignature(publishedRows);
+    if (draftBase.current !== null && draftBase.current !== live) {
+      draftBase.current = live;
+      setMessage(null);
+      setError(
+        'Live pit crews changed after you started this draft. Your draft was kept; review the live crews, then publish again to replace them.',
+      );
+      return;
+    }
     const assignments: PitAssignment[] = sortedTeams.flatMap((team) =>
       (picks[team.teamNumber] ?? []).map((scoutId) => ({
         teamNumber: team.teamNumber,

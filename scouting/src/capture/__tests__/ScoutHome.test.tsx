@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -443,6 +443,25 @@ describe('ScoutHome', () => {
     expect(screen.queryByText(/qm9:scout-1:111/)).toBeNull();
   });
 
+  it('lists a draft started before this scout was given a new row id', async () => {
+    const target = {
+      eventKey: '2026demo',
+      matchKey: '2026demo_qm7',
+      scoutId: 'scout-old',
+      scoutName: 'casey ',
+      targetTeamNumber: 222,
+      allianceColor: 'red',
+      station: 1,
+    };
+    await saveDraft('2026demo_qm7:scout-old:222', { target });
+    await saveDraft('2026demo_qm8:scout-other:333', {
+      target: { ...target, matchKey: '2026demo_qm8', scoutId: 'scout-other', scoutName: 'Jordan' },
+    });
+    renderHome();
+    expect(await screen.findByTestId('scout-resume-2026demo_qm7:scout-old:222')).toBeTruthy();
+    expect(screen.queryByTestId('scout-resume-2026demo_qm8:scout-other:333')).toBeNull();
+  });
+
   it('keeps a different-event draft stored without showing a bottom notice', async () => {
     await saveDraft('2026old_qm7:scout-1:222', {
       target: {
@@ -539,6 +558,67 @@ describe('dead-letter correction routing', () => {
     expect(screen.getByLabelText('Match')).toHaveValue('2026demo_qm5');
     expect(screen.getByLabelText('Target team')).toHaveValue('254');
   });
+
+  it.each([
+    'target team does not occupy the reported station',
+    'match does not belong to event',
+  ])('asks for the match/team again when the server says "%s"', async (error) => {
+    expect(deadLetterNeedsTargetCorrection(error)).toBe(true);
+    await saveReport(makeDeadLetter(error));
+    renderHome('/scout?edit=11111111-1111-4111-8111-111111111111');
+    expect(await screen.findByTestId('scout-manual-warning')).toHaveTextContent(
+      /fix the match\/team/i,
+    );
+  });
+
+  describe('a fix the scout walked away from', () => {
+    async function openFix(): Promise<void> {
+      await saveReport({
+        ...makeDeadLetter('violates foreign key constraint msr_event_match_fkey'),
+        matchKey: '2026demo_qm99', // not a real match, so qm5 is still to be scouted
+      });
+      renderHome('/scout?edit=11111111-1111-4111-8111-111111111111');
+      await screen.findByTestId('scout-manual-warning');
+    }
+    /** Manual pick of another match must open a new capture, not edit the old report. */
+    async function expectNextPickIsNew(): Promise<void> {
+      expect(await screen.findByLabelText('Match')).toHaveValue('');
+      fireEvent.change(screen.getByLabelText('Match'), { target: { value: '9' } });
+      fireEvent.change(screen.getByLabelText('Target team'), { target: { value: '111' } });
+      fireEvent.click(screen.getByTestId('scout-start-capture'));
+      expect(await screen.findByTestId('capture-placement-submit')).toBeTruthy();
+      expect(screen.queryByTestId('review-editing-banner')).toBeNull();
+    }
+
+    it('still corrects the report in place when it is followed through', async () => {
+      await openFix();
+      fireEvent.change(screen.getByLabelText('Match'), { target: { value: '9' } });
+      fireEvent.click(screen.getByTestId('scout-start-capture'));
+      expect(await screen.findByTestId('review-editing-banner')).toBeTruthy();
+    });
+
+    it('is dropped by "Scout a new match instead"', async () => {
+      await openFix();
+      fireEvent.click(screen.getByTestId('scout-stop-fixing'));
+      await expectNextPickIsNew();
+    });
+
+    it('is dropped by scouting an assignment first', async () => {
+      await openFix();
+      fireEvent.click(await screen.findByTestId('scout-assignment'));
+      fireEvent.click(await screen.findByTestId('capture-exit'));
+      await expectNextPickIsNew();
+    });
+
+    it('is dropped by leaving the Matches tab', async () => {
+      await openFix();
+      const nav = within(screen.getByTestId('scout-bottom-nav'));
+      fireEvent.click(nav.getByRole('link', { name: /home/i }));
+      await waitFor(() => expect(screen.queryByTestId('scout-manual-pick')).toBeNull());
+      fireEvent.click(nav.getByRole('link', { name: /matches/i }));
+      await expectNextPickIsNew();
+    });
+  });
 });
 
 // Full CachedMatch row for the preload cache (deriveSlotForTeam reads the
@@ -633,6 +713,80 @@ describe('ScoutHome resume click', () => {
     await waitFor(() => {
       expect(screen.getByTestId('capture-start')).toBeTruthy();
     });
+  });
+});
+
+describe('ScoutHome capture survives active-event checks', () => {
+  afterEach(() => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+  });
+
+  /** Start scouting qm5 and get to the live START button; returns that DOM node. */
+  async function startLiveCapture(): Promise<HTMLElement> {
+    fireEvent.click(await screen.findByTestId('scout-assignment'));
+    fireEvent.pointerUp(await screen.findByTestId('capture-field'), { pointerId: 1 });
+    fireEvent.click(await screen.findByTestId('capture-placement-submit'));
+    return screen.findByTestId('capture-start');
+  }
+
+  it('keeps the same capture mounted when wifi returns and the event is checked for the first time', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    renderHome();
+    const start = await startLiveCapture();
+
+    storedActiveEvent = null; // set again only by a successful server check
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => expect(storedActiveEvent).toBe('2026demo'));
+
+    // Same DOM node = never unmounted (a remount would lose the running match).
+    expect(screen.getByTestId('capture-start')).toBe(start);
+  });
+
+  it('keeps the capture mounted when the lead switches the active event mid-match', async () => {
+    renderHome();
+    const start = await startLiveCapture();
+
+    activeEventRows = [{ event_key: '2026casnv', is_active: true }];
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'active_event_key', newValue: '2026casnv' }),
+      );
+    });
+    await waitFor(() => expect(storedActiveEvent).toBe('2026casnv'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('capture-start')).toBe(start);
+  });
+});
+
+describe('ScoutHome early To Review', () => {
+  it('returns from Review to the same running match', async () => {
+    renderHome();
+    fireEvent.click(await screen.findByTestId('scout-assignment'));
+    fireEvent.pointerUp(await screen.findByTestId('capture-field'), { pointerId: 1 });
+    fireEvent.click(await screen.findByTestId('capture-placement-submit'));
+    fireEvent.click(await screen.findByTestId('capture-start'));
+    fireEvent.click(screen.getByTestId('capture-foul'));
+
+    fireEvent.click(screen.getByTestId('capture-to-review'));
+    const back = await screen.findByTestId('review-back');
+    expect(back).toHaveTextContent('Back to live');
+    fireEvent.click(back);
+
+    expect(screen.getByTestId('capture-window')).toHaveTextContent('auto');
+    expect(screen.getByTestId('capture-foul')).toHaveTextContent('(1)');
+  });
+
+  it('has no live match to go back to when correcting a saved report', async () => {
+    await saveReport(makeDeadLetter('fuel burst value is outside its range'));
+    renderHome('/scout?edit=11111111-1111-4111-8111-111111111111');
+    await screen.findByTestId('review-editing-banner');
+    expect(screen.getByTestId('review-back')).toBeDisabled();
   });
 });
 

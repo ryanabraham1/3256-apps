@@ -1,7 +1,7 @@
 import { isDone } from "@/lib/tracker";
 import { getDesigns, getParts, getPartsSettings } from "@/lib/parts-data";
 import { getOnshapeKeys } from "@/lib/onshape-keys";
-import { getWorkUser } from "@/lib/work-auth";
+import { requirePageUser } from "@/lib/work-auth";
 import { PartsDesigns } from "@/components/parts-designs";
 import { PageHead } from "@/components/fab-ui";
 
@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 export default async function DesignsPage() {
-  const [designs, parts, settings, user] = await Promise.all([getDesigns({ includeArchived: true }), getParts({ includeMissing: true, outlines: false }), getPartsSettings(), getWorkUser()]);
-  const keys = user ? await getOnshapeKeys(user.userId) : null;
+  const [designs, parts, settings, user] = await Promise.all([getDesigns({ includeArchived: true }), getParts({ includeMissing: true, outlines: false }), getPartsSettings(), requirePageUser()]);
+  const keys = await getOnshapeKeys(user.userId);
   const counts = new Map<string, { live: number; missing: number; done: number }>();
   for (const p of parts) {
     if (!p.design_id || p.kind === "cots") continue;

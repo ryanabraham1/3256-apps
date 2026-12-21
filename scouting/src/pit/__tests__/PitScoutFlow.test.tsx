@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
-const { listPitDraftsMock } = vi.hoisted(() => ({
+const { extraTeams, listPitDraftsMock } = vi.hoisted(() => ({
+  extraTeams: [] as unknown[],
   listPitDraftsMock: vi.fn(async (): Promise<unknown[]> => []),
 }));
 
@@ -14,6 +15,7 @@ vi.mock('@/db/preloadClient', () => ({
       team_number: 254,
       nickname: 'Cheesy Poofs',
     },
+    ...extraTeams,
   ],
   getCachedPitAssignmentsForEvent: async () => [
     {
@@ -40,7 +42,7 @@ vi.mock('../pitStore', () => ({
     batteryCount: 99,
     chargerCount: 99,
     dimensionIn: 120,
-    teamNumber: 99_999,
+    teamNumber: 999_999,
   },
   listPitDraftsForEvent: listPitDraftsMock,
   listPitReportsForEvent: async () => [],
@@ -117,8 +119,32 @@ describe('PitScoutFlow shared crew completion', () => {
 
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(input).toHaveValue(254);
+    expect(input).toHaveValue('254');
     expect(input).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('starts a pit report for a lettered robot, typed or picked', async () => {
+    extraTeams.push({
+      id: '2026casj:100254',
+      event_key: '2026casj',
+      team_number: 100_254, // 254B
+      nickname: 'Second robot',
+    });
+    onTestFinished(() => void extraTeams.splice(0));
+    render(<PitScoutFlow eventKey="2026casj" scoutId="scout-a" />);
+    const input = await screen.findByRole('combobox');
+    fireEvent.focus(input);
+    await screen.findByTestId('pit-team-option-100254');
+    fireEvent.change(input, { target: { value: '254b' } });
+    expect(screen.getByTestId('pit-team-match')).toHaveTextContent('Second robot');
+    expect(screen.getByTestId('pit-team-go')).toBeEnabled();
+
+    fireEvent.change(input, { target: { value: '254' } });
+    fireEvent.click(screen.getByTestId('pit-team-option-100254'));
+    expect(input).toHaveValue('254B');
+    fireEvent.click(screen.getByTestId('pit-team-go'));
+    expect(await screen.findByTestId('mock-pit-screen')).toBeInTheDocument();
+    expect(screen.getByTestId('pit-change-team')).toHaveTextContent('Team 254B');
   });
 
   it.each(['scout-a', 'scout-b'])(

@@ -1,4 +1,5 @@
 import { getDesigns, getParts, getSubsystems } from "@/lib/parts-data";
+import { requirePageUser } from "@/lib/work-auth";
 import { PartsBom, type BomLine } from "@/components/parts-bom";
 import { PageHead } from "@/components/fab-ui";
 
@@ -6,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /** The COTS BOM: bought parts and hardware from the designs being built — what to buy and whether it's here. */
 export default async function BomPage() {
-  const [parts, designs, subsystems] = await Promise.all([getParts({ outlines: false }), getDesigns({ includeArchived: true }), getSubsystems()]);
+  const [, parts, designs, subsystems] = await Promise.all([requirePageUser(), getParts({ outlines: false }), getDesigns({ includeArchived: true }), getSubsystems()]);
   const design = new Map(designs.map((d) => [d.id, d]));
   const lines: BomLine[] = parts
     .filter((p) => p.kind === "cots" && !(p.design_id && design.get(p.design_id)?.archived))

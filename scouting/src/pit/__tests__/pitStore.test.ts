@@ -76,6 +76,13 @@ describe('pit draft', () => {
     expect(got?.updatedAt).toBeTruthy();
   });
 
+  it('keeps a lettered robot\'s draft instead of quarantining it', async () => {
+    const r = makeReport({ teamNumber: 100_254 }); // 254B
+    await savePitDraft(r.eventKey, r.teamNumber, r);
+    expect((await getPitDraft('2026casj', 100_254))?.data.teamNumber).toBe(100_254);
+    expect(await listPitQuarantine()).toEqual([]);
+  });
+
   it('returns undefined for a missing draft', async () => {
     const got = await getPitDraft('2026casj', 9999);
     expect(got).toBeUndefined();
@@ -174,6 +181,24 @@ describe('submitPit', () => {
     });
     // The guard value is a monotonic epoch-ms (the report's edit time).
     expect(typeof row_revision).toBe('number');
+  });
+
+  it('does not send a deleted or cleared auto back as the preferred one', async () => {
+    rpcMock.mockResolvedValue({ data: null, error: null });
+    // makeReport() still carries the preferred_auto_* values the report was loaded with.
+    await submitPit(makeReport({ autoRoutines: [] }));
+    expect(rpcMock.mock.calls[0][1].p).toMatchObject({
+      auto_routines: [],
+      preferred_auto_start_position: null,
+      preferred_auto_path: null,
+    });
+
+    const [routine] = normalizeAutoRoutines([{ id: 'a', startPosition: { x: 0.3, y: 0.4 }, path: null }]);
+    await submitPit(makeReport({ autoRoutines: [routine] }));
+    expect(rpcMock.mock.calls[1][1].p).toMatchObject({
+      preferred_auto_start_position: { x: 0.3, y: 0.4 },
+      preferred_auto_path: null,
+    });
   });
 
   it('throws on upsert error', async () => {

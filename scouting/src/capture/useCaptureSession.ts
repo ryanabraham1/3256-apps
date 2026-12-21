@@ -9,8 +9,8 @@ import {
 import {
   AUTO_MS,
   TELEOP_MS,
+  teleopWindowAt,
   useMatchClock,
-  windowForBurst,
   type MatchClockSnapshot,
 } from '@/capture/clock';
 import type { LocalMatchReport } from '@/db/types';
@@ -125,6 +125,64 @@ export function adjustIntervalsTotal(
     if (out[i].endMs - out[i].startMs <= 0) out.splice(i, 1);
   }
   return out;
+}
+
+interface TimelinePoint {
+  phase: TimeInterval['phase'];
+  ms: number;
+}
+
+/** A running defense timer: where on the match timeline it began, and when. */
+interface OpenTimer {
+  phase: TimeInterval['phase'];
+  startMs: number;
+  /** Stopwatch stamp, for the duration. */
+  startedAt: number;
+}
+
+/** A slider being held: a timer plus the balls integrated so far. */
+interface OpenHold extends OpenTimer {
+  balls: number;
+  /** Rate applied since `sampledAt`. */
+  rate: number;
+  sampledAt: number;
+}
+
+/**
+ * Place something `durationMs` long so it ends at `endMs`, inside the phase. The
+ * whole length is kept: save() clamps bursts and intervals to the phase, so one
+ * that ran past the end would otherwise lose balls the scout saw counted.
+ */
+function fitToPhase(
+  phase: TimeInterval['phase'],
+  endMs: number,
+  durationMs: number,
+): { startMs: number; endMs: number } {
+  const max = phase === 'auto' ? AUTO_MS : TELEOP_MS;
+  const length = Math.round(durationMs);
+  const startMs = Math.max(0, Math.min(max, Math.round(endMs)) - length);
+  return { startMs, endMs: Math.min(max, startMs + length) };
+}
+
+/** The interval(s) a finished timer covers: one per phase it ran through. */
+function intervalsFor(
+  timer: OpenTimer,
+  now: TimelinePoint,
+  durationMs: number,
+): TimeInterval[] {
+  const parts: TimeInterval[] = [];
+  let remainingMs = durationMs;
+  if (timer.phase === 'auto' && now.phase === 'teleop') {
+    const autoMs = Math.min(durationMs, Math.max(0, AUTO_MS - timer.startMs));
+    parts.push({ phase: 'auto', ...fitToPhase('auto', timer.startMs + autoMs, autoMs) });
+    remainingMs -= autoMs;
+  }
+  parts.push({ phase: now.phase, ...fitToPhase(now.phase, now.ms, remainingMs) });
+  return parts.filter((iv) => iv.endMs > iv.startMs);
+}
+
+function totalIntervalMs(intervals: TimeInterval[]): number {
+  return intervals.reduce((sum, iv) => sum + Math.max(0, iv.endMs - iv.startMs), 0);
 }
 
 interface DraftPayload {
@@ -385,6 +443,10 @@ function claimDraftWriter(draftKey: string): number {
 export function useCaptureSession(target: CaptureTarget, options?: CaptureSessionOptions) {
   const storage = options?.storage ?? productionCaptureSessionStorage;
   const clock = useMatchClock(options?.now);
+  const clockRef = useRef(clock);
+  clockRef.current = clock;
+  const nowRef = useRef(options?.now);
+  nowRef.current = options?.now;
   const clockSnapshotRef = useRef(clock.snapshot);
   clockSnapshotRef.current = clock.snapshot;
   const restoreClock = clock.restore;
@@ -433,25 +495,18 @@ export function useCaptureSession(target: CaptureTarget, options?: CaptureSessio
   const draftWriteChainRef = useRef<Promise<void>>(Promise.resolve());
   const sessionFinalizedRef = useRef(false);
 
-  const holdStartMsRef = useRef<number | null>(null);
+  // Fuel is INTEGRATED over the hold (∫ rate·dt), so dragging the BPS up late in
+  // a hold only adds balls for the time since the last rate change — it does NOT
+  // retroactively re-price the whole hold at the new rate (the old behavior made
+  // the count spike when you slid to 30 after holding low for a while). Feeding
+  // has its own hold so a robot can feed and score in overlapping gestures.
+  const fuelHoldRef = useRef<OpenHold | null>(null);
+  const feedHoldRef = useRef<OpenHold | null>(null);
   // State mirror of the hold-start so the live ball-count readout re-renders
   // when a shoot gesture begins/ends. holdStartMs is the phase-elapsed ms the
   // current hold began at (null when not actively shooting).
   const [holdStartMs, setHoldStartMs] = useState<number | null>(null);
-  // Fuel is INTEGRATED over the hold (∫ rate·dt), so dragging the BPS up late in
-  // a hold only adds balls for the time since the last rate change — it does NOT
-  // retroactively re-price the whole hold at the new rate (the old behavior made
-  // the count spike when you slid to 30 after holding low for a while).
-  //   holdAccumRef    — balls integrated from completed sub-segments of this hold
-  //   holdRateRef     — the rate currently being applied
-  //   holdSampleMsRef — phase-elapsed ms the current rate segment began
-  const holdAccumRef = useRef(0);
-  const holdRateRef = useRef(0);
-  const holdSampleMsRef = useRef<number | null>(null);
-  // Monotonic wall-clock stamp of the hold start, so a hold whose phase clock
-  // jumped BACKWARDS mid-gesture (the 0:30 endgame cue re-anchors the teleop
-  // clock) still commits its true duration instead of zeroing the balls out.
-  const holdWallRef = useRef<number | null>(null);
+  const [feedStartMs, setFeedStartMs] = useState<number | null>(null);
   const [, setHoldTick] = useState(0); // force re-render of the live readout
   const hydratedRef = useRef(false);
   // A persist requested BEFORE hydration settles (a very fast first tap racing
@@ -520,16 +575,6 @@ export function useCaptureSession(target: CaptureTarget, options?: CaptureSessio
   // the clock when editing (preserving the original report's value).
   const editTeleopUnconfirmedRef = useRef<boolean>(false);
 
-  // Feeding hold accumulators — exact mirror of the fuel-hold integral above, but
-  // for balls FED to the human player rather than scored. Independent so a robot
-  // can feed and score in overlapping gestures on two sliders.
-  const feedStartMsRef = useRef<number | null>(null);
-  const [feedStartMs, setFeedStartMs] = useState<number | null>(null);
-  const feedAccumRef = useRef(0);
-  const feedRateRef = useRef(0);
-  const feedSampleMsRef = useRef<number | null>(null);
-  const feedWallRef = useRef<number | null>(null);
-
   // While a hold is active, tick every animation frame so the live ball readout
   // climbs 1 at a time and reacts to the press within a frame. Without this the
   // readout only repaints on the 200ms clock tick — at 30 BPS that's a +6..8
@@ -547,17 +592,92 @@ export function useCaptureSession(target: CaptureTarget, options?: CaptureSessio
     return () => cancelAnimationFrame(raf);
   }, [anyHoldActive]);
 
-  // Open-interval starts for the defense / getting-defended timers. Each holds the
-  // phase-elapsed ms AND the phase it began in, so the committed interval lands on
-  // the right part of the match timeline. `wall` is a monotonic performance.now()
-  // timestamp at begin so the committed DURATION is correct even when the interval
-  // spans the auto→teleop boundary (the phase-elapsed clock resets across phases,
-  // which would otherwise compute a 0/negative duration and silently drop it).
-  const defenseStartRef = useRef<{ ms: number; phase: 'auto' | 'teleop'; wall: number } | null>(null);
-  const defendedStartRef = useRef<{ ms: number; phase: 'auto' | 'teleop'; wall: number } | null>(null);
+  // Open defense / getting-defended timers, stamped like a hold.
+  const defenseStartRef = useRef<OpenTimer | null>(null);
+  const defendedStartRef = useRef<OpenTimer | null>(null);
+  // How many intervals each defense commit added (two when it crossed from auto
+  // into teleop), so Undo takes back the whole commit.
+  const intervalPartsRef = useRef<Record<'defenseIntervals' | 'defendedIntervals', number[]>>({
+    defenseIntervals: [],
+    defendedIntervals: [],
+  });
 
-  const phaseElapsed = (): number =>
-    clock.state.phase === 'teleop' ? clock.teleopElapsedMs : clock.autoElapsedMs;
+  // Two clocks, on purpose. HOW LONG something lasted comes from this stopwatch,
+  // which nothing re-anchors. WHERE it sits in the match comes from the phase
+  // clock, which jumps mid-hold on GO and on the 0:30 cue.
+  const stopwatch = useCallback((): number => nowRef.current?.() ?? performance.now(), []);
+
+  const timelineNow = useCallback((): TimelinePoint => {
+    const { state, readElapsed } = clockRef.current;
+    const { autoElapsedMs, teleopElapsedMs } = readElapsed();
+    if (state.phase === 'teleop') return { phase: 'teleop', ms: teleopElapsedMs };
+    // Auto is over, so anything started before the GO tap is already teleop play.
+    // Counting it as auto put it past 0:20, where save() clamps it to nothing.
+    if (state.phase === 'pause') {
+      return { phase: 'teleop', ms: Math.max(0, autoElapsedMs - AUTO_MS) };
+    }
+    return { phase: 'auto', ms: autoElapsedMs };
+  }, []);
+
+  const openTimer = useCallback((): OpenTimer => {
+    const { phase, ms } = timelineNow();
+    return { phase, startMs: ms, startedAt: stopwatch() };
+  }, [stopwatch, timelineNow]);
+
+  const openHold = useCallback((): OpenHold => {
+    const timer = openTimer();
+    return { ...timer, sampledAt: timer.startedAt, rate: 0, balls: 0 };
+  }, [openTimer]);
+
+  /** Match time played since a stopwatch stamp. Nothing before START counts. */
+  const playedSince = useCallback(
+    (stamp: number): number => {
+      const { state, readElapsed } = clockRef.current;
+      if (state.phase === 'idle') return 0;
+      const ms = Math.max(0, stopwatch() - stamp);
+      return state.phase === 'teleop' ? ms : Math.min(ms, readElapsed().autoElapsedMs);
+    },
+    [stopwatch],
+  );
+
+  const ballsSoFar = useCallback(
+    (hold: OpenHold, rate = hold.rate): number =>
+      hold.balls + (rate * playedSince(hold.sampledAt)) / 1000,
+    [playedSince],
+  );
+
+  const sampleHold = useCallback(
+    (hold: OpenHold, nextRate: number): void => {
+      hold.balls = ballsSoFar(hold);
+      hold.rate = nextRate;
+      hold.sampledAt = stopwatch();
+    },
+    [ballsSoFar, stopwatch],
+  );
+
+  /** Turn a finished hold into the burst that save() will store unchanged. */
+  const closeHold = useCallback(
+    (hold: OpenHold, finalRate?: number): FuelBurst => {
+      const balls = ballsSoFar(hold, finalRate);
+      const now = timelineNow();
+      const { startMs, endMs } = fitToPhase(
+        hold.phase,
+        // An auto hold ends with auto, even though the clock has already moved on
+        // when it's the phase change that commits it.
+        now.phase === hold.phase ? now.ms : AUTO_MS,
+        playedSince(hold.startedAt),
+      );
+      return {
+        startMs,
+        endMs,
+        // Store an EFFECTIVE constant rate so the existing burst model
+        // (rate*(end-start)/1000) reproduces the integrated ball count exactly.
+        rate: endMs > startMs ? (balls * 1000) / (endMs - startMs) : 0,
+        window: hold.phase === 'auto' ? 'auto' : teleopWindowAt(endMs),
+      };
+    },
+    [ballsSoFar, playedSince, timelineNow],
+  );
 
   // Reconstitute live session state from an existing report. Shared primitive so
   // other report-loading flows (e.g. multi-scout-reconciliation) can reuse it
@@ -837,195 +957,107 @@ export function useCaptureSession(target: CaptureTarget, options?: CaptureSessio
   );
 
   const holdStart = useCallback(() => {
-    const start = phaseElapsed();
-    holdStartMsRef.current = start;
-    setHoldStartMs(start);
-    holdAccumRef.current = 0;
-    holdRateRef.current = 0;
-    holdSampleMsRef.current = start;
-    holdWallRef.current = performance.now();
-  }, [clock.state.phase, clock.teleopElapsedMs, clock.autoElapsedMs]);
+    const hold = openHold();
+    fuelHoldRef.current = hold;
+    setHoldStartMs(hold.startMs);
+  }, [openHold]);
 
   // Called as the slider rate changes mid-hold. Integrates the PREVIOUS rate over
   // the interval that just elapsed, then switches to the new rate. This is what
   // makes the running count grow at the instantaneous BPS instead of spiking.
   const holdSample = useCallback(
     (nextRate: number) => {
-      if (holdSampleMsRef.current === null) return; // not holding
-      const now = phaseElapsed();
-      holdAccumRef.current +=
-        (holdRateRef.current * Math.max(0, now - holdSampleMsRef.current)) / 1000;
-      holdRateRef.current = nextRate;
-      holdSampleMsRef.current = now;
+      if (!fuelHoldRef.current) return; // not holding
+      sampleHold(fuelHoldRef.current, nextRate);
       setHoldTick((t) => t + 1);
     },
-    [clock.state.phase, clock.teleopElapsedMs, clock.autoElapsedMs],
+    [sampleHold],
   );
 
   // rateOverride is the slider's final rate; it's applied to the final segment
   // (since the last sample) only — never retroactively to the whole hold.
-  const holdEnd = useCallback((rateOverride?: number) => {
-    const start = holdStartMsRef.current;
-    if (start === null) {
-      return;
-    }
-    const end = phaseElapsed();
-    const finalSegRate = rateOverride ?? holdRateRef.current;
-    const sampleMs = holdSampleMsRef.current ?? start;
-    const wallStart = holdWallRef.current;
-    const balls =
-      holdAccumRef.current + (finalSegRate * Math.max(0, end - sampleMs)) / 1000;
-    holdStartMsRef.current = null;
-    setHoldStartMs(null);
-    holdAccumRef.current = 0;
-    holdRateRef.current = 0;
-    holdSampleMsRef.current = null;
-    holdWallRef.current = null;
+  const holdEnd = useCallback(
+    (rateOverride?: number) => {
+      const hold = fuelHoldRef.current;
+      if (!hold) return;
+      fuelHoldRef.current = null;
+      setHoldStartMs(null);
+      const nextBursts = [...burstsRef.current, closeHold(hold, rateOverride)];
+      burstsRef.current = nextBursts;
+      fuelEditBaseRef.current = null; // a new live burst invalidates any Review re-fit base
+      setBursts(nextBursts);
+      persistDraft({ bursts: nextBursts, inactiveFirst, rate, deferred: deferredRef.current });
+    },
+    [closeHold, rate, inactiveFirst, persistDraft],
+  );
 
-    let durationMs = Math.max(0, end - start);
-    if (durationMs <= 0 && wallStart !== null) {
-      // The phase clock jumped BACKWARDS mid-hold (0:30 endgame cue re-anchor
-      // with a fast local clock): the live end reads before the start. Fall
-      // back to the monotonic wall-clock duration so the integrated balls
-      // survive instead of committing a zero-length (zero-ball) burst.
-      durationMs = Math.max(0, performance.now() - wallStart);
-    }
-    // Store an EFFECTIVE constant rate so the existing burst model
-    // (rate*(end-start)/1000) reproduces the integrated ball count exactly.
-    const effRate = durationMs > 0 ? (balls * 1000) / durationMs : 0;
-    const window = windowForBurst(clock.state.phase, clock.teleopElapsedMs);
-    const burst: FuelBurst = { startMs: start, endMs: start + durationMs, rate: effRate, window };
-    const nextBursts = [...burstsRef.current, burst];
-    burstsRef.current = nextBursts;
-    fuelEditBaseRef.current = null; // a new live burst invalidates any Review re-fit base
-    setBursts(nextBursts);
-    persistDraft({ bursts: nextBursts, inactiveFirst, rate, deferred: deferredRef.current });
-  }, [
-    clock.state.phase,
-    clock.teleopElapsedMs,
-    clock.autoElapsedMs,
-    rate,
-    inactiveFirst,
-    persistDraft,
-  ]);
-
-  // ── Feeding slider (mirrors the fuel hold integral) ──────────────────────────
+  // ── Feeding slider (same hold integral) ──────────────────────────────────────
   const feedHoldStart = useCallback(() => {
-    const start = phaseElapsed();
-    feedStartMsRef.current = start;
-    setFeedStartMs(start);
-    feedAccumRef.current = 0;
-    feedRateRef.current = 0;
-    feedSampleMsRef.current = start;
-    feedWallRef.current = performance.now();
-  }, [clock.state.phase, clock.teleopElapsedMs, clock.autoElapsedMs]);
+    const hold = openHold();
+    feedHoldRef.current = hold;
+    setFeedStartMs(hold.startMs);
+  }, [openHold]);
 
   const feedHoldSample = useCallback(
     (nextRate: number) => {
-      if (feedSampleMsRef.current === null) return;
-      const now = phaseElapsed();
-      feedAccumRef.current +=
-        (feedRateRef.current * Math.max(0, now - feedSampleMsRef.current)) / 1000;
-      feedRateRef.current = nextRate;
-      feedSampleMsRef.current = now;
+      if (!feedHoldRef.current) return;
+      sampleHold(feedHoldRef.current, nextRate);
       setHoldTick((t) => t + 1);
     },
-    [clock.state.phase, clock.teleopElapsedMs, clock.autoElapsedMs],
+    [sampleHold],
   );
 
   const feedHoldEnd = useCallback(
     (rateOverride?: number) => {
-      const start = feedStartMsRef.current;
-      if (start === null) return;
-      const end = phaseElapsed();
-      const finalSegRate = rateOverride ?? feedRateRef.current;
-      const sampleMs = feedSampleMsRef.current ?? start;
-      const wallStart = feedWallRef.current;
-      const balls = feedAccumRef.current + (finalSegRate * Math.max(0, end - sampleMs)) / 1000;
-      feedStartMsRef.current = null;
+      const hold = feedHoldRef.current;
+      if (!hold) return;
+      feedHoldRef.current = null;
       setFeedStartMs(null);
-      feedAccumRef.current = 0;
-      feedRateRef.current = 0;
-      feedSampleMsRef.current = null;
-      feedWallRef.current = null;
-
-      let durationMs = Math.max(0, end - start);
-      if (durationMs <= 0 && wallStart !== null) {
-        // Backwards re-anchor mid-hold — see holdEnd. Wall-clock fallback.
-        durationMs = Math.max(0, performance.now() - wallStart);
-      }
-      const effRate = durationMs > 0 ? (balls * 1000) / durationMs : 0;
-      const window = windowForBurst(clock.state.phase, clock.teleopElapsedMs);
-      const burst: FuelBurst = { startMs: start, endMs: start + durationMs, rate: effRate, window };
-      const next = [...feedingBurstsRef.current, burst];
+      const next = [...feedingBurstsRef.current, closeHold(hold, rateOverride)];
       feedingBurstsRef.current = next;
       setFeedingBursts(next);
       persistDraft({ inactiveFirst, rate, deferred: deferredRef.current, feedingBursts: next });
     },
-    [
-      clock.state.phase,
-      clock.teleopElapsedMs,
-      clock.autoElapsedMs,
-      inactiveFirst,
-      rate,
-      persistDraft,
-    ],
+    [closeHold, inactiveFirst, rate, persistDraft],
   );
 
   // ── Defense / getting-defended timers (record timestamped intervals) ──────────
-  const phaseTag = (): 'auto' | 'teleop' =>
-    clock.state.phase === 'teleop' ? 'teleop' : 'auto';
-
   const commitInterval = useCallback(
     (
       startRef: typeof defenseStartRef,
       durationKey: 'defenseDurationMs' | 'defendedDurationMs',
       intervalsKey: 'defenseIntervals' | 'defendedIntervals',
     ) => {
-      const s = startRef.current;
-      if (!s) return;
+      const timer = startRef.current;
+      if (!timer) return;
       startRef.current = null;
-      const startMs = s.ms;
-      // Duration from the monotonic wall clock so an interval that began in auto
-      // and ended in teleop (the phase-elapsed clock resets at the boundary) keeps
-      // its true length instead of computing ≤ 0 and being dropped.
-      const wallDurationMs = Math.max(0, performance.now() - s.wall);
-      const samePhase = phaseTag() === s.phase;
-      // Same phase with a forward-moving clock: end on the live phase clock
-      // (keeps timeline coords exact). Crossed the boundary — OR the phase clock
-      // jumped BACKWARDS mid-interval (0:30 cue re-anchor): anchor end off
-      // start + the real wall-clock duration, so the interval isn't computed
-      // as ≤ 0 and silently dropped.
-      const liveEndMs = phaseElapsed();
-      const useLiveClock = samePhase && liveEndMs > startMs;
-      const endMs = useLiveClock ? liveEndMs : startMs + wallDurationMs;
-      const durationMs = useLiveClock ? endMs - startMs : wallDurationMs;
-      if (durationMs <= 0) return;
+      const durationMs = Math.max(0, stopwatch() - timer.startedAt);
+      const parts = intervalsFor(timer, timelineNow(), durationMs);
+      intervalPartsRef.current[intervalsKey].push(parts.length);
+      if (parts.length === 0) return;
       const prev = deferredRef.current;
       const next: DeferredState = {
         ...prev,
-        [durationKey]: prev[durationKey] + durationMs,
-        [intervalsKey]: [...prev[intervalsKey], { startMs, endMs, phase: s.phase }],
+        [durationKey]: prev[durationKey] + totalIntervalMs(parts),
+        [intervalsKey]: [...prev[intervalsKey], ...parts],
       };
       deferredRef.current = next;
       setDeferred(next);
       persistDraft({ inactiveFirst, rate, deferred: next });
     },
-    [clock.state.phase, clock.teleopElapsedMs, clock.autoElapsedMs, inactiveFirst, rate, persistDraft],
+    [inactiveFirst, rate, persistDraft, stopwatch, timelineNow],
   );
 
   const beginDefense = useCallback(() => {
-    if (!defenseStartRef.current)
-      defenseStartRef.current = { ms: phaseElapsed(), phase: phaseTag(), wall: performance.now() };
-  }, [clock.state.phase, clock.teleopElapsedMs, clock.autoElapsedMs]);
+    if (!defenseStartRef.current) defenseStartRef.current = openTimer();
+  }, [openTimer]);
   const endDefense = useCallback(
     () => commitInterval(defenseStartRef, 'defenseDurationMs', 'defenseIntervals'),
     [commitInterval],
   );
   const beginDefended = useCallback(() => {
-    if (!defendedStartRef.current)
-      defendedStartRef.current = { ms: phaseElapsed(), phase: phaseTag(), wall: performance.now() };
-  }, [clock.state.phase, clock.teleopElapsedMs, clock.autoElapsedMs]);
+    if (!defendedStartRef.current) defendedStartRef.current = openTimer();
+  }, [openTimer]);
   const endDefended = useCallback(
     () => commitInterval(defendedStartRef, 'defendedDurationMs', 'defendedIntervals'),
     [commitInterval],
@@ -1060,37 +1092,35 @@ export function useCaptureSession(target: CaptureTarget, options?: CaptureSessio
   // exact interval's duration from the running total, so the uploaded report's
   // intervals always equal its duration. (The old undo only adjusted the scalar
   // by CaptureScreen's separately-measured ms and left the interval in the report.)
-  const undoLastDefenseInterval = useCallback(() => {
-    const prev = deferredRef.current;
-    const ivs = prev.defenseIntervals;
-    if (ivs.length === 0) return;
-    const last = ivs[ivs.length - 1];
-    const dur = Math.max(0, last.endMs - last.startMs);
-    const next: DeferredState = {
-      ...prev,
-      defenseIntervals: ivs.slice(0, -1),
-      defenseDurationMs: Math.max(0, prev.defenseDurationMs - dur),
-    };
-    deferredRef.current = next;
-    setDeferred(next);
-    persistDraft({ inactiveFirst, rate, deferred: next });
-  }, [inactiveFirst, rate, persistDraft]);
-
-  const undoLastDefendedInterval = useCallback(() => {
-    const prev = deferredRef.current;
-    const ivs = prev.defendedIntervals;
-    if (ivs.length === 0) return;
-    const last = ivs[ivs.length - 1];
-    const dur = Math.max(0, last.endMs - last.startMs);
-    const next: DeferredState = {
-      ...prev,
-      defendedIntervals: ivs.slice(0, -1),
-      defendedDurationMs: Math.max(0, prev.defendedDurationMs - dur),
-    };
-    deferredRef.current = next;
-    setDeferred(next);
-    persistDraft({ inactiveFirst, rate, deferred: next });
-  }, [inactiveFirst, rate, persistDraft]);
+  const undoLastInterval = useCallback(
+    (
+      durationKey: 'defenseDurationMs' | 'defendedDurationMs',
+      intervalsKey: 'defenseIntervals' | 'defendedIntervals',
+    ) => {
+      const parts = intervalPartsRef.current[intervalsKey].pop() ?? 1;
+      const prev = deferredRef.current;
+      const ivs = prev[intervalsKey];
+      if (ivs.length === 0) return;
+      const kept = Math.max(0, ivs.length - parts);
+      const next: DeferredState = {
+        ...prev,
+        [intervalsKey]: ivs.slice(0, kept),
+        [durationKey]: Math.max(0, prev[durationKey] - totalIntervalMs(ivs.slice(kept))),
+      };
+      deferredRef.current = next;
+      setDeferred(next);
+      persistDraft({ inactiveFirst, rate, deferred: next });
+    },
+    [inactiveFirst, rate, persistDraft],
+  );
+  const undoLastDefenseInterval = useCallback(
+    () => undoLastInterval('defenseDurationMs', 'defenseIntervals'),
+    [undoLastInterval],
+  );
+  const undoLastDefendedInterval = useCallback(
+    () => undoLastInterval('defendedDurationMs', 'defendedIntervals'),
+    [undoLastInterval],
+  );
 
   const updateDeferred = useCallback(
     <K extends keyof DeferredState>(key: K, value: DeferredState[K]) => {
@@ -1170,11 +1200,7 @@ export function useCaptureSession(target: CaptureTarget, options?: CaptureSessio
   // Committed balls PLUS the in-progress integral of the active hold, so the
   // readout grows live at the current BPS. Recomputed each render (the clock
   // ticks ~5x/sec and holdSample bumps a tick on every rate change).
-  const inProgressFuel =
-    holdStartMsRef.current !== null && holdSampleMsRef.current !== null
-      ? holdAccumRef.current +
-        (holdRateRef.current * Math.max(0, phaseElapsed() - holdSampleMsRef.current)) / 1000
-      : 0;
+  const inProgressFuel = fuelHoldRef.current ? ballsSoFar(fuelHoldRef.current) : 0;
   const liveFuelCount = Math.round(committedFuelCount + inProgressFuel);
 
   const committedFeedingCount = useMemo(
@@ -1184,11 +1210,7 @@ export function useCaptureSession(target: CaptureTarget, options?: CaptureSessio
       ),
     [feedingBursts],
   );
-  const inProgressFeeding =
-    feedStartMsRef.current !== null && feedSampleMsRef.current !== null
-      ? feedAccumRef.current +
-        (feedRateRef.current * Math.max(0, phaseElapsed() - feedSampleMsRef.current)) / 1000
-      : 0;
+  const inProgressFeeding = feedHoldRef.current ? ballsSoFar(feedHoldRef.current) : 0;
   const liveFeedingCount = Math.round(committedFeedingCount + inProgressFeeding);
 
   const save = useCallback(async (): Promise<string> => {
