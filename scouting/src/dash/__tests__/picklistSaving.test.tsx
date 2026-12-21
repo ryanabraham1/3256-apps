@@ -152,14 +152,18 @@ describe('picklist saving', () => {
     const view = await openPicklist();
     let finish!: () => void;
     server.beforeWrite = () => new Promise<void>((resolve) => (finish = resolve));
-    setNote(view, 254, 'wrong team');
+    fireEvent.click(view.getByTestId('pick-down-254'));
     await wait(600);
-    setNote(view, 254, '');
+    // Back to exactly the list that was last saved.
+    fireEvent.click(view.getByTestId('pick-up-254'));
     server.beforeWrite = () => {};
     await act(async () => finish());
     await waitFor(() => expect(view.queryByTestId('pick-saved')).toBeTruthy(), { timeout: 2000 });
+    expect(server.writes.map((w) => w.entries.map((e) => e.teamNumber))).toEqual([
+      [1678, 254],
+      [254, 1678],
+    ]);
     expect(server.teams(EVENT)).toEqual(['254', '1678']);
-    expect(noteOf(view, 254)).toBe('');
   });
 
   it('shows the change on Draft at once, before the save finishes', async () => {
