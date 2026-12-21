@@ -236,6 +236,8 @@ export interface DxfRead {
   openChains: number;
   /** Entity types we skipped (TEXT, DIMENSION, …). */
   skipped: string[];
+  /** Splines / ellipses were turned into straight segments. */
+  approx: boolean;
 }
 
 type Pair = [number, string];
@@ -272,6 +274,7 @@ export function readDxf(text: string): DxfRead {
   const segs: Seg[] = [];
   const closed: Loop[] = [];
   const skipped = new Set<string>();
+  let approx = false;
 
   // group the section into entities
   const ents: Pair[][] = [];
@@ -287,6 +290,8 @@ export function readDxf(text: string): DxfRead {
     return f ? parseFloat(f[1]) : def;
   };
   const deg = (d: number) => (d * Math.PI) / 180;
+  // extrusion (0,0,-1): the entity's own x axis points the other way, which mirrors it
+  const flip = (e: Pair[]) => (num(e, 230, 1) < 0 ? -1 : 1);
 
   for (let k = 0; k < ents.length; k++) {
     const e = ents[k];
@@ -305,8 +310,7 @@ export function readDxf(text: string): DxfRead {
         const a1 = deg(num(e, 51));
         let sweep = a1 - a0;
         while (sweep <= 0) sweep += Math.PI * 2;
-        // extrusion (0,0,-1): the arc's own x axis points the other way, which mirrors it
-        const mx = num(e, 230, 1) < 0 ? -1 : 1;
+        const mx = flip(e);
         segs.push({
           a: [mx * (c[0] + r * Math.cos(a0)), c[1] + r * Math.sin(a0)],
           b: [mx * (c[0] + r * Math.cos(a1)), c[1] + r * Math.sin(a1)],
@@ -315,8 +319,7 @@ export function readDxf(text: string): DxfRead {
         break;
       }
       case "CIRCLE": {
-        const mirror = num(e, 230, 1) < 0;
-        const c: Pt = [(mirror ? -1 : 1) * num(e, 10), num(e, 20)];
+        const c: Pt = [flip(e) * num(e, 10), num(e, 20)];
         const r = num(e, 40);
         closed.push({
           segs: [
@@ -328,38 +331,43 @@ export function readDxf(text: string): DxfRead {
       }
       case "LWPOLYLINE": {
         const flags = num(e, 70);
+        const mx = flip(e);
         const verts: { p: Pt; bulge: number }[] = [];
         for (const [code, val] of e) {
-          if (code === 10) verts.push({ p: [parseFloat(val), 0], bulge: 0 });
+          if (code === 10) verts.push({ p: [mx * parseFloat(val), 0], bulge: 0 });
           else if (code === 20 && verts.length) verts.at(-1)!.p[1] = parseFloat(val);
-          else if (code === 42 && verts.length) verts.at(-1)!.bulge = parseFloat(val);
+          else if (code === 42 && verts.length) verts.at(-1)!.bulge = mx * parseFloat(val);
         }
         pushPoly(verts, (flags & 1) === 1);
         break;
       }
       case "POLYLINE": {
         const flags = num(e, 70);
+        const mx = flip(e);
         const verts: { p: Pt; bulge: number }[] = [];
         while (k + 1 < ents.length && ents[k + 1][0][1] === "VERTEX") {
           k++;
           const v = ents[k];
-          verts.push({ p: [num(v, 10), num(v, 20)], bulge: num(v, 42) });
+          verts.push({ p: [mx * num(v, 10), num(v, 20)], bulge: mx * num(v, 42) });
         }
         if (ents[k + 1]?.[0][1] === "SEQEND") k++;
         pushPoly(verts, (flags & 1) === 1);
         break;
       }
       case "SPLINE": {
-        // fit points if present, else control points: fine for outlines at shop tolerances
         const fit: Pt[] = [];
         const ctrl: Pt[] = [];
+        const all = (code: number) => e.filter((x) => x[0] === code).map((x) => parseFloat(x[1]));
         for (let j = 0; j < e.length; j++) {
           if (e[j][0] === 11) fit.push([parseFloat(e[j][1]), 0]);
           else if (e[j][0] === 21 && fit.length) fit.at(-1)![1] = parseFloat(e[j][1]);
           else if (e[j][0] === 10) ctrl.push([parseFloat(e[j][1]), 0]);
           else if (e[j][0] === 20 && ctrl.length) ctrl.at(-1)![1] = parseFloat(e[j][1]);
         }
-        const pts = fit.length >= 2 ? fit : ctrl;
+        // the control points only pull on the curve, they aren't on it: follow the curve itself.
+        // A file without usable knots leaves the points it was drawn through, or nothing better.
+        const pts = splinePoints(ctrl, all(40), all(41), num(e, 71, 3), units) ?? (fit.length >= 2 ? fit : ctrl);
+        approx = true;
         const isClosed = (num(e, 70) & 1) === 1;
         pushPoly(
           pts.map((q) => ({ p: q, bulge: 0 })),
@@ -375,7 +383,9 @@ export function readDxf(text: string): DxfRead {
         let t1 = num(e, 42, Math.PI * 2);
         if (t1 <= t0) t1 += Math.PI * 2;
         const n = Math.max(12, Math.ceil(((t1 - t0) / (Math.PI * 2)) * 72));
-        const minor: Pt = [-maj[1] * ratio, maj[0] * ratio];
+        approx = true;
+        const mx = flip(e); // seen from behind, it runs the other way round
+        const minor: Pt = [-maj[1] * ratio * mx, maj[0] * ratio * mx];
         const pts: Pt[] = [];
         for (let j = 0; j <= n; j++) {
           const t = t0 + ((t1 - t0) * j) / n;
@@ -410,7 +420,54 @@ export function readDxf(text: string): DxfRead {
   }
 
   const { loops, open } = chain(segs);
-  return { geometry: { loops: [...closed, ...loops] }, units, openChains: open, skipped: [...skipped] };
+  return { geometry: { loops: [...closed, ...loops] }, units, openChains: open, skipped: [...skipped], approx };
+}
+
+/**
+ * Points along a B-spline (rational when it has weights), close enough together
+ * that straight lines between them stay within 0.02 mm of it, finer on small
+ * curves. Null when the knots don't fit the control points.
+ */
+export function splinePoints(ctrl: Pt[], knots: number[], weights: number[], degree: number, units: "in" | "mm" | null): Pt[] | null {
+  const n = ctrl.length;
+  if (degree < 1 || n <= degree || knots.length !== n + degree + 1 || knots.some((k, i) => !(k >= (knots[i - 1] ?? k)))) return null;
+  const w = weights.length === n ? weights : ctrl.map(() => 1);
+  // de Boor's algorithm on [x·w, y·w, w], in the span knots[s] ≤ t ≤ knots[s + 1]
+  const at = (t: number, s: number): Pt => {
+    const d = Array.from({ length: degree + 1 }, (_, j) => {
+      const i = s - degree + j;
+      return [ctrl[i][0] * w[i], ctrl[i][1] * w[i], w[i]];
+    });
+    for (let r = 1; r <= degree; r++) {
+      for (let j = degree; j >= r; j--) {
+        const lo = knots[s - degree + j];
+        const a = (t - lo) / (knots[s + 1 + j - r] - lo);
+        d[j] = d[j].map((v, k) => (1 - a) * d[j - 1][k] + a * v);
+      }
+    }
+    const [x, y, z] = d[degree];
+    return [x / z, y / z];
+  };
+  const box = bboxOf(ctrl);
+  const tol = Math.min(units === "in" ? 0.02 / 25.4 : 0.02, 2e-4 * dist([box.minX, box.minY], [box.maxX, box.maxY]));
+  const out: Pt[] = [];
+  const add = (s: number, t0: number, p0: Pt, t1: number, p1: Pt, depth: number) => {
+    const tm = (t0 + t1) / 2;
+    const m = at(tm, s);
+    // a curve that wiggles can cross its own chord's middle, so split a couple of times before trusting that
+    if (depth > 0 && (depth > 6 || dist(m, [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2]) > tol)) {
+      add(s, t0, p0, tm, m, depth - 1);
+      add(s, tm, m, t1, p1, depth - 1);
+    } else out.push(p1);
+  };
+  for (let s = degree; s < n; s++) {
+    const [t0, t1] = [knots[s], knots[s + 1]];
+    if (t1 - t0 < 1e-12) continue;
+    const p0 = at(t0, s);
+    if (!out.length) out.push(p0);
+    add(s, t0, p0, t1, at(t1, s), 8);
+  }
+  return out.length > 1 && out.every((p) => p.every(Number.isFinite)) ? out : null;
 }
 
 /** Join loose segments end-to-end into closed loops. */
