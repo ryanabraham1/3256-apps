@@ -1204,7 +1204,8 @@ async function takeFromRack(part: FabPart, count: number): Promise<string> {
     const gap = (material.nest_gap_mm ?? settings.nest_gap_mm) + (best?.tool_diameter_mm ?? 0);
     const res = nestSheets(
       Array.from({ length: count }, () => ({ id: part.id, name: part.name, w, h, loops: part.geometry?.loops ?? null })),
-      pieces.filter((p) => p.width_mm).map((p) => ({ pieceId: p.id, w: p.width_mm!, l: p.length_mm, zones: p.dead_zones.map(zoneToNest) })),
+      // same as the cut plan: a cut-up sheet only counts when the rack knows where the cuts are
+      pieces.filter((p) => p.width_mm && (!p.has_cutouts || p.dead_zones.length)).map((p) => ({ pieceId: p.id, w: p.width_mm!, l: p.length_mm, zones: p.dead_zones.map(zoneToNest) })),
       { gap, margin: Math.max(settings.nest_margin_mm, best?.workhold_mm ?? 0), bed: best?.bed_w_mm && best.bed_l_mm ? { w: best.bed_w_mm, l: best.bed_l_mm } : null, full: null },
     );
     for (const sheet of res.sheets) {
@@ -1233,10 +1234,11 @@ async function takeFromRack(part: FabPart, count: number): Promise<string> {
  * Record a nested sheet as cut: the placed parts become unusable areas on it,
  * or it's used up when there's little left. Checks it hasn't changed since.
  */
-async function cutPlannedSheet(pieceId: string, plan: { w: number; l: number; placements: Placement[]; yield: number }, gap: number, project: string) {
+async function cutPlannedSheet(pieceId: string, plan: Omit<SheetPlan, "pieceId">, gap: number, project: string) {
   const { data: piece } = await db().from("fab_pieces").select("*").eq("id", pieceId).maybeSingle();
   if (!piece || piece.status !== "stock") throw new Error("That sheet isn't on the rack any more — refresh the plan");
-  if (Math.abs(Number(piece.width_mm) - plan.w) > 0.5 || Math.abs(Number(piece.length_mm) - plan.l) > 0.5)
+  // cutting parts out keeps its size and adds to its zones, so those have to match too
+  if (Math.abs(Number(piece.width_mm) - plan.w) > 0.5 || Math.abs(Number(piece.length_mm) - plan.l) > 0.5 || !sameZones(toZones(piece.dead_zones).map(zoneToNest), plan.zones))
     throw new Error("That sheet has changed since the plan was made — refresh the plan");
   let zones = placementZones(plan.placements, gap);
   if (zones.length > 40) {
@@ -1247,7 +1249,7 @@ async function cutPlannedSheet(pieceId: string, plan: { w: number; l: number; pl
   }
   const cut = new FormData();
   cut.set("piece_id", pieceId);
-  cut.set("mode", plan.yield > 0.85 ? "whole" : "cutouts");
+  cut.set("mode", usesUp(plan) ? "whole" : "cutouts");
   cut.set("zones", JSON.stringify(zones));
   cut.set("cutout_note", plan.placements.length > 1 ? `${plan.placements.length} parts` : plan.placements[0]?.name ?? "");
   cut.set("project", project);
@@ -1320,7 +1322,10 @@ export async function importSheet(fd: FormData): Promise<FabResult<{ added: numb
       const old = byKey.get(key);
       const row = patch(r);
       if (old) {
-        if (row.status && row.status !== old.status) row.status_changed_at = new Date().toISOString();
+        if (row.status && row.status !== old.status) {
+          row.status_changed_at = new Date().toISOString();
+          if (backBeforeCut(old, row.status as JobStatus)) row.cut_qty = 0;
+        }
         await fillFromText(row, old);
         const { error: ue } = await db().from("fab_parts").update(row).eq("id", old.id);
         if (ue) throw ue;
@@ -1433,7 +1438,7 @@ async function applyDxf(part: FabPart, text: string, unitsPick: string): Promise
     else scale = big && big < 60 ? MM_PER_IN : 1;
     why = `units: ${scale === 1 ? "mm" : "in"} (guessed — pick them if that's wrong)`;
   }
-  const g = toPartGeometry(scaleGeom(read.geometry, scale), "dxf", { open: read.openChains });
+  const g = toPartGeometry(scaleGeom(read.geometry, scale), "dxf", { open: read.openChains, approx: read.approx });
   if (!g) throw new Error("Couldn't find an outline in that DXF");
   const { error } = await db().from("fab_parts").update({ geometry: g }).eq("id", part.id);
   if (error) throw error;
@@ -1529,18 +1534,25 @@ async function markCut(counts: CommitCount[], what: string, advance = true) {
   const byPart = new Map<string, number>();
   for (const c of counts) byPart.set(c.partId, (byPart.get(c.partId) ?? 0) + c.count);
   for (const [partId, n] of byPart) {
-    const part = await loadPart(partId);
-    const { data: d } = part.design_id ? await db().from("fab_designs").select("copies").eq("id", part.design_id).maybeSingle() : { data: null };
-    const need = needed(part, (d?.copies as number) ?? 1);
-    const cut_qty = part.cut_qty + n;
-    const patch: Record<string, unknown> = { cut_qty };
-    if (advance && isStockKind(part.kind) && cut_qty >= need && PLAN_STATUSES.includes(part.status)) {
-      patch.status = cutDoneStatus(part.status);
-      patch.status_changed_at = new Date().toISOString();
+    // Only saved over the count it was read with, so two sheets marked cut at once both count.
+    for (let tries = 5; ; tries--) {
+      const part = await loadPart(partId);
+      const { data: d } = part.design_id ? await db().from("fab_designs").select("copies").eq("id", part.design_id).maybeSingle() : { data: null };
+      const need = needed(part, (d?.copies as number) ?? 1);
+      const cut_qty = part.cut_qty + n;
+      const patch: Record<string, unknown> = { cut_qty };
+      if (advance && isStockKind(part.kind) && cut_qty >= need && PLAN_STATUSES.includes(part.status)) {
+        patch.status = cutDoneStatus(part.status);
+        patch.status_changed_at = new Date().toISOString();
+      }
+      const { data: saved, error } = await db().from("fab_parts").update(patch).eq("id", partId).eq("cut_qty", part.cut_qty).eq("status", part.status).select("id");
+      if (error) throw error;
+      if (saved.length) {
+        await logPart(partId, "cut", { count: n, from: what, total: cut_qty, of: need, moved_to: patch.status });
+        break;
+      }
+      if (!tries) throw new Error(`The stock was cut, but ${part.name} kept changing — add ${n} to its cut count yourself`);
     }
-    const { error } = await db().from("fab_parts").update(patch).eq("id", partId);
-    if (error) throw error;
-    await logPart(partId, "cut", { count: n, from: what, total: cut_qty, of: need, moved_to: patch.status });
   }
 }
 
@@ -1605,7 +1617,7 @@ export async function markPlanDone(fd: FormData): Promise<FabResult<number>> {
 /** Cut a planned sheet from the cut plan; the parts on it count as cut. */
 export async function commitSheet(fd: FormData): Promise<FabResult> {
   return run(async () => {
-    const plan = JSON.parse(str(fd, "plan") || "{}") as { pieceId: string; w: number; l: number; placements: Placement[]; yield: number; gap: number; project: string };
+    const plan = JSON.parse(str(fd, "plan") || "{}") as Omit<SheetPlan, "pieceId"> & { pieceId: string; gap: number; project: string };
     if (!plan.pieceId) throw new Error("Receive that sheet into stock before cutting it");
     await cutPlannedSheet(plan.pieceId, plan, plan.gap, plan.project);
     const counts = new Map<string, number>();
