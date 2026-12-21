@@ -23,7 +23,7 @@ Before you say a change is done, ready or fixed:
 
    | App | verify runs |
    | --- | --- |
-   | `attend` | lint, typecheck, build |
+   | `attend` | lint, typecheck, tests, build |
    | `scouting` | lint, typecheck, unit tests, build |
    | `3256tools` | lint, typecheck, tests, build |
 
