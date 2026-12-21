@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PicklistEntry } from '@/dash/picklistClient';
 import type { MsrRow } from '@/dash/types';
@@ -29,6 +29,7 @@ vi.mock('@/dash/picklistClient', () => ({
 }));
 
 import DraftBoardView from '@/dash/DraftBoardView';
+import { loadDraftState } from '@/dash/draftBoard';
 
 beforeAll(() => {
   const mem = new Map<string, string>();
@@ -78,11 +79,13 @@ function renderBoard() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
+  const board = (eventKey: string) => (
     <QueryClientProvider client={queryClient}>
-      <DraftBoardView eventKey="2026casnv" />
-    </QueryClientProvider>,
+      <DraftBoardView eventKey={eventKey} />
+    </QueryClientProvider>
   );
+  const view = render(board('2026casnv'));
+  return { ...view, switchEvent: (eventKey: string) => view.rerender(board(eventKey)) };
 }
 
 describe('DraftBoardView team pool', () => {
@@ -163,6 +166,36 @@ describe('DraftBoardView team pool', () => {
 
     expect(getByTestId('draft-row-254').getAttribute('data-status')).toBe('taken');
     expect(queryByTestId('draft-best-254')).toBeNull();
+  });
+
+  it("does not undo the previous event's picks into the current event", async () => {
+    const { getByTestId, getByRole, switchEvent } = renderBoard();
+    await waitFor(() => getByTestId('draft-row-254'));
+    fireEvent.click(getByTestId('draft-ours-254'));
+    fireEvent.click(getByTestId('draft-taken-1678'));
+
+    switchEvent('2026cacmp');
+    const undo = getByRole('button', { name: 'Undo' }) as HTMLButtonElement;
+    fireEvent.click(undo);
+    expect(getByTestId('draft-row-254').getAttribute('data-status')).toBe('available');
+    expect(undo.disabled).toBe(true);
+    expect(loadDraftState('2026cacmp').ours).toEqual([]);
+    expect(loadDraftState('2026casnv').ours).toEqual([254]);
+  });
+
+  it("picks up a teammate's picklist change while it stays open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { getByTestId, queryByTestId } = renderBoard();
+      await waitFor(() => expect(getByTestId('draft-picklist-rank-254')).toBeTruthy());
+      getPicklistMock.mockResolvedValue([
+        { teamNumber: 254, dnp: true },
+      ] satisfies PicklistEntry[]);
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(queryByTestId('draft-picklist-rank-254')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('links every board team number to its Analysis team page', async () => {

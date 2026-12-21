@@ -72,6 +72,8 @@ export interface DraftBoardViewProps {
 }
 
 const EM_DASH = '—';
+/** How often the draft re-reads the shared picklist. */
+const PICKLIST_POLL_MS = 15_000;
 /** FRC playoffs are 8 alliances → the top 8 ranked teams are all captains. */
 const TOP8_CAPTAINS = 8;
 
@@ -101,10 +103,12 @@ export default function DraftBoardView(props: DraftBoardViewProps): JSX.Element 
   const reports = reportsQuery.data;
 
   // Picklist for tier/DNP annotations — shares the offline-persisted query cache.
+  // Polled so a change made on another device reaches this one mid-draft.
   const picklistQuery = useQuery({
     queryKey: ['picklist', eventKey],
     queryFn: () => getPicklist(eventKey),
     staleTime: 30_000,
+    refetchInterval: PICKLIST_POLL_MS,
   });
 
   // Aggregate scouted teams + EPA-only rows for every event team (mirrors Ranking).
@@ -258,6 +262,9 @@ export default function DraftBoardView(props: DraftBoardViewProps): JSX.Element 
     if (stateEventRef.current === eventKey) return;
     stateEventRef.current = eventKey;
     setState(loadDraftState(eventKey));
+    // Undo must not bring the previous event's picks into this one.
+    setHistory([]);
+    setDraftError(null);
   }, [eventKey]);
   useEffect(() => {
     if (stateEventRef.current !== eventKey) return; // stale state from the previous event
