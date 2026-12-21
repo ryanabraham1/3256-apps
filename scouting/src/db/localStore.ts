@@ -25,6 +25,7 @@ import {
   sanitizeMatchReport,
 } from '@/sync/sanitizeReport';
 import { normalizeStoredRating } from '@/ratings';
+import { SCHEMA_VERSION } from '@/scoring';
 
 export class ScoutingDb extends Dexie {
   reports!: Table<LocalMatchReport, string>;
@@ -129,7 +130,9 @@ function withSyncDefaults(r: LocalMatchReport): LocalMatchReport {
   const schemaVersion = r.schemaVersion ?? 1;
   return {
     ...r,
-    schemaVersion,
+    // The ratings below are on the current scale, so say so: the server re-scales
+    // anything still stamped version 1.
+    schemaVersion: Math.max(schemaVersion, SCHEMA_VERSION),
     defenseRating: normalizeStoredRating(r.defenseRating, schemaVersion),
     driverSkill: normalizeStoredRating(r.driverSkill, schemaVersion),
     agility: normalizeStoredRating(r.agility, schemaVersion),
