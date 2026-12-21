@@ -56,6 +56,13 @@ computer.
   verdict in the library, opens it from the shared analysis without downloading the log, gets a
   Health and Power with a "Signals and field in Studio" link (no pose playback), a "needs the full log" prompt on the mapping editor, and **Load full log** downloads it once;
   reopening it then reads that browser's saved copy and downloads nothing.
+  With the library played by the test, opening another log during an upload shares the uploaded log's
+  own analysis, a file dropped during a download stays on screen, and the address and **Copy link**
+  only ever name the log on screen.
+
+- Work edits (`work-project.test.mjs`): with saves answered by the test, a due date isn't saved until
+  its year is typed, picking the same project again saves nothing, a teammate's description that arrives
+  while the editor is open survives leaving it untouched, and a saved view keeps its filters.
 
 - Mayhem sign-in (`mayhem-sign-in.test.mjs`): the test user approves `/connect/mayhem`, the browser
   lands on a loopback listener the test runs (standing in for Mayhem's), and the code plus PKCE

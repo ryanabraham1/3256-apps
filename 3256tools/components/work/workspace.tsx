@@ -389,7 +389,8 @@ export function WorkWorkspace() {
   function navigate(path: string, filter: WorkFilter = {}) {
     setPreviewId(null);
     setError("");
-    setView((v) => ({ ...v, filter }));
+    // Saved views keeps the filters: "New view" there saves them.
+    setView((v) => ({ ...v, filter: path === "views" ? v.filter : filter }));
     setSidebarOpen(false);
     go(`/work/${path}`);
   }
