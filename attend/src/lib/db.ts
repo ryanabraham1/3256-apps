@@ -2,6 +2,7 @@ import "server-only";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { nextDateKey, pacificDateKey, pacificLocalToIso } from "@/lib/format";
+import { allRows } from "@/lib/paging";
 import type { AttendanceEntry, Member, Practice } from "@/lib/types";
 
 let client: SupabaseClient | null = null;
@@ -168,6 +169,19 @@ export async function savePracticeAttendance(practiceId: string, entries: Attend
   if (result.error) throw new Error(`Could not save attendance: ${result.error.message}`);
 }
 
+// Attendance grows by a row per member per meeting, so a season is well past Supabase's
+// 1,000-row limit: reads across meetings go through here.
+function allAttendance<T>(columns: string) {
+  return allRows<T>((from, to) =>
+    database()
+      .from("attendance")
+      .select(columns)
+      .order("practice_id")
+      .order("member_id")
+      .range(from, to)
+      .overrideTypes<T[], { merge: false }>());
+}
+
 type JoinedAttendance = {
   member_id: string;
   practice_id: string;
@@ -179,20 +193,19 @@ type JoinedAttendance = {
 
 export async function getDashboardData(groupName?: string) {
   const db = database();
-  const [membersResult, practicesResult, attendanceResult, countResult] = await Promise.all([
+  const [membersResult, practicesResult, teamAttendance, countResult] = await Promise.all([
     db.from("members").select("id,name,group_name").eq("active", true).order("name"),
     db.from("practices").select("id,title,starts_at,focus,created_at").order("starts_at", { ascending: false }).limit(5),
-    db.from("attendance").select("member_id,practice_id,status,note,members(id,name,group_name),practices(id,title,starts_at)"),
+    allAttendance<JoinedAttendance>("member_id,practice_id,status,note,members(id,name,group_name),practices(id,title,starts_at)"),
     db.from("practices").select("id", { count: "exact", head: true }),
   ]);
 
   const allMembers = resultOrThrow(membersResult) as Array<{ id: string; name: string; group_name: string }>;
   const members = groupName ? allMembers.filter((member) => member.group_name === groupName) : allMembers;
   const practices = resultOrThrow(practicesResult) as Practice[];
-  const allAttendance = resultOrThrow(attendanceResult) as unknown as JoinedAttendance[];
   const attendance = groupName
-    ? allAttendance.filter((entry) => entry.members?.group_name === groupName)
-    : allAttendance;
+    ? teamAttendance.filter((entry) => entry.members?.group_name === groupName)
+    : teamAttendance;
   if (countResult.error) throw new Error(`Supabase query failed: ${countResult.error.message}`);
 
   const eligible = attendance.filter((entry) => ["present", "late", "absent"].includes(entry.status));
@@ -266,10 +279,10 @@ type ExportAttendance = {
 
 export async function getAttendanceExportData(groupName?: string) {
   const db = database();
-  const [practicesResult, membersResult, attendanceResult] = await Promise.all([
+  const [practicesResult, membersResult, teamAttendance] = await Promise.all([
     db.from("practices").select("id,title,starts_at,focus,created_at").order("starts_at", { ascending: false }),
     db.from("members").select("id,name,group_name,role,active,created_at").order("name"),
-    db.from("attendance").select("member_id,practice_id,status,note,checked_at"),
+    allAttendance<ExportAttendance>("member_id,practice_id,status,note,checked_at"),
   ]);
 
   const practices = resultOrThrow(practicesResult) as Practice[];
@@ -278,23 +291,21 @@ export async function getAttendanceExportData(groupName?: string) {
     ? allMembers.filter((member) => member.group_name === groupName)
     : allMembers;
   const memberIds = new Set(members.map((member) => member.id));
-  const attendance = (resultOrThrow(attendanceResult) as ExportAttendance[])
-    .filter((entry) => memberIds.has(entry.member_id));
+  const attendance = teamAttendance.filter((entry) => memberIds.has(entry.member_id));
 
   return { practices, members, attendance };
 }
 
 export async function getMemberReports(groupName?: string) {
   const db = database();
-  const [membersResult, attendanceResult] = await Promise.all([
+  const [membersResult, teamAttendance] = await Promise.all([
     db.from("members").select("id,name,group_name,role").eq("active", true).order("name"),
-    db.from("attendance").select("member_id,status,note,practices(title,starts_at)"),
+    allAttendance<ReportAttendance>("member_id,status,note,practices(title,starts_at)"),
   ]);
   const allMembers = resultOrThrow(membersResult) as Array<{ id: string; name: string; group_name: string; role: string }>;
   const members = groupName ? allMembers.filter((member) => member.group_name === groupName) : allMembers;
   const memberIds = new Set(members.map((member) => member.id));
-  const attendance = (resultOrThrow(attendanceResult) as unknown as ReportAttendance[])
-    .filter((entry) => memberIds.has(entry.member_id));
+  const attendance = teamAttendance.filter((entry) => memberIds.has(entry.member_id));
 
   return members.map((member) => {
     const entries = attendance.filter((entry) => entry.member_id === member.id);
