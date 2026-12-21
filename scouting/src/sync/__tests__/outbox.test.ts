@@ -10,6 +10,7 @@ import {
 } from '@/db/localStore';
 import { SYNC_MAX_ATTEMPTS } from '@/sync/constants';
 import { syncOnce } from '../outbox';
+import { planPull } from '../pullReports';
 import { clearSyncCircuit, isSyncCircuitOpen } from '../retrySchedule';
 
 function makeReport(overrides: Partial<LocalMatchReport> = {}): LocalMatchReport {
@@ -144,6 +145,39 @@ describe('syncOnce', () => {
     expect(report?.notes).toBe('keep this local edit');
   });
 
+  it('stale verdict on a never-edited report: settles instead of resending over the correction', async () => {
+    // Revision 1 landed but its reply was lost, then the scout corrected the
+    // report on another device (server revision 2).
+    await saveReport(makeReport({ id: 'lost-reply', notes: 'original', rowRevision: 1 }));
+    const rpc = vi.fn().mockResolvedValue({
+      data: { status: 'stale', current_revision: 2 },
+      error: null,
+    });
+    const readServerState = vi.fn().mockResolvedValue({ deleted: false, rowRevision: 2 });
+    const summary = await syncOnce(rpc, readServerState);
+
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(summary).toEqual({ attempted: 1, synced: 1, retried: 0, deadLettered: 0 });
+    // Synced at its own revision, so pullReports fetches the newer server copy.
+    const report = await getReport('lost-reply');
+    expect(report?.syncState).toBe('synced');
+    expect(report?.rowRevision).toBe(1);
+    expect(planPull({ id: 'lost-reply', row_revision: 2, deleted: false }, report)).toBe('fetch');
+  });
+
+  it('stale verdict on a report edited mid-upload: the edit stays queued', async () => {
+    await saveReport(makeReport({ id: 'edited', notes: 'original', rowRevision: 1 }));
+    const rpc = vi.fn().mockImplementation(async () => {
+      await saveReport(makeReport({ id: 'edited', notes: 'fixed here', rowRevision: 2 }));
+      return { data: { status: 'stale', current_revision: 2 }, error: null };
+    });
+    await syncOnce(rpc, vi.fn().mockResolvedValue({ deleted: false, rowRevision: 2 }));
+
+    const report = await getReport('edited');
+    expect(report?.syncState).toBe('dirty');
+    expect(report?.notes).toBe('fixed here');
+  });
+
   it('stale verdict over a superseded server row: drops the local copy instead of resurrecting it', async () => {
     await saveReport(makeReport({ id: 'superseded', rowRevision: 1 }));
     const rpc = vi.fn().mockResolvedValue({
@@ -180,7 +214,8 @@ describe('syncOnce', () => {
       .fn()
       .mockResolvedValueOnce({ data: { status: 'conflict', current_revision: 3 }, error: null })
       .mockResolvedValueOnce(successResult());
-    const summary = await syncOnce(rpc);
+    const readServerState = vi.fn().mockResolvedValue({ deleted: false, rowRevision: 3 });
+    const summary = await syncOnce(rpc, readServerState);
 
     expect(summary).toEqual({ attempted: 2, synced: 1, retried: 1, deadLettered: 0 });
     expect(rpc).toHaveBeenCalledTimes(2);
@@ -190,6 +225,37 @@ describe('syncOnce', () => {
     expect(report?.syncState).toBe('synced');
     expect(report?.rowRevision).toBe(4);
     expect(report?.notes).toBe('keep this local edit');
+  });
+
+  it('conflict verdict over a superseded server row: drops the local copy instead of resurrecting it', async () => {
+    // Replacing a report deletes it and bumps its revision, which can land on the
+    // same number as an offline edit of it.
+    await saveReport(makeReport({ id: 'replaced', notes: 'edited offline', rowRevision: 2 }));
+    const rpc = vi.fn().mockResolvedValue({
+      data: { status: 'conflict', current_revision: 2 },
+      error: null,
+    });
+    const readServerState = vi.fn().mockResolvedValue({ deleted: true, rowRevision: 2 });
+    const summary = await syncOnce(rpc, readServerState);
+
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(summary).toEqual({ attempted: 1, synced: 1, retried: 0, deadLettered: 0 });
+    expect(await getReport('replaced')).toBeUndefined();
+  });
+
+  it('a database outage keeps every report queued and stops the drain', async () => {
+    await saveReport(makeReport({ id: 'q1' }));
+    await saveReport(makeReport({ id: 'q2' }));
+    const rpc = vi.fn().mockResolvedValue({
+      data: null,
+      error: { code: 'PGRST002', message: 'Could not query the database for the schema cache.' },
+    });
+    const summary = await syncOnce(rpc);
+
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(summary).toEqual({ attempted: 1, synced: 0, retried: 1, deadLettered: 0 });
+    expect((await listReports()).map((r) => r.syncState)).toEqual(['dirty', 'dirty']);
+    expect(isSyncCircuitOpen()).toBe(true);
   });
 
   it('uploads a queued report as currently stored, not as snapshotted at drain start', async () => {
@@ -236,7 +302,8 @@ describe('syncOnce', () => {
       .fn()
       .mockResolvedValueOnce({ data: { status: 'conflict', current_revision: 3 }, error: null })
       .mockResolvedValueOnce({ data: { status: 'conflict', current_revision: 9 }, error: null });
-    const summary = await syncOnce(rpc);
+    const readServerState = vi.fn().mockResolvedValue({ deleted: false, rowRevision: 3 });
+    const summary = await syncOnce(rpc, readServerState);
 
     expect(summary).toEqual({ attempted: 2, synced: 0, retried: 1, deadLettered: 1 });
     const report = await getReport('server-conflict-2');

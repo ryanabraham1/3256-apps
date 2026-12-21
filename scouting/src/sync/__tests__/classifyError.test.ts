@@ -67,6 +67,14 @@ describe('classifySyncError', () => {
       expect(classifySyncError({ code: '42501' })).toBe('terminal');
     });
 
+    it.each(['PGRST000', 'PGRST001', 'PGRST002', 'PGRST003'])(
+      'classifies %s (PostgREST cannot reach the database) as a transient shared outage',
+      (code) => {
+        expect(classifySyncError({ code, message: 'no status on the error' })).toBe('transient');
+        expect(isSharedOutage({ code, message: 'no status on the error' })).toBe(true);
+      },
+    );
+
     it('classifies a PostgREST validation code (PGRST204) as terminal', () => {
       expect(classifySyncError({ code: 'PGRST204', message: 'column not found' })).toBe('terminal');
     });
