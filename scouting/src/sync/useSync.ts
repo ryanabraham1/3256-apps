@@ -216,6 +216,9 @@ async function runSharedSync(): Promise<void> {
     ok = false;
   } finally {
     if (generation !== controllerGeneration) return;
+    // The loop above has answered every request so far. One that arrives during
+    // the recount below still sees a run in progress, so it is picked up at the end.
+    sharedRerunRequested = false;
     try {
       await refreshSharedCounts();
       // The outboxes return normally when the network is dead (rows go back in
@@ -230,6 +233,7 @@ async function runSharedSync(): Promise<void> {
       ...(ok ? { lastSyncedAt: Date.now() } : {}),
     });
     invalidateLanded(landed);
+    if (sharedRerunRequested) void runSharedSync();
   }
 }
 

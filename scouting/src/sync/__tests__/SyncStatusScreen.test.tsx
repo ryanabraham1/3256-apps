@@ -13,7 +13,10 @@ vi.mock('@/dash/useActiveEvent', () => ({
 // --- mock the supabase client; fetchCoverage queries `assignment` +
 // `match_scouting_report`, both .select(...).eq('event_key', key). ---
 const from = vi.fn();
-vi.mock('@/lib/supabase', () => ({ supabase: { from: (...a: unknown[]) => from(...a) } }));
+const rpc = vi.fn();
+vi.mock('@/lib/supabase', () => ({
+  supabase: { from: (...a: unknown[]) => from(...a), rpc: (...a: unknown[]) => rpc(...a) },
+}));
 
 import SyncStatusScreen from '@/sync/SyncStatusScreen';
 import { db, saveMatchupNoteLocal, writeBoardRecords } from '@/db/localStore';
@@ -49,6 +52,7 @@ beforeEach(async () => {
   await db.boardRecords.clear();
   useActiveEventMock.mockReset();
   from.mockReset();
+  rpc.mockReset();
   useActiveEventMock.mockReturnValue({
     eventKey: '2026demo',
     loading: false,
@@ -192,9 +196,16 @@ describe('SyncStatusScreen', () => {
     expect(screen.queryByTestId('local-outbox-fix')).toBeNull();
     await waitFor(() => expect(screen.getByTestId('sync-summary-failed')).toHaveTextContent('1'));
 
+    rpc.mockResolvedValue({ data: { ok: true, rejected: [] }, error: null });
     fireEvent.click(screen.getByTestId('local-outbox-retry'));
     await waitFor(() => expect(screen.queryByTestId('local-outbox-deadletter')).toBeNull());
-    expect((await db.boardRecords.toArray()).map((r) => r.syncState)).toEqual(['dirty', 'dirty']);
+    await waitFor(async () =>
+      expect((await db.boardRecords.toArray()).map((r) => r.syncState)).toEqual(['synced', 'synced']),
+    );
+    expect(rpc).toHaveBeenCalledWith('upsert_board_records', {
+      p_board_key: '2026demo',
+      p_records: [{ id: 'a' }, { id: 'b' }],
+    });
   });
 
   it('inspects and explicitly chooses between local/server conflict versions', async () => {

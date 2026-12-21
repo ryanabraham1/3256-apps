@@ -429,6 +429,36 @@ describe('useSync', () => {
     expect(syncOnceMock).toHaveBeenCalledTimes(2);
   });
 
+  it('runs again for a syncNow that lands while a finished drain is recounting', async () => {
+    const { result } = renderHook(() => useSync());
+    await waitFor(() => expect(result.current.lastSyncedAt).not.toBeNull());
+    await waitFor(() => expect(result.current.syncing).toBe(false));
+
+    // The outboxes are mocked, so the next board read after a drain starts is its recount.
+    let armed = false;
+    const where = db.boardRecords.where.bind(db.boardRecords) as (index: string) => unknown;
+    const recount = vi.spyOn(db.boardRecords, 'where').mockImplementation(((index: string) => {
+      if (armed) {
+        armed = false;
+        result.current.syncNow();
+      }
+      return where(index);
+    }) as never);
+    try {
+      syncOnceMock.mockClear();
+      syncOnceMock.mockImplementationOnce(async () => {
+        armed = true;
+        return { attempted: 0, synced: 0, retried: 0, deadLettered: 0 };
+      });
+      act(() => result.current.syncNow());
+      await waitFor(() => expect(syncOnceMock).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(result.current.syncing).toBe(false));
+      expect(syncOnceMock).toHaveBeenCalledTimes(2);
+    } finally {
+      recount.mockRestore();
+    }
+  });
+
   it('shares one same-tab controller across multiple mounted consumers', async () => {
     const resolvers: Array<() => void> = [];
     let active = 0;
