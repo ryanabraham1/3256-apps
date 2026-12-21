@@ -801,3 +801,11 @@ test('pasting a part back to Not Started puts it back on the cut plan', async ()
   assert.equal(result.ok, true, result.error);
   assert.deepEqual([part.status, part.cut_qty], ['not_started', 0]);
 });
+
+test('a file can only be recorded inside its own part folder', async () => {
+  const { actions, data } = fabActionFixture({ design: {}, parts: [{ id: 'part' }] });
+  for (const path of ['parts/part/../../../robot-logs/abc.wpilog', 'parts/part/..', 'parts/part//a.pdf', 'parts/part/', 'parts/part/sub/a.pdf', 'parts/other/a.pdf', '/parts/part/a.pdf', 'parts/part/%2e%2e%2fa.pdf'])
+    assert.equal((await actions.recordFile(fabForm({ part_id: 'part', path, name: 'a.pdf' }))).error, 'Bad file path', path);
+  assert.equal(data.fab_part_files.length, 0);
+  assert.equal((await actions.recordFile(fabForm({ part_id: 'part', path: 'parts/part/m1x2-a_b.v2.pdf', name: 'a.pdf' }))).ok, true);
+});

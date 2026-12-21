@@ -1403,7 +1403,7 @@ export async function recordFile(fd: FormData): Promise<FabResult<string>> {
   return run(async () => {
     const part = await loadPart(str(fd, "part_id"));
     const path = str(fd, "path");
-    if (!path.startsWith(`parts/${part.id}/`)) throw new Error("Bad file path");
+    if (!isPartFilePath(path, part.id)) throw new Error("Bad file path");
     const name = str(fd, "name") || path.split("/").pop()!;
     const kind = fileKind(name);
     const { error } = await db()
