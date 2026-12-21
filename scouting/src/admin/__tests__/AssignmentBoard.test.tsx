@@ -213,6 +213,50 @@ describe('AssignmentBoard', () => {
     expect(publishAssignments.mock.calls[1][2]).toBe(1);
   });
 
+  it('re-generates only the matches still to come and keeps played ones as published', async () => {
+    const seat = (matchKey: string, scoutId: string, station: 1 | 2 | 3, team: number) =>
+      ({ matchKey, scoutId, allianceColor: 'red', station, targetTeamNumber: team }) as const;
+    const played = seat('2026casnv_qm1', 's1', 1, 254);
+    // Published while another team was the base team; own-team seats aren't on the board.
+    const playedOwnSeat = seat('2026casnv_qm2', 's2', 2, 3256);
+    const upcoming = seat('2026casnv_qm3', 's1', 1, 254);
+    const matches: AssignMatch[] = [
+      { ...MATCHES[0], played: true },
+      { matchKey: '2026casnv_qm2', redTeams: [254, 3256, 100], blueTeams: [200, 300, 400], played: true },
+      { ...MATCHES[0], matchKey: '2026casnv_qm3' },
+    ];
+    assignmentServers.set('2026casnv', {
+      revision: 4,
+      assignments: [played, playedOwnSeat, upcoming],
+    });
+    autoAssign.mockReturnValue([{ ...upcoming, scoutId: 's2' }]);
+    render(<AssignmentBoard eventKey="2026casnv" matches={matches} scouts={SCOUTS} />);
+    await waitFor(() => expect(screen.getByTestId('auto-generate-btn')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('auto-generate-btn'));
+    await screen.findByTestId('assignment-grid');
+
+    expect(autoAssign).toHaveBeenCalledWith([matches[2]], SCOUTS, expect.anything());
+    expect(screen.getByText(/2 played matches were left as published/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('publish-assignments-btn'));
+    await waitFor(() => expect(publishAssignments).toHaveBeenCalled());
+    const rows = publishAssignments.mock.calls[0][1] as Assignment[];
+    expect(rows).toHaveLength(3);
+    expect(rows).toEqual(
+      expect.arrayContaining([played, playedOwnSeat, { ...upcoming, scoutId: 's2' }]),
+    );
+  });
+
+  it('still generates a finished event that never had assignments', async () => {
+    const matches: AssignMatch[] = [{ ...MATCHES[0], played: true }];
+    autoAssign.mockReturnValue([]);
+    render(<AssignmentBoard eventKey="2026casnv" matches={matches} scouts={SCOUTS} />);
+    await waitFor(() => expect(screen.getByTestId('auto-generate-btn')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('auto-generate-btn'));
+    await waitFor(() =>
+      expect(autoAssign).toHaveBeenCalledWith(matches, SCOUTS, expect.anything()),
+    );
+  });
+
   it('lets a slot be reassigned manually via a select', async () => {
     autoAssign.mockReturnValue([
       { matchKey: '2026casnv_qm1', scoutId: 's1', allianceColor: 'red', station: 1, targetTeamNumber: 254 },

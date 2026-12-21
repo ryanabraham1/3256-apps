@@ -49,7 +49,7 @@ vi.mock('@/admin/AssignmentBoard', () => ({ AssignmentBoard: () => <div data-tes
 vi.mock('@/admin/MatchPlanner', () => ({
   MatchPlanner: (props: {
     eventKey: string;
-    matches: Array<{ matchKey: string }>;
+    matches: Array<{ matchKey: string; played?: boolean }>;
     scouts: Array<{ displayName: string }>;
     teams: Array<{ teamNumber: number }>;
   }) => (
@@ -57,6 +57,7 @@ vi.mock('@/admin/MatchPlanner', () => ({
       data-testid="planner-stub"
       data-event={props.eventKey}
       data-matches={props.matches.map((row) => row.matchKey).join(',')}
+      data-played={props.matches.filter((row) => row.played).map((row) => row.matchKey).join(',')}
       data-scouts={props.scouts.map((row) => row.displayName).join(',')}
       data-teams={props.teams.map((row) => row.teamNumber).join(',')}
     />
@@ -210,6 +211,20 @@ describe('SetupTab', () => {
     fireEvent.click(screen.getByTestId('setup-base-team-reset'));
     expect(getStoredBaseTeam()).toBe(DEFAULT_BASE_TEAM);
     expect(screen.getByTestId('setup-base-team-current').textContent).toContain('3256');
+  });
+
+  it('tells the planner which matches already have a result', async () => {
+    setupState.activeEvent = '2026b';
+    const row = { match_number: 1, red1: 1, red2: 2, red3: 3, blue1: 4, blue2: 5, blue3: 6 };
+    setupState.eventData.set('match:2026b', {
+      data: [
+        { ...row, match_key: '2026b_qm1', actual_red_score: 0, actual_blue_score: 12 },
+        { ...row, match_key: '2026b_qm2', actual_red_score: null, actual_blue_score: null },
+      ],
+      error: null,
+    });
+    render(<SetupTab />, { wrapper });
+    expect(await screen.findByTestId('planner-stub')).toHaveAttribute('data-played', '2026b_qm1');
   });
 
   it('ignores a late A load and renders only B until switching back to A', async () => {

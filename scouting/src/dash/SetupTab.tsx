@@ -1,7 +1,7 @@
 // src/dash/SetupTab.tsx — lead event setup: import an event (which becomes the
 // ACTIVE event and persists across sessions), set the BASE team the dashboard is
 // built around, and assign scouters. Folds the old /admin page in.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { TeamLink } from '@/components/ui/TeamLink';
 import { EventSetup } from '@/admin/EventSetup';
 import { useEventMatches, useEventReports } from '@/dash/useEventData';
+import { isUnplayed } from '@/dash/matchOrder';
 import { validateMatchVsTba } from '@/dash/validateVsTba';
 import { formatMatchKeyRaw } from '@/lib/formatMatch';
 import { MatchPlanner } from '@/admin/MatchPlanner';
@@ -39,6 +40,8 @@ interface MatchRow {
   blue1: number;
   blue2: number;
   blue3: number;
+  actual_red_score: number | null;
+  actual_blue_score: number | null;
 }
 
 interface ScoutRow {
@@ -91,6 +94,15 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
   const queryClient = useQueryClient();
   const { eventKey: activeEvent } = useActiveEvent();
   const [matches, setMatches] = useState<AssignMatch[]>([]);
+  // Results keep arriving while this page is open, so take "played" from the live
+  // query too: re-generating must not touch a match that has just been played.
+  const { data: liveMatches } = useEventMatches(activeEvent);
+  const plannerMatches = useMemo(() => {
+    const played = new Set(
+      (liveMatches ?? []).filter((m) => !isUnplayed(m)).map((m) => m.match_key),
+    );
+    return matches.map((m) => (played.has(m.matchKey) ? { ...m, played: true } : m));
+  }, [matches, liveMatches]);
   const [scouts, setScouts] = useState<AssignScout[]>([]);
   const [teams, setTeams] = useState<AssignTeam[]>([]);
   const [loadedEventKey, setLoadedEventKey] = useState<string | null>(null);
@@ -153,7 +165,9 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
     const [matchRes, scoutRes, teamRes] = await Promise.all([
       supabase
         .from('match')
-        .select('match_key,match_number,scheduled_time,red1,red2,red3,blue1,blue2,blue3')
+        .select(
+          'match_key,match_number,scheduled_time,red1,red2,red3,blue1,blue2,blue3,actual_red_score,actual_blue_score',
+        )
         .eq('event_key', key)
         .order('match_number', { ascending: true }),
       supabase.from('scout').select('id,display_name').eq('event_key', key),
@@ -170,6 +184,7 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
       scheduledTime: m.scheduled_time,
       redTeams: [m.red1, m.red2, m.red3] as [number, number, number],
       blueTeams: [m.blue1, m.blue2, m.blue3] as [number, number, number],
+      played: m.actual_red_score != null || m.actual_blue_score != null,
     }));
     const scoutRows = (scoutRes.data as ScoutRow[] | null) ?? [];
     const nextScouts = scoutRows.map((s) => ({ id: s.id, displayName: s.display_name }));
@@ -523,7 +538,7 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
         <MatchPlanner
           key={activeEvent}
           eventKey={activeEvent}
-          matches={matches}
+          matches={plannerMatches}
           scouts={scouts}
           teams={teams}
         />
