@@ -90,11 +90,11 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       let list = readOutbox();
       while (list.length) {
         const e = list[0];
-        // For when the action never answers: a server error, or a new version of the site is out.
+        // For when the action never answers: signed out, a server error, or a new version of the site is out.
         let r: { ok: boolean; error?: string; retry?: boolean } = {
           ok: false,
           retry: true,
-          error: "The server had a problem. Reload the page if this stays.",
+          error: "Reload the page, and sign in if it asks.",
         };
         try {
           const fd = fromFields(e.fields);
