@@ -1,6 +1,6 @@
 import "server-only";
 import type { Geometry, Loop, Pt, Seg } from "./geom";
-import type { PartSource, ShapeFacts } from "./parts";
+import type { FabPart, PartSource, ShapeFacts } from "./parts";
 
 /**
  * Onshape REST client using an API key pair (Basic auth). Each person signs in
@@ -180,6 +180,27 @@ export async function assemblyBom(keys: OnshapeKeys, r: OnshapeRef): Promise<{ l
     });
   }
   return { lines };
+}
+
+/**
+ * Stored rows that go with a part under a new key, as [new key, old key]. A part
+ * from a linked document is keyed by that document's version, so pointing the
+ * link at a newer version changes every key. Only when there's no doubt which
+ * part it is: one incoming part and one row share the document, tab,
+ * configuration and part id, and that row's own key has left the design.
+ */
+export function carriedOver(incoming: Map<string, PartSource>, rows: Pick<FabPart, "onshape_key" | "source" | "missing">[]): [string, string][] {
+  const part = (s: PartSource) => [s.did, s.eid, s.configuration ?? "", s.partId].join("/");
+  const stored = new Map<string, typeof rows>();
+  for (const r of rows) if (r.source) stored.set(part(r.source), [...(stored.get(part(r.source)) ?? []), r]);
+  const known = new Set(rows.map((r) => r.onshape_key));
+  const fresh = new Map<string, string[]>();
+  for (const [key, s] of incoming) if (!known.has(key)) fresh.set(part(s), [...(fresh.get(part(s)) ?? []), key]);
+  return [...fresh].flatMap(([id, keys]): [string, string][] => {
+    const [row, ...more] = stored.get(id) ?? [];
+    if (!row?.onshape_key || more.length || keys.length > 1 || row.missing || incoming.has(row.onshape_key)) return [];
+    return [[keys[0], row.onshape_key]];
+  });
 }
 
 // ── Part Studios ─────────────────────────────────────────────────────────────
