@@ -31,7 +31,7 @@ function message(e: unknown) {
     : "Couldn't save. Please try again.";
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type Ref = { id: string; kind: WorkKind };
+type Ref = { id: string; kind: WorkKind; field: string };
 /** Reads rows by id in a few parallel requests, however many are asked for. */
 async function rowsById<T extends { id: string }>(ids: string[], columns: string) {
   const unique = Array.from(new Set(ids));
@@ -64,16 +64,17 @@ function references(data: WorkData, kind: WorkKind): Ref[] {
   };
   const refs: Ref[] = Object.entries(expected).flatMap(([k, kind]) =>
     data[k as keyof WorkData]
-      ? [{ id: String(data[k as keyof WorkData]), kind }]
+      ? [{ id: String(data[k as keyof WorkData]), kind, field: k }]
       : [],
   );
   refs.push(
-    ...(data.labels ?? []).map((id) => ({ id, kind: "label" as const })),
-    ...(data.subscribers ?? []).map((id) => ({ id, kind: "member" as const })),
-    ...(data.favorites ?? []).map((id) => ({ id, kind: "member" as const })),
+    ...(data.labels ?? []).map((id) => ({ id, kind: "label" as const, field: "labels" })),
+    ...(data.subscribers ?? []).map((id) => ({ id, kind: "member" as const, field: "subscribers" })),
+    ...(data.favorites ?? []).map((id) => ({ id, kind: "member" as const, field: "favorites" })),
     ...(data.relations ?? []).map((r) => ({
       id: r.id,
       kind: kind === "project" ? ("project" as const) : ("issue" as const),
+      field: "relations",
     })),
   );
   return refs;
@@ -161,7 +162,10 @@ export async function mutateWork(
           changed,
           before.data,
         );
-        refs.push(...references(valid.data, before.kind));
+        // A list is sent whole, so it can still hold a label or task trashed since it was added.
+        // Only what this change adds has to be available.
+        const had = new Set(references(before.data, before.kind).map((r) => `${r.field}:${r.id}`));
+        refs.push(...references(valid.data, before.kind).filter((r) => !had.has(`${r.field}:${r.id}`)));
         loops.push({ data: valid.data, id: c.id, kind: before.kind });
         // The database resets a recurring issue's next date unless due/recurrence
         // are restated, so carry the stored values along.

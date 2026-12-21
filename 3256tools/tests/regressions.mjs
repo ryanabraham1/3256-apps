@@ -464,6 +464,50 @@ test('saving work reads stored rows in one batch and hands back newer rows inste
   assert.deepEqual(pinged, [id(2)]);
 });
 
+test('a trashed label or related task stays on its items without blocking changes to the rest', async () => {
+  const id = n => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
+  const [task, trashed, label, gone, other, mate] = [1, 2, 3, 4, 5, 6].map(id);
+  const stored = [
+    { id: task, kind: 'issue', title: 'Task', revision: 1, data: { labels: [trashed], relations: [{ id: gone, type: 'related' }], assignee: mate } },
+    { id: trashed, kind: 'label', title: 'Old', revision: 1, data: {}, deleted_at: '2026-12-01' },
+    { id: label, kind: 'label', title: 'New', revision: 1, data: {}, deleted_at: null },
+    { id: gone, kind: 'issue', title: 'Trashed task', revision: 1, data: {}, deleted_at: '2026-12-01' },
+    { id: other, kind: 'issue', title: 'Other task', revision: 1, data: {}, deleted_at: null },
+    { id: mate, kind: 'member', title: 'Sam', revision: 1, data: {}, deleted_at: '2026-12-01' },
+  ];
+  const sent = [];
+  const db = {
+    from: () => ({ select: () => ({ in: async (_key, ids) => ({ data: stored.filter(r => ids.includes(r.id)), error: null }) }) }),
+    rpc: async (_name, args) => { sent.push(...args.changes); return { data: args.changes.map(c => ({ ...stored.find(r => r.id === c.id), data: c.data })), error: null }; },
+  };
+  const { mutateWork } = load('app/work-actions.ts', {
+    'next/cache': {},
+    '@/lib/work-auth': { requireWorkUser: async () => ({ role: 'member', userId: 'google-id', memberId: 'member-id', name: 'Ryan' }) },
+    '@/lib/supabase': { supabaseAdmin: () => db },
+    '@/lib/work-snapshot': load('lib/work-snapshot.ts'),
+    '@/lib/work-updates': {},
+    '@/lib/discord-notify': { notifyAssignments: async () => {} },
+    'next/server': { after: () => {} },
+    '@/lib/work': load('lib/work.ts'),
+  });
+  const save = data => mutateWork([{ id: task, revision: 1, data }]);
+  assert.equal((await save({ labels: [trashed, label] })).ok, true);
+  assert.deepEqual(Array.from(sent[0].data.labels), [trashed, label]);
+  assert.equal((await save({ relations: [{ id: gone, type: 'related' }, { id: other, type: 'blocks' }] })).ok, true);
+
+  // Anything newly picked still has to exist, be the right kind and not be in the trash.
+  sent.length = 0;
+  for (const data of [
+    { labels: [trashed, gone] },
+    { labels: [trashed, id(9)] },
+    { relations: [{ id: gone, type: 'related' }, { id: label, type: 'related' }] },
+    { milestone: gone },
+    { subscribers: [mate] }, // on the task already, but as its assignee
+  ]) assert.match((await save(data)).error, /no longer available/);
+  assert.equal((await mutateWork([{ id: other, revision: 1, data: { labels: [trashed] } }])).ok, false);
+  assert.equal(sent.length, 0);
+});
+
 test('the Work save endpoint only accepts same-origin requests and passes changes to the checked save', async () => {
   const seen = [];
   const { POST } = load('app/api/work/save/route.ts', {
