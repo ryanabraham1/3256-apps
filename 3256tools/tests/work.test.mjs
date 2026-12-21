@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  applyTemplate,
+  dateLabel,
   validateWorkInput,
   filterIssues,
   isBlocked,
@@ -289,4 +291,136 @@ test("robot issues need a description and a known severity", async () => {
   assert.throws(() => validateRobotIssue({ title: "x", severity: "apocalyptic" }));
   assert.equal(validateWorkInput("issue", "Fix intake", { problem: "33333333-3333-4333-8333-333333333333" }).data.problem, "33333333-3333-4333-8333-333333333333");
   assert.throws(() => validateWorkInput("issue", "Fix intake", { problem: "not-an-id" }));
+});
+
+test("dates need a sensible year, but an item already holding an odd one can still be edited", () => {
+  const save = (data, existing) => validateWorkInput("issue", "Fix intake", data, existing).data;
+  // What a date field makes of a typed "26", and of a year saved before it's finished.
+  for (const due of ["0026-12-21", "0002-12-21", "0202-12-21", "1999-12-31", "2101-01-01"]) {
+    assert.throws(() => save({ due }), /between 2000 and 2100/);
+    assert.throws(() => save({ start: due }), /between 2000 and 2100/);
+  }
+  assert.deepEqual(save({ start: "2000-01-01", due: "2100-12-31" }), { start: "2000-01-01", due: "2100-12-31" });
+  assert.deepEqual(save({ due: "" }, { due: "0026-12-21" }), { due: "" });
+
+  const odd = { due: "0026-12-21", status: "Todo" };
+  assert.deepEqual(save({ status: "Done" }, odd), { status: "Done" });
+  assert.deepEqual(save({ ...odd, status: "Done" }, odd), { due: "0026-12-21", status: "Done" });
+  assert.deepEqual(save({ due: "2026-12-21" }, odd), { due: "2026-12-21" });
+  assert.throws(() => save({ due: "0027-12-21" }, odd), /between 2000 and 2100/);
+
+  // Repeating from the year 26 would add 100,000 copies; stopping one that does must work.
+  assert.throws(() => save({ recurrence: "weekly" }, odd), /Correct the due date/);
+  const repeating = { ...odd, recurrence: "weekly" };
+  assert.deepEqual(save({ recurrence: "" }, repeating), { recurrence: "" });
+  assert.deepEqual(save({ ...repeating, status: "Done" }, repeating), { ...repeating, status: "Done" });
+});
+
+test("timestamps show the day they fell on for the team, and plain dates stay as written", () => {
+  assert.equal(dateLabel("2026-12-22T02:00:00.000Z"), "Dec 21"); // 6 pm in Los Angeles
+  assert.equal(dateLabel("2026-12-22T02:00:00.123456+00:00"), "Dec 21");
+  assert.equal(dateLabel("2026-12-22T08:00:00Z"), "Dec 22");
+  assert.equal(dateLabel("2026-12-22"), "Dec 22");
+  assert.equal(dateLabel("2026-07-01"), "Jul 1");
+  assert.equal(dateLabel(), "No date");
+});
+
+test("a template never gives a task a status tasks don't have", () => {
+  const items = [{ id: team, kind: "team", data: { workflow: ["Waiting on parts"] } }];
+  const template = (data) => ({ ...issue("t", data), kind: "template" });
+  const task = { status: "Todo", priority: 2, team };
+  const status = (data) => applyTemplate(task, template(data), items).status;
+  assert.equal(status({ status: "Planned" }), "Backlog");
+  assert.equal(status({ status: "In review" }), "In review");
+  assert.equal(status({ status: "in progress" }), "in progress", "imported capitalization is kept");
+  assert.equal(status({ status: "Waiting on parts" }), "Waiting on parts", "the team's own status");
+  assert.equal(status({}), "Todo");
+  const filled = applyTemplate(task, template({ description: "Steps", targetKind: "issue", templateTitle: "Bug" }), items);
+  assert.deepEqual(JSON.parse(JSON.stringify(filled)), { ...task, description: "Steps" });
+});
+
+test("an edit form leaves out a title it didn't change, so a teammate's rename stays", async () => {
+  const { formEdits } = await import("../lib/work-store.ts");
+  const opened = issue("a", { status: "Todo", due: "2026-11-20" });
+  assert.deepEqual(formEdits(opened, opened.title, { ...opened.data, due: "2026-12-01" }), { data: { due: "2026-12-01" } });
+  assert.deepEqual(formEdits(opened, "Inspect gearbox", opened.data), { title: "Inspect gearbox" });
+  assert.equal(formEdits(opened, `${opened.title} `, { ...opened.data }), null);
+  // A blank date field on an item with no date isn't a change, or it would clear one a teammate just set.
+  assert.equal(formEdits(issue("b"), "Inspect drivetrain", { due: "" }), null);
+  assert.deepEqual(formEdits(opened, opened.title, { due: "" }), { data: { due: "" } });
+});
+
+/** A server whose answers can be lost: `lose` drops the next one, after saving it when "saved". */
+async function flakyServer(rows) {
+  const { createSaveQueue } = await import("../lib/work-store.ts");
+  const server = { rows, sent: 0, lose: null, offline: false, shown: new Map() };
+  server.save = createSaveQueue({
+    timeoutMs: 20,
+    snapshot: (id) => rows.find((r) => r.id === id),
+    onRows: (shown) => { server.shown = new Map(shown); },
+    ids: () => rows.map((r) => r.id),
+    read: async () => (server.offline ? null : [...server.rows]),
+    send: (changes, signal) => {
+      server.sent++;
+      const lost = server.lose;
+      server.lose = null;
+      const saved = lost === "unsaved" ? [] : changes.map((c) => {
+        const row = server.rows.find((r) => r.id === c.id);
+        assert.equal(c.revision, row?.revision, "each save goes on the newest revision");
+        const next = row
+          ? { ...row, title: c.title ?? row.title, data: { ...row.data, ...c.data }, revision: row.revision + 1 }
+          : { ...issue(`new-${server.sent}`, c.data), title: c.title.trim(), kind: c.kind };
+        server.rows = [...server.rows.filter((r) => r !== row), next];
+        return next;
+      });
+      if (!lost) return Promise.resolve({ ok: true, items: saved });
+      // Never answers; only the timeout ends it.
+      return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+    },
+  });
+  return server;
+}
+
+test("a save that never gets an answer lets the next one through and is only undone if it didn't save", async () => {
+  // It reached the server: not an error, and the edits queued behind it go on top.
+  const server = await flakyServer([issue("a", { status: "Todo", priority: 0 })]);
+  server.lose = "saved";
+  const [first, second, third] = await Promise.all([
+    server.save([{ id: "a", data: { status: "In progress" } }]),
+    server.save([{ id: "a", data: { priority: 1 } }]),
+    server.save([{ id: "a", data: { status: "Done" } }]),
+  ]);
+  assert.deepEqual([first.ok, second.ok, third.ok], [true, true, true]);
+  assert.equal(server.sent, 3, "the lost save isn't sent twice");
+  assert.deepEqual(server.shown.get("a").data, { status: "Done", priority: 1 });
+
+  // It never got there: that edit is refused, and only that one.
+  server.lose = "unsaved";
+  const [lost, kept] = await Promise.all([
+    server.save([{ id: "a", data: { status: "Todo" } }]),
+    server.save([{ id: "a", data: { priority: 3 } }]),
+  ]);
+  assert.match(lost.error, /may not have saved/);
+  assert.equal(kept.ok, true);
+  assert.deepEqual(server.shown.get("a").data, { status: "Done", priority: 3 });
+
+  // Nothing answers at all.
+  server.lose = "saved";
+  server.offline = true;
+  assert.match((await server.save([{ id: "a", data: { status: "Todo" } }])).error, /reach the server/);
+});
+
+test("a new task whose answer is lost is found again instead of being added twice", async () => {
+  const older = issue("old", { status: "Todo" });
+  const server = await flakyServer([older]);
+  // Same title as a task that was already there, which must not be mistaken for it.
+  const create = { kind: "issue", title: ` ${older.title} `, data: { status: "Todo" } };
+  server.lose = "saved";
+  const made = await server.save([create]);
+  assert.deepEqual([made.ok, made.items?.map((i) => i.id)], [true, ["new-1"]]);
+  assert.equal(server.rows.length, 2);
+
+  server.lose = "unsaved";
+  assert.match((await server.save([create])).error, /Check whether this was added/);
+  assert.deepEqual([server.sent, server.rows.length], [2, 2]);
 });
