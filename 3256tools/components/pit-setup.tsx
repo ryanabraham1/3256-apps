@@ -5,7 +5,7 @@ import { addPitItems, archivePitItem, deletePitEvent, movePitItem, patchPitItem,
 import { PHASES, PHASE_LABEL, type Phase, type PitEvent, type PitItem } from "@/lib/pit";
 import { fmtDate } from "@/lib/format";
 import { ConfirmButton } from "./confirm-button";
-import { ErrorText, Field, SubmitButton, useFabAction } from "./fab-ui";
+import { ErrorText, Field, noConnection, SubmitButton, useFabAction } from "./fab-ui";
 import { PitImport } from "./pit-import";
 import { Sheet } from "./sheet";
 
@@ -49,7 +49,7 @@ export function PitSetup({ events, items, canWrite }: { events: PitEvent[]; item
     for (const [k, v] of fields) fd.append(k, v);
     start(async () => {
       apply(op);
-      const r = await action(fd);
+      const r = await action(fd).catch(noConnection);
       if (!r.ok) setError(r.error ?? "Couldn’t save");
     });
   }

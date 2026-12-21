@@ -3,6 +3,7 @@
 import { useState, useTransition, type FormEvent } from "react";
 import { updateSettings } from "@/app/actions";
 import type { Settings } from "@/lib/types";
+import { noConnection } from "./fab-ui";
 
 const FIELDS: { key: keyof Settings; label: string; unit: string; hint: string }[] = [
   { key: "min_rest_after_charge_min", label: "Min rest after charge", unit: "min", hint: "Don't recommend a battery until it has rested this long" },
@@ -30,7 +31,7 @@ function useAction(action: (fd: FormData) => Promise<{ ok: true } | { ok: false;
     const fd = new FormData(form);
     setMsg(null);
     start(async () => {
-      const r = await action(fd);
+      const r = await action(fd).catch(noConnection);
       setMsg(r.ok ? { ok: true, text: "Saved" } : { ok: false, text: r.error });
       if (r.ok && form.dataset.reset === "1") form.reset();
     });
