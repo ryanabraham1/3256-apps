@@ -43,11 +43,11 @@ export function EmptyData({ children }: { children: ReactNode }): JSX.Element {
 
 export function teamLinkSpecs(team: number): IconLinkSpec[] {
   return [
-    { kind: 'schedule', config: { team }, icon: CalendarRange, label: `Open ${team} schedule` },
-    { kind: 'teamNotes', config: { team }, icon: MessageSquare, label: `Open ${team} scouting notes` },
-    { kind: 'pit', config: { team }, icon: Wrench, label: `Open ${team} pit report` },
-    { kind: 'matchVideo', config: { team }, icon: Video, label: `Open ${team} match video` },
-    { kind: 'stats', config: { team }, icon: Sigma, label: `Open all ${team} stats` },
+    { kind: 'schedule', config: { team }, icon: CalendarRange, label: `Open ${formatTeam(team)} schedule` },
+    { kind: 'teamNotes', config: { team }, icon: MessageSquare, label: `Open ${formatTeam(team)} scouting notes` },
+    { kind: 'pit', config: { team }, icon: Wrench, label: `Open ${formatTeam(team)} pit report` },
+    { kind: 'matchVideo', config: { team }, icon: Video, label: `Open ${formatTeam(team)} match video` },
+    { kind: 'stats', config: { team }, icon: Sigma, label: `Open all ${formatTeam(team)} stats` },
   ];
 }
 
@@ -101,7 +101,7 @@ export function NotesBody({ config }: { config: WidgetConfig }): JSX.Element {
     .sort((a, b) => b.server_received_at.localeCompare(a.server_received_at));
   const strategy = team ? data.strategyNotes.get(teamNoteKeyFor(data.eventKey, team)) : null;
   if (!strategy && !reports.length) {
-    return <EmptyState icon={MessageSquare}>No scouting notes for {team ?? 'this team'} yet. They appear here as reports sync.</EmptyState>;
+    return <EmptyState icon={MessageSquare}>No scouting notes for {formatTeam(team) || 'this team'} yet. They appear here as reports sync.</EmptyState>;
   }
   return (
     <div className="space-y-3 px-3 py-2.5">
@@ -126,7 +126,7 @@ export function NotesBody({ config }: { config: WidgetConfig }): JSX.Element {
                         { kind: 'matchVideo', config: { match: r.match_key, team }, icon: Video, label: `Pin ${matchLabel(r.match_key)} video` },
                         {
                           kind: 'data',
-                          config: { source: 'notes', team, record: r.id ?? `${r.match_key}:${r.target_team_number}:${r.scout_id}`, field: 'note', label: `${team} · ${matchLabel(r.match_key)} note` },
+                          config: { source: 'notes', team, record: r.id ?? `${r.match_key}:${r.target_team_number}:${r.scout_id}`, field: 'note', label: `${formatTeam(team)} · ${matchLabel(r.match_key)} note` },
                           icon: Pin,
                           label: `Pin ${matchLabel(r.match_key)} scouting note`,
                         },
@@ -194,7 +194,7 @@ export function PitBody({ config }: { config: WidgetConfig }): JSX.Element {
   const data = useBoardData();
   const team = resolveTeam(config.team, data);
   const pit = team ? data.pits.get(team) : null;
-  if (!pit || team == null) return <EmptyState icon={Wrench}>No pit report for {team ?? 'this team'} yet.</EmptyState>;
+  if (!pit || team == null) return <EmptyState icon={Wrench}>No pit report for {formatTeam(team) || 'this team'} yet.</EmptyState>;
   const dims = [pit.robotLengthIn, pit.robotWidthIn, pit.robotHeightIn];
   const robot: [ReactNode, ReactNode, string][] = [];
   if (dims.some((d) => d != null)) robot.push(['Size', `${dims.map((v) => v ?? '—').join(' × ')} in`, 'size']);
@@ -233,9 +233,9 @@ export function PitBody({ config }: { config: WidgetConfig }): JSX.Element {
       <div className="flex items-center justify-between border-t border-[hsl(0_0%_14%)] pt-1.5">
         <IconLinks
           links={[
-            { kind: 'robotPhoto', config: { team }, icon: ImageIcon, label: `Pin ${team} robot photos` },
-            { kind: 'autoPath', config: { team }, icon: MapPin, label: `Pin ${team} auto paths` },
-            { kind: 'data', config: { source: 'pits', team }, icon: FileText, label: `Pin full ${team} pit report` },
+            { kind: 'robotPhoto', config: { team }, icon: ImageIcon, label: `Pin ${formatTeam(team)} robot photos` },
+            { kind: 'autoPath', config: { team }, icon: MapPin, label: `Pin ${formatTeam(team)} auto paths` },
+            { kind: 'data', config: { source: 'pits', team }, icon: FileText, label: `Pin full ${formatTeam(team)} pit report` },
           ]}
         />
         <TeamLinks team={team} />
@@ -386,7 +386,7 @@ export function StatsBody({ config }: { config: WidgetConfig }): JSX.Element {
   const model: [ReactNode, ReactNode, string][] = METRIC_KEYS.map((k) => {
     const v = data.metric(team, k);
     return [
-      <WidgetLink key={k} kind="stat" config={{ expr: `${team}.${k}`, label: `${team} · ${METRICS[k].label}` }} label={`Pin ${team} ${METRICS[k].label}`} className="!min-h-0 hover:text-foreground">
+      <WidgetLink key={k} kind="stat" config={{ expr: `${team}.${k}`, label: `${formatTeam(team)} · ${METRICS[k].label}` }} label={`Pin ${formatTeam(team)} ${METRICS[k].label}`} className="!min-h-0 hover:text-foreground">
         {METRICS[k].label}
       </WidgetLink>,
       v == null ? '—' : METRICS[k].format(v),

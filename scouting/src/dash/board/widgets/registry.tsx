@@ -241,7 +241,7 @@ function MatchCard({ m, focus }: { m: MatchRow; focus?: number | null }): JSX.El
     ts.map((t, i) => (
       <span key={t}>
         {i > 0 && ' · '}
-        <WidgetLink kind="team" config={{ team: t }} label={`Pin team ${t}`} className={cn('!min-h-0 px-0.5', t === focus && 'underline decoration-2 underline-offset-2', t === data.baseTeam && 'font-bold')}>{t}</WidgetLink>
+        <WidgetLink kind="team" config={{ team: t }} label={`Pin team ${formatTeam(t)}`} className={cn('!min-h-0 px-0.5', t === focus && 'underline decoration-2 underline-offset-2', t === data.baseTeam && 'font-bold')}>{formatTeam(t)}</WidgetLink>
       </span>
     ));
   return (
@@ -395,7 +395,7 @@ function WatchlistBody({ config }: { config: WidgetConfig }): JSX.Element {
           );
         return (
           <div key={t} className="flex min-w-0 items-center gap-2">
-            <WidgetLink kind="team" config={{ team: t }} label={`Pin team ${t}`} className="tnum w-11 shrink-0 font-semibold">{t}</WidgetLink>
+            <WidgetLink kind="team" config={{ team: t }} label={`Pin team ${formatTeam(t)}`} className="tnum w-11 shrink-0 font-semibold">{formatTeam(t)}</WidgetLink>
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{data.nickname(t)}</span>
             <span className="tnum">{fmt('bsr', bsr)}</span>
             {badge}
@@ -447,7 +447,7 @@ function CompareBody({ config }: { config: WidgetConfig }): JSX.Element {
     <div className="tnum grid auto-rows-min gap-x-3 gap-y-1 px-3 py-2 text-xs" style={{ gridTemplateColumns: `minmax(70px,auto) repeat(${teams.length}, minmax(0,1fr))` }}>
       <span />
       {teams.map((t) => (
-        <WidgetLink key={t} kind="team" config={{ team: t }} label={`Pin team ${t}`} className={cn('font-bold', t === data.baseTeam && 'text-brand')}>{t}</WidgetLink>
+        <WidgetLink key={t} kind="team" config={{ team: t }} label={`Pin team ${formatTeam(t)}`} className={cn('font-bold', t === data.baseTeam && 'text-brand')}>{formatTeam(t)}</WidgetLink>
       ))}
       {metrics.map((k) => {
         const vals = teams.map((t) => data.metric(t, k));
@@ -547,18 +547,18 @@ function PicklistBody(): JSX.Element {
 const fieldTitle = (c: WidgetConfig): string => `${c.record ?? c.team ?? ''} · ${fieldLabel(String(c.field))}`;
 
 const teamTitle = (c: WidgetConfig, d: BoardData): string => {
-  const t = resolveTeam(c.team, d);
-  return c.team === 'base' ? `Team · ${t ?? ''} (us)` : `Team · ${t ?? '—'}`;
+  const t = formatTeam(resolveTeam(c.team, d));
+  return c.team === 'base' ? `Team · ${t} (us)` : `Team · ${t || '—'}`;
 };
 
 export const WIDGETS: Record<WidgetKind, WidgetDef> = {
-  teamNotes: { kind: 'teamNotes', label: 'Team scouting notes', icon: MessageSquare, defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 360, h: 320 }), minSize: { w: 250, h: 150 }, title: (c, d) => `${resolveTeam(c.team, d) ?? '—'} · scouting notes`, Body: NotesBody },
-  reports: { kind: 'reports', label: 'Scouting reports', icon: FileText, defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 380, h: 320 }), minSize: { w: 260, h: 150 }, title: (c, d) => `Scouting · ${c.match ? matchLabel(String(c.match)) : resolveTeam(c.team, d) ?? 'all teams'}`, Body: ReportsBody },
-  pit: { kind: 'pit', label: 'Pit report', icon: Wrench, defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 340, h: 280 }), minSize: { w: 240, h: 150 }, title: (c, d) => `${resolveTeam(c.team, d) ?? '—'} · pit report`, Body: PitBody },
-  robotPhoto: { kind: 'robotPhoto', label: 'Robot photos', icon: Image, defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 320, h: 280 }), minSize: { w: 200, h: 150 }, title: (c, d) => `${resolveTeam(c.team, d) ?? '—'} · robot photos`, Body: PhotoBody },
-  matchVideo: { kind: 'matchVideo', label: 'Match video', icon: Video, defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 480, h: 380 }), minSize: { w: 280, h: 240 }, title: (c, d) => `Video · ${c.match ? matchLabel(String(c.match)) : `${resolveTeam(c.team, d) ?? '—'} latest match`}`, Body: VideoBody },
-  autoPath: { kind: 'autoPath', label: 'Auto paths', icon: MapPin, defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 430, h: 260 }), minSize: { w: 280, h: 180 }, title: (c, d) => `${resolveTeam(c.team, d) ?? '—'} · auto path`, Body: AutoPathBody },
-  stats: { kind: 'stats', label: 'All team stats', icon: Sigma, defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 340, h: 360 }), minSize: { w: 240, h: 160 }, title: (c, d) => `${resolveTeam(c.team, d) ?? '—'} · all stats`, Body: StatsBody },
+  teamNotes: { kind: 'teamNotes', label: 'Team scouting notes', icon: MessageSquare, defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 360, h: 320 }), minSize: { w: 250, h: 150 }, title: (c, d) => `${formatTeam(resolveTeam(c.team, d)) || '—'} · scouting notes`, Body: NotesBody },
+  reports: { kind: 'reports', label: 'Scouting reports', icon: FileText, defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 380, h: 320 }), minSize: { w: 260, h: 150 }, title: (c, d) => `Scouting · ${c.match ? matchLabel(String(c.match)) : formatTeam(resolveTeam(c.team, d)) || 'all teams'}`, Body: ReportsBody },
+  pit: { kind: 'pit', label: 'Pit report', icon: Wrench, defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 340, h: 280 }), minSize: { w: 240, h: 150 }, title: (c, d) => `${formatTeam(resolveTeam(c.team, d)) || '—'} · pit report`, Body: PitBody },
+  robotPhoto: { kind: 'robotPhoto', label: 'Robot photos', icon: Image, defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 320, h: 280 }), minSize: { w: 200, h: 150 }, title: (c, d) => `${formatTeam(resolveTeam(c.team, d)) || '—'} · robot photos`, Body: PhotoBody },
+  matchVideo: { kind: 'matchVideo', label: 'Match video', icon: Video, defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 480, h: 380 }), minSize: { w: 280, h: 240 }, title: (c, d) => `Video · ${c.match ? matchLabel(String(c.match)) : `${formatTeam(resolveTeam(c.team, d)) || '—'} latest match`}`, Body: VideoBody },
+  autoPath: { kind: 'autoPath', label: 'Auto paths', icon: MapPin, defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 430, h: 260 }), minSize: { w: 280, h: 180 }, title: (c, d) => `${formatTeam(resolveTeam(c.team, d)) || '—'} · auto path`, Body: AutoPathBody },
+  stats: { kind: 'stats', label: 'All team stats', icon: Sigma, defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 340, h: 360 }), minSize: { w: 240, h: 160 }, title: (c, d) => `${formatTeam(resolveTeam(c.team, d)) || '—'} · all stats`, Body: StatsBody },
   data: { kind: 'data', label: 'App data explorer', icon: Database, defaultConfig: () => ({ source: 'reports', team: 'all' }), size: () => ({ w: 380, h: 340 }), minSize: { w: 240, h: 120 }, title: (c) => typeof c.label === 'string' && c.label ? c.label : c.field ? fieldTitle(c) : DATA_SOURCES[c.source as keyof typeof DATA_SOURCES] ?? 'App data', Body: DataBody },
   team: {
     kind: 'team',
@@ -589,7 +589,7 @@ export const WIDGETS: Record<WidgetKind, WidgetDef> = {
   nextMatch: {
     kind: 'nextMatch', label: 'Next match', icon: Swords,
     defaultConfig: () => ({ team: 'base' }), size: () => ({ w: 340, h: 156 }), minSize: { w: 240, h: 110 },
-    title: (c, d) => `${resolveTeam(c.team, d) ?? '—'} · next match`,
+    title: (c, d) => `${formatTeam(resolveTeam(c.team, d)) || '—'} · next match`,
     Body: NextMatchBody,
   },
   schedule: {
@@ -599,7 +599,7 @@ export const WIDGETS: Record<WidgetKind, WidgetDef> = {
     defaultConfig: () => ({ team: 'base' }),
     size: () => ({ w: 320, h: 250 }),
     minSize: { w: 220, h: 100 },
-    title: (c, d) => `${resolveTeam(c.team, d) ?? '—'} schedule`,
+    title: (c, d) => `${formatTeam(resolveTeam(c.team, d)) || '—'} schedule`,
     Body: ScheduleBody,
   },
   watchlist: {

@@ -8,6 +8,7 @@
 import { useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { formatTeam } from '@/lib/teamKey';
 import { TeamLink } from '@/components/ui/TeamLink';
 import { aggregateEvent, type TeamAgg, type ComponentFraction } from '@/dash/aggregate';
 import {
@@ -515,7 +516,7 @@ export default function AllianceSimulatorView(props: AllianceSimulatorViewProps)
                   <TeamLink team={t} />
                   <button
                     type="button"
-                    aria-label={`Remove team ${t}`}
+                    aria-label={`Remove team ${formatTeam(t)}`}
                     onClick={() => togglePick(t)}
                     className="text-brand/70 hover:text-brand"
                   >
@@ -549,7 +550,7 @@ export default function AllianceSimulatorView(props: AllianceSimulatorViewProps)
                           atCap && 'cursor-not-allowed opacity-40',
                         )}
                       >
-                        <span className="tabular-nums">{t}</span>
+                        <span className="tabular-nums">{formatTeam(t)}</span>
                         <span className="text-xs text-muted-foreground">
                           {scouted ? 'scouted' : 'roster'}
                         </span>
@@ -677,7 +678,7 @@ export default function AllianceSimulatorView(props: AllianceSimulatorViewProps)
                               atCap && 'cursor-not-allowed opacity-40',
                             )}
                           >
-                            <span className="tabular-nums">{t}</span>
+                            <span className="tabular-nums">{formatTeam(t)}</span>
                           </button>
                         </li>
                       );
@@ -853,7 +854,7 @@ function VersusPicker(props: {
                 <TeamLink team={t} className={accent} />
                 <button
                   type="button"
-                  aria-label={`Remove team ${t}`}
+                  aria-label={`Remove team ${formatTeam(t)}`}
                   onClick={() => toggleVersus(side, t)}
                   className="text-muted-foreground hover:text-foreground"
                 >
@@ -887,7 +888,7 @@ function VersusPicker(props: {
                         atCap && 'cursor-not-allowed opacity-40',
                       )}
                     >
-                      <span className={cn('tabular-nums', checked && accent)}>{t}</span>
+                      <span className={cn('tabular-nums', checked && accent)}>{formatTeam(t)}</span>
                       <span className="text-xs text-muted-foreground">
                         {scouted ? 'scouted' : 'roster'}
                       </span>

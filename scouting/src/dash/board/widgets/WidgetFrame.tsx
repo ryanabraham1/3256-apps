@@ -21,6 +21,7 @@ import { widgetDef } from '@/dash/board/widgets/registry';
 import { useBoardData } from '@/dash/board/widgets/data';
 import { useNow } from '@/dash/board/BoardTopBar';
 import type { WidgetShape } from '@/dash/board/model';
+import { formatTeam } from '@/lib/teamKey';
 
 /** Below this zoom, cards render their lightweight summary. */
 export { LITE_ZOOM } from './useWidgetDetail';
@@ -102,7 +103,7 @@ function TeamStar({ editor, team }: { editor: BoardEditor; team: number }): JSX.
     <button
       type="button"
       data-board-interactive
-      aria-label={watched ? `Unwatch ${team}` : `Watch ${team}`}
+      aria-label={watched ? `Unwatch ${formatTeam(team)}` : `Watch ${formatTeam(team)}`}
       aria-pressed={watched}
       title={watched ? 'Remove from watchlist' : 'Add to watchlist'}
       onClick={() => toggleWatch(editor, team)}

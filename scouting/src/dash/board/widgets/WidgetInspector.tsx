@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Star, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { formatTeam } from '@/lib/teamKey';
 import { useBoard } from '@/dash/board/useBoard';
 import type { BoardEditor } from '@/dash/board/editor';
 import type { WidgetShape } from '@/dash/board/model';
@@ -93,8 +94,8 @@ function TeamsField({ value, onChange, max = 8 }: { value: unknown; onChange: (t
       <div className="mb-1.5 flex flex-wrap gap-1">
         {teams.map((t) => (
           <span key={t} className="tnum inline-flex items-center gap-1 rounded-md bg-white/5 py-0.5 pl-1.5 pr-0.5 text-xs">
-            {t}
-            <button type="button" aria-label={`Remove ${t}`} onClick={() => onChange(teams.filter((x) => x !== t))} className="rounded p-0.5 hover:bg-white/10">
+            {formatTeam(t)}
+            <button type="button" aria-label={`Remove ${formatTeam(t)}`} onClick={() => onChange(teams.filter((x) => x !== t))} className="rounded p-0.5 hover:bg-white/10">
               <X className="size-3" aria-hidden />
             </button>
           </span>

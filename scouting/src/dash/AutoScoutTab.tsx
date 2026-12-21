@@ -10,6 +10,7 @@ import { SegmentedToggle } from '@/components/ui/SegmentedToggle';
 import { StatTile } from '@/components/ui/StatTile';
 import { compareMatchKeys, formatMatchKeyRaw } from '@/lib/formatMatch';
 import { cn } from '@/lib/utils';
+import { formatTeam } from '@/lib/teamKey';
 import AutoScoutCalibrationPanel from '@/dash/AutoScoutCalibration';
 import { getStoredBaseTeam } from '@/dash/baseTeamStore';
 import { useEventInfo, useEventMatches, useWebcastSync, type MatchRow } from '@/dash/useEventData';
@@ -82,7 +83,7 @@ function Alliance({ match, alliance, baseTeam }: { match: MatchRow; alliance: 'r
             team === baseTeam && 'bg-amber-400 text-neutral-900',
           )}
         >
-          {team ?? '—'}
+          {formatTeam(team) || '—'}
         </span>
       ))}
     </span>
