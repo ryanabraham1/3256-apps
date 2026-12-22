@@ -155,17 +155,6 @@ export interface IncidentData { kind: IncidentKind; match_label?: string; notes:
 export interface NoteData { text: string }
 export interface StatusChangeData { from: BatteryStatus; to: BatteryStatus; reason?: string }
 
-export type EventData =
-  | StateChangeData
-  | ChargeData
-  | UsageData
-  | BeakTestData
-  | CbaTestData
-  | IncidentData
-  | NoteData
-  | StatusChangeData
-  | LoadTestData;
-
 export interface BatteryEvent {
   id: string;
   battery_id: string;
@@ -220,7 +209,6 @@ export const DEFAULT_SETTINGS: Settings = {
 
 /** IR classification bands, best → worst. */
 export type IrTier = "comp" | "reserve" | "practice" | "suspect" | "retire";
-export const IR_TIERS: IrTier[] = ["comp", "reserve", "practice", "suspect", "retire"];
 export const IR_TIER_LABEL: Record<IrTier, string> = {
   comp: "Comp-ready",
   reserve: "Reserve",

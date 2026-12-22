@@ -8,7 +8,6 @@
 export type Tracker = "machining" | "print";
 export const TRACKERS: Tracker[] = ["machining", "print"];
 export const TRACKER_LABEL: Record<Tracker, string> = { machining: "Machining", print: "3D printing" };
-export const isTracker = (v: unknown): v is Tracker => TRACKERS.includes(v as Tracker);
 
 export type JobStatus =
   | "not_started"

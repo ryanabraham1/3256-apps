@@ -65,27 +65,27 @@ test("sign-in preserves the shared recording URL and its query string", async ()
 test("the shared upload token does not grant team browsing, and invalid tokens fail closed", async () => {
   const a = access();
   assert.equal(
-    await a.mayUploadLogs(
+    (await a.uploadAuth(
       new Request("https://tools.test/api/robot-logs", {
         headers: { authorization: "Bearer " + "a".repeat(40) },
       }),
-    ),
+    )) !== null,
     true,
   );
   assert.equal(
-    await a.mayUploadLogs(
+    (await a.uploadAuth(
       new Request("https://tools.test/api/robot-logs", {
         headers: { authorization: "Bearer wrong" },
       }),
-    ),
+    )) !== null,
     false,
   );
   assert.equal(
-    await access(true).mayUploadLogs(
+    (await access(true).uploadAuth(
       new Request("https://tools.test/api/robot-logs", {
         headers: { origin: "https://attacker.test" },
       }),
-    ),
+    )) !== null,
     false,
   );
   const routes = load("app/api/robot-logs/route.ts", {

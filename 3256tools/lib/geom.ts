@@ -98,10 +98,6 @@ export function bboxOf(pts: Pt[]): BBox {
   return b;
 }
 
-export function geomBBox(g: Geometry): BBox {
-  return bboxOf(g.loops.flatMap((l) => loopPoints(l, 0.5)));
-}
-
 /** Is this loop a plain circle? Returns its centre + diameter. */
 export function asCircle(l: Loop): { c: Pt; d: number } | null {
   if (!l.segs.length || l.segs.some((s) => !s.bulge)) return null;
@@ -175,11 +171,6 @@ export function outline(g: Geometry): Outline | null {
 
 // ── Placing ──────────────────────────────────────────────────────────────────
 
-/** Rotate a normalised outline 90° CCW about the origin and shift it back to x ≥ 0. */
-function rot90(p: Pt, h: number): Pt {
-  return [h - p[1], p[0]];
-}
-
 /**
  * Place a normalised outline (w × h) on a sheet: turned `angle`° CCW, its box's
  * lower-left corner at (dx, dy). Turning keeps arcs' direction, so bulges stay.
@@ -187,14 +178,6 @@ function rot90(p: Pt, h: number): Pt {
 export function placeLoop(l: Loop, angle: 0 | 90 | 180 | 270, w: number, h: number, dx: number, dy: number): Loop {
   const t = (p: Pt): Pt => {
     const q: Pt = angle === 90 ? [h - p[1], p[0]] : angle === 180 ? [w - p[0], h - p[1]] : angle === 270 ? [p[1], w - p[0]] : p;
-    return [q[0] + dx, q[1] + dy];
-  };
-  return { segs: l.segs.map((s) => ({ a: t(s.a), b: t(s.b), bulge: s.bulge })) };
-}
-
-export function transformLoop(l: Loop, rotated: boolean, h: number, dx: number, dy: number): Loop {
-  const t = (p: Pt): Pt => {
-    const q = rotated ? rot90(p, h) : p;
     return [q[0] + dx, q[1] + dy];
   };
   return { segs: l.segs.map((s) => ({ a: t(s.a), b: t(s.b), bulge: s.bulge })) };

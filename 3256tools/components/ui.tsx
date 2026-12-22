@@ -55,14 +55,6 @@ export function HealthRing({ score, badge, size = 84 }: { score: number | null; 
   );
 }
 
-export function Eyebrow({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return (
-    <p className={`eyebrow ${className}`} style={{ color: "var(--muted)" }}>
-      {children}
-    </p>
-  );
-}
-
 export function Empty({ children }: { children: React.ReactNode }) {
   return (
     <div className="card p-6 text-center text-sm" style={{ color: "var(--muted)", borderStyle: "dashed" }}>

@@ -19,7 +19,7 @@ import { Avatar, Collection, Empty } from "./collections";
 import { Timeline } from "./timeline";
 import { ProjectDetail } from "./project-detail";
 import { UpdateCard } from "./update-card";
-import { ItemDetail, RichText } from "./detail";
+import { ItemDetail } from "./detail";
 import { Field, ItemEditor, Modal, NamePopover } from "./editor";
 import { Icon } from "./icons";
 import { AccessPanel } from "./access";

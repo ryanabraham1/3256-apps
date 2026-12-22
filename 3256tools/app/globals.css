@@ -178,8 +178,6 @@ body {
 .btn-ghost:hover { background: var(--paper); border-color: color-mix(in srgb, var(--purple) 45%, var(--line)); }
 .btn-danger { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
 .btn-danger:hover { background: var(--danger-hover); }
-.btn-plum { background: var(--plum-button); color: var(--on-plum); }
-.btn-plum:hover { background: var(--plum-button-hover); }
 
 .theme-toggle {
   display: inline-flex;
