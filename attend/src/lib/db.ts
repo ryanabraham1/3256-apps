@@ -3,6 +3,7 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { nextDateKey, pacificDateKey, pacificLocalToIso } from "@/lib/format";
 import { allRows } from "@/lib/paging";
+import { groupBy, percent, tally } from "@/lib/tally";
 import type { AttendanceEntry, Member, Practice } from "@/lib/types";
 
 let client: SupabaseClient | null = null;
@@ -93,15 +94,6 @@ export async function setMemberActive(id: string, active: boolean) {
 export async function setMemberGroup(id: string, groupName: string) {
   const result = await database().from("members").update({ group_name: groupName }).eq("id", id);
   if (result.error) throw new Error(`Could not reassign member: ${result.error.message}`);
-}
-
-export async function createPractice(input: { title: string; startsAt: string; focus: string }) {
-  const result = await database()
-    .from("practices")
-    .insert({ title: input.title, starts_at: input.startsAt, focus: input.focus })
-    .select("id")
-    .single();
-  return resultOrThrow(result).id as string;
 }
 
 export async function getTodayPractice() {
@@ -208,20 +200,12 @@ export async function getDashboardData(groupName?: string) {
     : teamAttendance;
   if (countResult.error) throw new Error(`Supabase query failed: ${countResult.error.message}`);
 
-  const eligible = attendance.filter((entry) => ["present", "late", "absent"].includes(entry.status));
-  const attended = eligible.filter((entry) => entry.status === "present" || entry.status === "late").length;
-  const teamRate = eligible.length ? Math.round((attended / eligible.length) * 100) : 0;
+  const byPractice = groupBy(attendance, (entry) => entry.practice_id);
+  const byMember = groupBy(attendance, (entry) => entry.member_id);
 
   const recentPractices = practices.map((practice) => {
-    const entries = attendance.filter((entry) => entry.practice_id === practice.id);
-    return {
-      ...practice,
-      marked: entries.length,
-      present: entries.filter((entry) => entry.status === "present").length,
-      late: entries.filter((entry) => entry.status === "late").length,
-      excused: entries.filter((entry) => entry.status === "excused").length,
-      absent: entries.filter((entry) => entry.status === "absent").length,
-    };
+    const { recorded: marked, present, late, excused, absent } = tally(byPractice.get(practice.id) ?? []);
+    return { ...practice, marked, present, late, excused, absent };
   });
 
   const missing = attendance
@@ -240,22 +224,15 @@ export async function getDashboardData(groupName?: string) {
 
   const attention = members
     .map((member) => {
-      const entries = attendance.filter((entry) => entry.member_id === member.id);
-      const rated = entries.filter((entry) => ["present", "late", "absent"].includes(entry.status));
-      const present = rated.filter((entry) => entry.status === "present" || entry.status === "late").length;
-      return {
-        ...member,
-        absences: entries.filter((entry) => entry.status === "absent").length,
-        lates: entries.filter((entry) => entry.status === "late").length,
-        rate: rated.length ? Math.round((present / rated.length) * 100) : 100,
-      };
+      const { absent, rate } = tally(byMember.get(member.id) ?? []);
+      return { ...member, absences: absent, rate: percent(rate, 100) };
     })
     .filter((member) => member.absences > 0)
     .sort((a, b) => a.rate - b.rate || b.absences - a.absences || a.name.localeCompare(b.name))
     .slice(0, 6);
 
   return {
-    counts: { active_members: members.length, practices: countResult.count ?? 0, team_rate: teamRate },
+    counts: { active_members: members.length, practices: countResult.count ?? 0, team_rate: percent(tally(attendance).rate, 0) },
     recentPractices,
     missing,
     attention,
@@ -304,21 +281,18 @@ export async function getMemberReports(groupName?: string) {
   ]);
   const allMembers = resultOrThrow(membersResult) as Array<{ id: string; name: string; group_name: string; role: string }>;
   const members = groupName ? allMembers.filter((member) => member.group_name === groupName) : allMembers;
-  const memberIds = new Set(members.map((member) => member.id));
-  const attendance = teamAttendance.filter((entry) => memberIds.has(entry.member_id));
+  const byMember = groupBy(teamAttendance, (entry) => entry.member_id);
 
   return members.map((member) => {
-    const entries = attendance.filter((entry) => entry.member_id === member.id);
-    const rated = entries.filter((entry) => ["present", "late", "absent"].includes(entry.status));
-    const attended = rated.filter((entry) => entry.status === "present" || entry.status === "late").length;
+    const entries = byMember.get(member.id) ?? [];
+    const { present, late, excused, absent, rate } = tally(entries);
     return {
       ...member,
-      recorded: entries.length,
-      present: entries.filter((entry) => entry.status === "present").length,
-      late: entries.filter((entry) => entry.status === "late").length,
-      excused: entries.filter((entry) => entry.status === "excused").length,
-      absent: entries.filter((entry) => entry.status === "absent").length,
-      rate: rated.length ? Math.round((attended / rated.length) * 100) : 100,
+      present,
+      late,
+      excused,
+      absent,
+      rate: percent(rate, 100),
       exceptions: entries
         .filter((entry) => (entry.status === "absent" || entry.status === "late") && entry.practices)
         .sort((a, b) => new Date(b.practices!.starts_at).getTime() - new Date(a.practices!.starts_at).getTime())
