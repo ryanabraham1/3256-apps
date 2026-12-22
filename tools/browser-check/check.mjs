@@ -16,6 +16,10 @@
 //   - saves a full-page screenshot to .verify/browser/ (gitignored)
 // and writes .verify/browser/report.md. Exit code 1 means something failed.
 //
+// An app with "fakeAnonymousSignUp": true in browser-check.json gets a made-up
+// answer to Supabase's anonymous sign-up, so a run adds no users to the real
+// project and can't hit its sign-up rate limit.
+//
 // Set BROWSER_CHECK_CHROMIUM to a Chromium binary to use it instead of
 // Playwright's own (`npx playwright install chromium`).
 
@@ -39,7 +43,7 @@ const paths = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--url") baseUrl = args[++i];
   else if (args[i] === "--help" || args[i] === "-h") {
-    console.log(fs.readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 20).join("\n"));
+    console.log(fs.readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 25).join("\n"));
     process.exit(0);
   } else paths.push(args[i]);
 }
@@ -123,6 +127,41 @@ if (!baseUrl) {
   }
 }
 
+// ---- fake anonymous sign-up ---------------------------------------------------
+async function fakeAnonymousSignUp(context) {
+  const cors = {
+    "access-control-allow-origin": "*",
+    "access-control-allow-headers": "*",
+    "access-control-allow-methods": "*",
+  };
+  await context.route("**/auth/v1/signup*", (route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const now = Math.floor(Date.now() / 1000);
+    const user = {
+      id: "00000000-0000-4000-8000-000000000000",
+      aud: "authenticated",
+      role: "authenticated",
+      is_anonymous: true,
+      app_metadata: {},
+      user_metadata: {},
+      created_at: new Date().toISOString(),
+    };
+    const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const claims = { sub: user.id, role: user.role, aud: user.aud, iat: now, exp: now + 3600 };
+    return route.fulfill({
+      headers: cors,
+      json: {
+        access_token: `${encode({ alg: "HS256", typ: "JWT" })}.${encode(claims)}.browser-check`,
+        token_type: "bearer",
+        expires_in: 3600,
+        expires_at: now + 3600,
+        refresh_token: "browser-check",
+        user,
+      },
+    });
+  });
+}
+
 // ---- check ------------------------------------------------------------------
 const outDir = path.join(appDir, ".verify", "browser");
 fs.rmSync(outDir, { recursive: true, force: true });
@@ -153,6 +192,7 @@ for (const route of targets) {
       hasTouch: vp.hasTouch ?? false,
       serviceWorkers: "block",
     });
+    if (config.fakeAnonymousSignUp) await fakeAnonymousSignUp(context);
     const page = await context.newPage();
     page.on("console", (msg) => {
       if (msg.type() !== "error") return;

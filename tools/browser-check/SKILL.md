@@ -32,6 +32,10 @@ Screenshots and `report.md` go to `.verify/browser/` (gitignored). **Open the sc
 the pages you changed and look at them.** The script can't tell that a layout is broken or
 that text overlaps.
 
+scouting signs every new browser up as an anonymous Supabase user. Its `browser-check.json` sets
+`fakeAnonymousSignUp`, so the check answers that request itself and adds no users to the real
+project. The made-up session isn't accepted by the real Supabase, so it can't load data.
+
 First time on a computer: `npx playwright install chromium`. To use a Chromium you already
 have, set `BROWSER_CHECK_CHROMIUM=/path/to/chrome`.
 
