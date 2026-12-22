@@ -25,12 +25,7 @@ export const SHAPE_GROUP: Record<FabShape, ShapeGroup> = {
   hex_shaft: "shaft",
   sheet: "sheet",
 };
-export const GROUP_LABEL: Record<ShapeGroup, string> = {
-  tube: "Tube",
-  bar: "Bar · angle · channel",
-  shaft: "Rod · hex",
-  sheet: "Sheet",
-};
+
 
 /** Which dimension fields a shape uses, and what they're called. */
 export const SHAPE_DIMS: Record<FabShape, { a?: string; b?: string; wall?: string }> = {

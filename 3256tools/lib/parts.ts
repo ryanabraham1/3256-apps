@@ -77,25 +77,6 @@ export const isLengthKind = (k: PartKind) => k === "tube" || k === "shaft";
 export type LengthSpec = "exact" | "under" | "over" | "any";
 export const LENGTH_SPECS: LengthSpec[] = ["exact", "under", "over", "any"];
 export const isLengthSpec = (v: unknown): v is LengthSpec => LENGTH_SPECS.includes(v as LengthSpec);
-export const LENGTH_SPEC_LABEL: Record<LengthSpec, string> = {
-  exact: "Exact length, smooth ends",
-  under: "Approximate, slightly short",
-  over: "Approximate, slightly long",
-  any: "Approximate, either way",
-};
-/** Short forms for table cells and chips. */
-export const LENGTH_SPEC_SHORT: Record<LengthSpec, string> = {
-  exact: "Exact · smooth",
-  under: "~ slightly short",
-  over: "~ slightly long",
-  any: "~ either way",
-};
-export const LENGTH_SPEC_HINT: Record<LengthSpec, string> = {
-  exact: "Cut to the listed length and faced so the ends are square and perfectly smooth.",
-  under: "A saw cut is fine; if it can't be dead on, cut it a little shorter than listed.",
-  over: "A saw cut is fine; if it can't be dead on, cut it a little longer than listed.",
-  any: "A saw cut is fine; a little over or under the listed length doesn't matter.",
-};
 
 export const isPartKind = (v: unknown): v is PartKind => v === "cots" || PART_KINDS.includes(v as PartKind);
 

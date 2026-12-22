@@ -5,7 +5,7 @@
  * reported as "not checked" — never guessed.
  */
 import { fmtLength, type Units } from "./units";
-import { arcInfo, asCircle, loopArea, loopPoints, outline, pointInPoly, type Geometry, type Loop, type Pt, type Seg } from "./geom";
+import { arcInfo, asCircle, loopPoints, outline, type Geometry, type Loop, type Pt, type Seg } from "./geom";
 import type { FabMaterial } from "./fab";
 import { sheetFabability } from "./fabable";
 import {
@@ -173,10 +173,6 @@ export function toPartGeometry(g: Geometry, from: PartGeometry["from"], extra: {
     stats: measure(o.outer, o.holes),
   };
 }
-
-/** The part's outline area check helper for callers that only have loops. */
-export const netArea = (loops: Loop[]) => loops.reduce((s, l) => s + loopArea(l), 0);
-export { pointInPoly };
 
 // ── Checking against machines ────────────────────────────────────────────────
 

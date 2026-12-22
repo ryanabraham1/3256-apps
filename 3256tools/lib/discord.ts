@@ -317,11 +317,6 @@ export function taskModal(customId: string, projects: ProjectChoice[], text: str
   };
 }
 
-/** A reply the whole channel sees. Mentions never ping anyone. */
-export function publicReply(content: string) {
-  return { type: 4, data: { content: content.slice(0, 2000), allowed_mentions: { parse: [] } } };
-}
-
 /** A reply only the person who used the command sees. Mentions never ping anyone. */
 export function reply(content: string) {
   return { type: 4, data: { content: content.slice(0, 2000), flags: EPHEMERAL, allowed_mentions: { parse: [] } } };

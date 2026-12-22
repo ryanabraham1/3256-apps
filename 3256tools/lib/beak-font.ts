@@ -68,7 +68,6 @@ export const GLYPH_H = 8;
 export const TEXT_H = 7;
 /** Character cell advance, in dots. */
 export const CELL_W = 6;
-export const CELL_H = 8;
 
 /** A glyph as a 5×8 array of 0/1 in row-major order. */
 export function glyphBits(ch: string): Uint8Array {

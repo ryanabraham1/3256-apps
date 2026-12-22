@@ -260,8 +260,6 @@
 .work-shell .work-project-property-card .work-field { grid-template-columns: 96px minmax(0, 1fr); gap: 8px; min-height: 44px; }
 .work-shell .work-project-property-card .work-field > span { font-size: 14px; color: var(--muted); }
 .work-shell .work-project-property-card .work-property-button { font-size: 14px; }
-.work-project-dates { flex-wrap: wrap; }
-.work-project-dates .work-inline-date { width: 120px; font-size: 14px; color-scheme: inherit; }
 .work-milestone-name, .work-milestone-date { font-size: 14px; }
 .work-milestone-name small { font-size: 13px; }
 .work-shell .work-project-tabs { top: 56px; padding-inline: 32px; background: var(--paper); flex-wrap: wrap; }
@@ -302,7 +300,6 @@
 .work-shell .work-properties > h2 { margin-bottom: 8px; }
 .work-shell .work-properties .work-field > span { align-self: start; padding-top: 10px; }
 .work-shell .work-properties .work-danger-zone { margin-top: 12px; padding-top: 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0; display: flex; flex-direction: row; align-items: center; gap: 20px; flex-wrap: wrap; }
-.work-shell .work-access .btn { min-width: 96px; }
 .work-shell input[type="date"][data-empty="true"] { color: var(--muted); }
 .work-shell .work-properties .work-property-button { font-size: 14px; min-height: 40px; }
 .work-shell .work-properties .input { min-height: 40px; font-size: 14px; padding: 8px 10px; }
@@ -320,8 +317,6 @@
 .work-shell .work-updates article > .work-text-button { margin: 8px 0 4px; }
 .work-shell .work-updates .work-project-update { border-bottom: 0; }
 .work-shell .work-settings-tabs { padding: 0 32px 16px; gap: 8px; border-bottom: 0; }
-.work-shell .work-access { margin: 0 32px 32px; padding: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
-.work-shell .work-access select.input { width: 128px; }
 .work-shell .work-muted { color: var(--muted); }
 
 /* ---- Overlays ---- */
@@ -449,11 +444,9 @@
   .work-shell .work-project-sidebar { padding: 0 12px 16px; }
   .work-shell .work-detail[data-kind="issue"] .work-properties,
   .work-shell .work-properties { margin: 0 12px 16px; }
-  .work-shell .work-inbox, .work-shell .work-settings-list, .work-shell .work-updates, .work-shell .work-access { margin: 0 12px 16px; }
-  .work-shell .work-access { padding: 16px; }
+  .work-shell .work-inbox, .work-shell .work-settings-list, .work-shell .work-updates { margin: 0 12px 16px; }
   .work-shell .work-filter-panel, .work-shell .work-bulk { margin-inline: 12px; }
-  .work-shell .work-project-property-card .work-property-button,
-  .work-project-dates .work-inline-date { font-size: 16px; }
+  .work-shell .work-project-property-card .work-property-button { font-size: 16px; }
   .work-dialog { border-radius: 18px 18px 0 0; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -472,7 +465,6 @@
   .work-shell .work-project-sidebar { padding: 0 12px 20px; }
   .work-shell .work-properties { margin: 0 12px 20px; }
   .work-shell .work-project-tab-actions { width: 100%; flex-wrap: wrap; justify-content: flex-end; }
-  .work-shell .work-roadmap-toolbar { flex-wrap: wrap; }
 }
 @media (max-width: 1100px) {
   .work-project-preview { position: fixed; inset: 104px 0 0 auto; width: min(400px, 100%); height: auto; z-index: 40; box-shadow: -8px 0 24px #0002; }
@@ -638,7 +630,7 @@
   .work-shell kbd { font-size: 12px; padding: 0 5px; border-radius: 4px; }
   .work-shell .work-new-button { min-height: 30px; border-radius: 7px; padding: 0 10px; margin: 4px 0 2px; font-size: 13px; font-weight: 500; box-shadow: none; }
   .work-shell .work-nav-group { margin-top: 14px; }
-  .work-shell .work-nav-group > span, .work-shell .work-nav-heading { font-size: 12px; }
+  .work-shell .work-nav-group > span { font-size: 12px; }
   .work-shell .work-nav-link { min-height: 28px; font-size: 13px; border-radius: 6px; gap: 9px; padding: 0 8px; margin-block: 1px; }
   .work-shell .work-nav-link > svg { width: 15px; height: 15px; opacity: .8; }
   .work-shell .work-nav-link:hover { background: var(--work-hover); }
@@ -777,7 +769,6 @@
   .work-shell .work-updates { margin: 0 var(--work-pad) 24px; gap: 8px; }
   .work-shell .work-updates article { padding: 14px 16px; border-radius: 10px; background: var(--paper); }
   .work-shell .work-settings-tabs { padding: 0 var(--work-pad) 12px; }
-  .work-shell .work-access { margin: 0 var(--work-pad) 24px; padding: 16px; border-radius: 10px; background: var(--paper); }
   .work-shell .work-robot-list > li { padding: 10px 14px; }
   .work-shell .work-robot-title b { font-size: 13px; font-weight: 500; }
   .work-shell .work-robot-details, .work-shell .work-robot-foot, .work-shell .work-robot-task { font-size: 13px; }
@@ -830,7 +821,6 @@
   .work-shell .work-properties .work-property-button,
   .work-shell .work-project-property-card .work-property-button { font-size: 13px; min-height: 28px; border-radius: 6px; }
   .work-shell .work-properties .input { min-height: 28px; font-size: 13px; padding: 4px 8px; border-radius: 6px; }
-  .work-shell .work-project-dates .work-inline-date { font-size: 13px; }
   .work-shell .work-milestone-name, .work-shell .work-milestone-date { font-size: 13px; }
   .work-shell .work-milestone-name small { font-size: 12px; }
   .work-shell .input { min-height: 30px; font-size: 13px; border-radius: 7px; }

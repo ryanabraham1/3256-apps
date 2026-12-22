@@ -1,9 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabase";
-import { requireWorkUser, SIGN_IN_FIRST, workAuthClient } from "@/lib/work-auth";
+import { requireWorkUser, SIGN_IN_FIRST } from "@/lib/work-auth";
 import { irTierFor, statusForTier } from "@/lib/health";
 import { changeBatteryState, madeAt } from "@/lib/battery-state";
 import { fromPacific } from "@/lib/format";
@@ -542,11 +541,4 @@ export async function updateSettings(form: FormData): Promise<Result> {
     if (error) throw error;
     refresh();
   });
-}
-
-export async function logout() {
-  const client = await workAuthClient();
-  const { error } = await client.auth.signOut({ scope: "local" });
-  if (error) throw error;
-  redirect("/login");
 }

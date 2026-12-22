@@ -110,9 +110,6 @@ export async function deviceFromRequest(request: Request): Promise<{ id: string;
   const token = bearerToken(request);
   return token === null ? null : deviceFor(token);
 }
-export async function mayUploadLogs(request: Request): Promise<boolean> {
-  return (await uploadAuth(request)) !== null;
-}
 /** Team-only management routes reject cross-site requests even with a valid cookie. */
 export async function teamRequest(request: Request): Promise<boolean> {
   if (!sameOrigin(request)) return false;
