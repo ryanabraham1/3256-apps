@@ -95,7 +95,7 @@ export interface CaptureDraft {
 // Offline preload cache.
 //
 // These rows let a scout pre-download a whole event (schedule, their
-// assignments, the roster, the team list) into IndexedDB so the scout screens
+// assignments, the team list) into IndexedDB so the scout screens
 // work with zero wifi. They mirror the Supabase row shapes the scout screens
 // already consume, so a screen can read the cache as a drop-in offline fallback.
 // ---------------------------------------------------------------------------
@@ -142,7 +142,10 @@ export interface CachedPitAssignment {
   source: 'manual' | 'auto';
 }
 
-/** Cached `scouter_roster` row (global — not event-scoped). */
+/**
+ * `scouter_roster` row. Nothing fills or reads this store any more (scouts sign in
+ * with 3256 Tools); it stays declared because every Dexie version lists all stores.
+ */
 export interface CachedRosterScouter {
   id: string;
   name: string;
@@ -158,13 +161,12 @@ export interface CachedTeam {
 
 /** Bookkeeping for the last successful preload of an event. */
 export interface PreloadMeta {
-  key: string; // event_key (the roster is folded into each event's preload + counts)
+  key: string; // event_key
   lastPreloadAt: string | null; // ISO timestamp; null until a preload fully succeeds
   counts: {
     matches?: number;
     assignments?: number;
     pitAssignments?: number;
-    roster?: number;
     teams?: number;
   };
 }

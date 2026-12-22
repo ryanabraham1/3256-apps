@@ -87,11 +87,6 @@ let syncBroadcast: BroadcastChannel | null = null;
 let authUnsubscribe: (() => void) | null = null;
 let lastKnownOnline: boolean | null = null;
 
-/** Read-only controller snapshot (also useful for deterministic diagnostics). */
-export function getSyncControllerState(): Readonly<SharedSyncState> {
-  return sharedState;
-}
-
 /** @internal Test isolation for fake-timer runs that intentionally stop mid-drain. */
 export function resetSyncControllerForTests(): void {
   controllerGeneration += 1;

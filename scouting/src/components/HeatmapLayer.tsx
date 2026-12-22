@@ -1,20 +1,13 @@
 // src/components/HeatmapLayer.tsx
 // Pure, dependency-free density heatmap helpers for the auto-path heatmap feature.
 //
-// Two layers of API, both in RAW, unmirrored [0,1] field space (the `mx()` mirror
-// transform is applied at the FieldDiagram render boundary, never here):
-//
-//   • `heatmapCircles` — the original alpha-stacked binning (one circle per
-//     non-empty cell, opacity scaled by the cell's share of the busiest cell).
-//     Kept for back-compat / simple monochrome overlays.
-//
-//   • `densityGrid` + `heatmapBlobs` + `rampColor` — a TRADITIONAL heatmap: points
-//     are splatted into a grid with a gaussian-ish kernel (so a sparse scatter
-//     reads as a smooth continuous field, not isolated dots), the grid is
-//     normalized to its peak, and each occupied cell becomes a soft blob whose
-//     COLOR walks a multi-stop intensity ramp (transparent → blue → cyan → green →
-//     yellow → red). Rendered with an SVG blur filter on top, this paints a real
-//     density field rather than a constellation of same-colored circles.
+// `densityGrid` + `heatmapBlobs` + `rampColor` work in RAW, unmirrored [0,1] field space
+// (the `mx()` mirror transform is applied at the FieldDiagram render boundary, never here):
+// points are splatted into a grid with a gaussian-ish kernel (so a sparse scatter reads as a
+// smooth continuous field, not isolated dots), the grid is normalized to its peak, and each
+// occupied cell becomes a soft blob whose COLOR walks a multi-stop intensity ramp
+// (transparent → blue → cyan → green → yellow → red). An SVG blur filter on top paints a
+// real density field.
 //
 // Binning bounds the output to <= bins² blobs regardless of input size, so render
 // cost is bounded (perf guard).
@@ -24,45 +17,6 @@ import type { FieldPoint } from '@/components/FieldDiagram';
 export const HEATMAP_BINS = 48;
 export const HEATMAP_MIN_OPACITY = 0.12; // a single point is still visible
 export const HEATMAP_MAX_OPACITY = 0.85; // never fully opaque (field stays readable)
-
-export interface HeatmapCircle {
-  x: number;
-  y: number;
-  r: number;
-  fillOpacity: number;
-}
-
-/**
- * Bin `points` (raw [0,1]² field space) into a `bins × bins` grid, then emit one
- * circle per non-empty cell at the cell center, with opacity scaled by the cell's
- * share of the max bin count. Output is RAW space (no mirroring) and bounded to
- * <= bins² circles.
- */
-export function heatmapCircles(
-  points: FieldPoint[],
-  bins: number = HEATMAP_BINS,
-): HeatmapCircle[] {
-  if (points.length === 0) return [];
-  const cell = 1 / bins;
-  const r = cell * 0.75; // overlap slightly so dense regions blend
-  const counts = new Map<string, number>(); // "ix,iy" -> count
-  for (const p of points) {
-    const ix = Math.min(bins - 1, Math.max(0, Math.floor(p.x * bins)));
-    const iy = Math.min(bins - 1, Math.max(0, Math.floor(p.y * bins)));
-    const k = `${ix},${iy}`;
-    counts.set(k, (counts.get(k) ?? 0) + 1);
-  }
-  const max = Math.max(...counts.values());
-  const out: HeatmapCircle[] = [];
-  for (const [k, c] of counts) {
-    const [ix, iy] = k.split(',').map(Number);
-    const t = max <= 1 ? 1 : c / max; // 0..1 share of the busiest cell
-    const fillOpacity =
-      HEATMAP_MIN_OPACITY + (HEATMAP_MAX_OPACITY - HEATMAP_MIN_OPACITY) * t;
-    out.push({ x: (ix + 0.5) / bins, y: (iy + 0.5) / bins, r, fillOpacity });
-  }
-  return out;
-}
 
 // ===========================================================================
 // Traditional density field.

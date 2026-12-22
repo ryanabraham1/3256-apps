@@ -5,7 +5,7 @@
 // Plan: docs/plans/ryans-board/README.md §7.
 import { deleteBoardRecordRows, getBoardRecordRows, writeBoardRecords } from '@/db/localStore';
 import { notifySyncQueueChanged } from '@/sync/queueEvents';
-import { isTombstone, parseRecord, type BoardRecord, type Shape } from '@/dash/board/model';
+import { isTombstone, parseRecord, type BoardRecord } from '@/dash/board/model';
 import type { BoardChange, BoardEditor, BoardStyle, Camera, Tool } from '@/dash/board/editor';
 
 const FLUSH_MS = 250;
@@ -70,10 +70,6 @@ export async function loadBoardRecords(boardKey: string): Promise<BoardRecord[]>
   // Rows from an older board format (e.g. the tldraw prototype) must never sync.
   if (junk.length) await deleteBoardRecordRows(junk);
   return out;
-}
-
-export function liveShapes(records: readonly BoardRecord[]): Shape[] {
-  return records.filter((r): r is Shape => !isTombstone(r));
 }
 
 export function loadCamera(boardKey: string): Camera | null {

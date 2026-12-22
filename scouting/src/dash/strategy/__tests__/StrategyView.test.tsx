@@ -32,7 +32,7 @@ vi.mock('@/dash/useEventData', () => ({
       available: true,
     },
   }),
-  // Matchup-intelligence: the MatchupPanel mounted by StrategyView reads notes.
+  // Matchup-intelligence: the notes modal opened by StrategyView reads notes.
   useMatchupNotes: (eventKey: string | null) => useMatchupNotesMock(eventKey),
 }));
 

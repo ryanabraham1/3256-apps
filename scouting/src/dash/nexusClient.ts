@@ -46,14 +46,6 @@ export interface NexusEventStatus {
   upcoming: NexusMatch[];
 }
 
-/** Raw shape we defensively read from Nexus (kept loose on purpose). */
-export interface NexusEvent {
-  eventKey?: string;
-  dataAsOfTime?: number;
-  nowQueuing?: string | null;
-  matches?: unknown[];
-}
-
 function asRecord(v: unknown): Record<string, unknown> | null {
   return typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : null;
 }

@@ -43,23 +43,3 @@ export function strokeToPathD(stroke: Stroke): string {
   });
   return outlineToPathD(outline);
 }
-
-/** Same tessellation for the LIVE (in-progress) stroke — `last: false` keeps
- *  the trailing cap open so the line doesn't pinch while drawing. */
-export function livePathD(
-  points: [number, number, number][],
-  size: number,
-): string {
-  if (points.length === 0) return '';
-  const pts = points.map((p) => [p[0] * FIELD_W, p[1] * FIELD_H, p[2]]);
-  const simulatePressure = points.every((p) => p[2] === 0.5);
-  const outline = getStroke(pts, {
-    size: Math.max(1, size * FIELD_H),
-    thinning: 0.45,
-    smoothing: 0.5,
-    streamline: 0.45,
-    simulatePressure,
-    last: false,
-  });
-  return outlineToPathD(outline);
-}

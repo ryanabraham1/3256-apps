@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildTimeline, hasTimeline, fractionOfMatch, MATCH_MS, AUTO_MS } from '../matchTimeline';
+import { buildTimeline, fractionOfMatch, MATCH_MS, AUTO_MS } from '../matchTimeline';
 import type { MsrRow } from '../types';
 
 function row(partial: Partial<MsrRow>): MsrRow {
@@ -34,7 +34,6 @@ function row(partial: Partial<MsrRow>): MsrRow {
 describe('buildTimeline', () => {
   it('returns [] for a report with no timestamped data', () => {
     expect(buildTimeline(row({}))).toEqual([]);
-    expect(hasTimeline(row({}))).toBe(false);
   });
 
   it('places an auto burst in the auto window and a teleop burst after AUTO_MS', () => {

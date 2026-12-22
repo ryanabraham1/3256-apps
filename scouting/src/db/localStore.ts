@@ -14,10 +14,7 @@ import type {
   LocalBoardRecord,
 } from './types';
 import {
-  isAuthClassError,
   isAutoRepairableReportValidationError,
-  isSupersedeRecoverable,
-  isOrphanedScoutRecoverable,
 } from '@/sync/classifyError';
 import { isRetryDue } from '@/sync/retrySchedule';
 import {
@@ -202,11 +199,6 @@ export async function getUnsynced(): Promise<LocalMatchReport[]> {
   return all.filter((r) => r.syncState !== 'synced').map(withSyncDefaults);
 }
 
-export async function countUnsynced(): Promise<number> {
-  const unsynced = await getUnsynced();
-  return unsynced.length;
-}
-
 // Success. When `uploadedRevision` is given, the transition applies ONLY if the
 // row still holds that revision — an edit made while the upload was in flight
 // bumps rowRevision and re-dirties the row, and marking THAT synced would
@@ -328,29 +320,6 @@ export async function getDueSyncQueue(now = Date.now()): Promise<LocalMatchRepor
 export async function listDeadLetters(): Promise<LocalMatchReport[]> {
   const all = await db.reports.toArray();
   return all.filter((r) => r.syncState === 'error').map(withSyncDefaults);
-}
-
-// Requeue ONLY auth/RLS/ownership-class dead-letters (e.g. the old upsert
-// ownership gate's 42501) back to 'dirty'. Validation-class dead-letters are left
-// alone so a genuinely-bad report does not loop forever. Returns the number
-// requeued so callers can avoid a no-op sync pass. Intended to run at most once
-// per session (guarded by the caller) after a server-side RLS/RPC fix ships.
-export async function requeueAuthClassDeadLetters(): Promise<number> {
-  const dead = await listDeadLetters();
-  // Auth/RLS-class (migration 0012) AND active-report-conflict-class (migration
-  // 0025: upsert now supersedes instead of raising 23505) dead-letters are both
-  // server-fix-recoverable — requeue them once. Validation-class stays dead.
-  const targets = dead.filter(
-    (r) =>
-      isAuthClassError(r.lastSyncError) ||
-      isSupersedeRecoverable(r.lastSyncError) ||
-      // Orphaned scout_id (migration 0030: upsert now re-resolves by name).
-      isOrphanedScoutRecoverable(r.lastSyncError),
-  );
-  for (const r of targets) {
-    await requeueReport(r.id);
-  }
-  return targets.length;
 }
 
 /**
@@ -719,21 +688,6 @@ export async function requeueStrategyCanvas(key: string): Promise<void> {
 
 export async function deleteStrategyCanvas(key: string): Promise<void> {
   await db.strategyCanvas.delete(key);
-}
-
-/**
- * Requeue ONLY auth/RLS-class matchup-note dead-letters back to 'dirty' — the
- * note write RPC (migration 0033) is open to anon, so any 42501-class dead-letter
- * predating its deploy is safe to auto-requeue once. Validation-class dead-letters
- * are left alone. Mirrors requeueAuthClassDeadLetters. Returns the count requeued.
- */
-export async function requeueAuthClassMatchupDeadLetters(): Promise<number> {
-  const dead = await listMatchupDeadLetters();
-  const targets = dead.filter((r) => isAuthClassError(r.lastSyncError));
-  for (const r of targets) {
-    await requeueMatchupNote(r.key);
-  }
-  return targets.length;
 }
 
 // ---------------------------------------------------------------------------

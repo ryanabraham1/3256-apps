@@ -2,9 +2,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   classifySyncError,
-  isAuthClassError,
-  isSupersedeRecoverable,
-  isOrphanedScoutRecoverable,
   isAutoRepairableReportValidationError,
   isSharedOutage,
 } from '../classifyError';
@@ -100,55 +97,9 @@ describe('classifySyncError', () => {
     });
 
     it('still classifies the one-active-report unique violation 23505 as terminal', () => {
-      // It dead-letters immediately, but is later auto-requeued once the 0025
-      // supersede fix ships (see isSupersedeRecoverable).
+      // It dead-letters immediately; useSync requeues dead-letters each session.
       expect(classifySyncError({ code: '23505' })).toBe('terminal');
     });
-  });
-});
-
-describe('isSupersedeRecoverable', () => {
-  it('matches the one-active-report-per-match unique-index violation', () => {
-    expect(
-      isSupersedeRecoverable(
-        'duplicate key value violates unique constraint "idx_msr_match_scout_active"',
-      ),
-    ).toBe(true);
-  });
-
-  it('does NOT match unrelated errors', () => {
-    expect(isSupersedeRecoverable('invalid input syntax for type integer')).toBe(false);
-    expect(isSupersedeRecoverable('Failed to fetch')).toBe(false);
-    expect(isSupersedeRecoverable(null)).toBe(false);
-    expect(isSupersedeRecoverable(undefined)).toBe(false);
-  });
-});
-
-describe('isOrphanedScoutRecoverable (BUG-6: narrowed so a real match/team FK stays terminal)', () => {
-  it('matches a genuinely scout-related FK failure', () => {
-    expect(isOrphanedScoutRecoverable('invalid scout_id')).toBe(true);
-    expect(isOrphanedScoutRecoverable('no such scout for this event')).toBe(true);
-    expect(
-      isOrphanedScoutRecoverable('insert violates foreign key constraint on scout_id'),
-    ).toBe(true);
-  });
-
-  it('does NOT match a match_key / target_team FK violation (the BUG-1 dead-letter)', () => {
-    // Postgres uses 23503 for ALL foreign-key violations; the bare code must no
-    // longer flag a bad-match-key dead-letter as recoverable, or it would be
-    // pointlessly auto-requeued and just dead-letter again.
-    expect(
-      isOrphanedScoutRecoverable(
-        'insert or update violates foreign key constraint "match_scouting_report_match_key_fkey" (23503)',
-      ),
-    ).toBe(false);
-    expect(
-      isOrphanedScoutRecoverable(
-        'violates foreign key constraint "match_scouting_report_target_team_number_fkey"',
-      ),
-    ).toBe(false);
-    expect(isOrphanedScoutRecoverable(null)).toBe(false);
-    expect(isOrphanedScoutRecoverable(undefined)).toBe(false);
   });
 });
 
@@ -167,36 +118,6 @@ describe('isSharedOutage (only these may open the cross-outbox circuit)', () => 
     expect(isSharedOutage({ code: 'PIT_SYNC_CONTRACT', message: 'invalid status' })).toBe(false);
     expect(isSharedOutage({ message: 'something odd happened' })).toBe(false);
     expect(isSharedOutage(null)).toBe(false);
-  });
-});
-
-describe('isAuthClassError', () => {
-  it('matches the ownership-gate 42501 message', () => {
-    expect(isAuthClassError('42501: permission denied')).toBe(true);
-    expect(isAuthClassError('not authorized: scout_id not owned by caller')).toBe(true);
-    expect(isAuthClassError('insufficient_privilege')).toBe(true);
-  });
-
-  it('matches a Storage RLS denial (pit photo upload without a session)', () => {
-    expect(
-      isAuthClassError('Photo upload failed (403): new row violates row-level security policy'),
-    ).toBe(true);
-    expect(isAuthClassError('new row violates row-level security policy')).toBe(true);
-  });
-
-  it('matches HTTP 401/403 and PGRST301 auth errors', () => {
-    expect(isAuthClassError('Ingest failed (401)')).toBe(true);
-    expect(isAuthClassError('403 Forbidden')).toBe(true);
-    expect(isAuthClassError('PGRST301: JWT expired')).toBe(true);
-  });
-
-  it('does NOT match validation / network / empty messages', () => {
-    expect(isAuthClassError('PGRST204: column not found')).toBe(false);
-    expect(isAuthClassError('Failed to fetch')).toBe(false);
-    expect(isAuthClassError('invalid input syntax for type integer')).toBe(false);
-    expect(isAuthClassError(null)).toBe(false);
-    expect(isAuthClassError(undefined)).toBe(false);
-    expect(isAuthClassError('')).toBe(false);
   });
 });
 

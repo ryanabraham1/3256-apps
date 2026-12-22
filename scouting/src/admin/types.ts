@@ -98,8 +98,6 @@ export interface PitAssignment {
   source: 'manual' | 'auto';
 }
 
-export type AssignmentBatchKind = 'match' | 'pit';
-
 export interface AssignmentBatchState {
   status: 'authoritative';
   revision: number;

@@ -12,7 +12,7 @@ import {
   markMatchupSynced,
   markMatchupDirtyRetry,
   markMatchupSyncError,
-  requeueAuthClassMatchupDeadLetters,
+  requeueMatchupNote,
 } from '../localStore';
 import type { LocalMatchupNote } from '../types';
 
@@ -79,7 +79,7 @@ describe('matchup-note queue helpers', () => {
     expect(keys).toEqual(['e:5:6']);
   });
 
-  it('dirty-retry bumps attempts; sync-error dead-letters; auth-class requeue resets', async () => {
+  it('dirty-retry bumps attempts; sync-error dead-letters; requeue resets', async () => {
     await saveMatchupNoteLocal(makeNote({ key: 'e:1:2' }));
     await markMatchupDirtyRetry('e:1:2', 'transient');
     expect((await getMatchupNote('e:1:2'))?.syncAttempts).toBe(1);
@@ -87,8 +87,7 @@ describe('matchup-note queue helpers', () => {
     await markMatchupSyncError('e:1:2', '42501 permission denied');
     expect((await listMatchupDeadLetters())).toHaveLength(1);
 
-    const requeued = await requeueAuthClassMatchupDeadLetters();
-    expect(requeued).toBe(1);
+    await requeueMatchupNote('e:1:2');
     expect((await getMatchupNote('e:1:2'))?.syncState).toBe('dirty');
     expect((await getMatchupNote('e:1:2'))?.syncAttempts).toBe(0);
   });

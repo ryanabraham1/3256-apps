@@ -29,7 +29,7 @@ function result(event: string, matches: number): PreloadResult {
   return {
     ok: true,
     at: `${event}-at`,
-    counts: { matches, assignments: 0, pitAssignments: 0, roster: 0, teams: 0 },
+    counts: { matches, assignments: 0, pitAssignments: 0, teams: 0 },
     errors: [],
   };
 }
@@ -43,7 +43,7 @@ describe('useOfflinePreload event races', () => {
 
   it('is not ready offline when no preload ever fully succeeded', async () => {
     online.value = false;
-    const counts = { matches: 0, assignments: 0, pitAssignments: 0, roster: 0, teams: 0 };
+    const counts = { matches: 0, assignments: 0, pitAssignments: 0, teams: 0 };
     getMeta.mockResolvedValue({ key: '2026event', lastPreloadAt: null, counts });
     const hook = renderHook(() => useOfflinePreload('2026event'));
     await waitFor(() => expect(hook.result.current.counts).toEqual(counts));

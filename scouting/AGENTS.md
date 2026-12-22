@@ -111,8 +111,8 @@ and flag any accidental exposure of service-role credentials.
 
 ## Architecture
 
-**Frontend** — React 18 + TS + Vite, Tailwind, React Router. State via Zustand (small
-stores like `activeEventStore`, `baseTeamStore`) + TanStack Query. `App.tsx` wraps everything
+**Frontend** — React 18 + TS + Vite, Tailwind, React Router. State via small
+hand-written stores (`activeEventStore`, `baseTeamStore`) + TanStack Query. `App.tsx` wraps everything
 in `PersistQueryClientProvider` so the query cache persists to IndexedDB (`idb-keyval`) and an
 offline reload rehydrates the last good data instead of hanging.
 
@@ -127,7 +127,7 @@ Setup tab.
 **Local-first storage** — `src/db/localStore.ts` is a Dexie (IndexedDB) DB (`scouting-db`,
 currently on schema version 5+). Reports and drafts persist immediately with a `syncState`
 (`dirty`/`pending`/`synced`/error). It also holds the v2 "preload cache" (`cachedMatches`,
-`cachedAssignments`, `cachedPitAssignments`, `cachedRoster`, `cachedTeams`, `preloadMeta`) that
+`cachedAssignments`, `cachedPitAssignments`, `cachedTeams`, `preloadMeta`) that
 pre-downloads event data so scout screens work with zero wifi (`db/preloadClient.ts`), plus
 outbox tables for `matchupNotes` (team strategy notes) and `strategyCanvas` (per-match
 whiteboard docs). Pit reports live in a **separate** Dexie DB `pit-scouting-db`
@@ -149,8 +149,9 @@ into **transient** (network/5xx/408/429/connection-class SQLSTATE → retry with
 count against the report because a dead venue network is normal operating condition.
 `retrySchedule.ts` holds the exponential backoff (2s→5min, honoring `Retry-After`) and a shared
 sync circuit breaker. `SYNC_MAX_ATTEMPTS` is retained for diagnostics/back-compat but infra
-failures no longer dead-letter solely on attempt count. `localRecovery.ts` / the store's
-`requeueAuthClass*DeadLetters` re-queue auth-class dead-letters once a deployed RLS/RPC fix ships.
+failures no longer dead-letter solely on attempt count. `useSync.ts`'s
+`requeueRecoverableDeadLetters` gives every dead-letter another try each session, and
+`localRecovery.ts` backs the sync screen's retry and discard.
 
 **QR transfer** (`src/qr/`) — when there's no network at all, reports move device-to-device by
 animated QR (fountain-coded; see `sync/constants.ts`: `FOUNTAIN_BLOCK_BYTES`, `QR_FRAME_MS`,

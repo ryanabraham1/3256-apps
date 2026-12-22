@@ -9,7 +9,6 @@ import {
   finalizeReport,
   listReports,
   getUnsynced,
-  countUnsynced,
   markSynced,
   markPending,
   markSyncError,
@@ -17,7 +16,6 @@ import {
   getSyncQueue,
   listDeadLetters,
   requeueReport,
-  requeueAuthClassDeadLetters,
   autoRepairValidationDeadLetters,
   saveDraft,
   getDraft,
@@ -142,12 +140,10 @@ describe('STORE sync state', () => {
     await saveReport(makeReport({ id: 'u2', syncState: 'pending' }));
     await saveReport(makeReport({ id: 's1', syncState: 'synced' }));
 
-    expect(await countUnsynced()).toBe(2);
     const ids = (await getUnsynced()).map((r) => r.id).sort();
     expect(ids).toEqual(['u1', 'u2']);
 
     await markSynced('u1');
-    expect(await countUnsynced()).toBe(1);
     expect((await getUnsynced()).map((r) => r.id)).toEqual(['u2']);
   });
 });
@@ -229,43 +225,6 @@ describe('STORE sync queue helpers', () => {
     expect(got?.syncState).toBe('dirty');
     expect(got?.syncAttempts).toBe(0);
     expect(got?.lastSyncError).toBeNull();
-  });
-
-  it('requeueAuthClassDeadLetters requeues only auth/RLS-class dead-letters', async () => {
-    // Auth-class (the old ownership gate): should be requeued.
-    await saveReport(
-      makeReport({
-        id: 'auth-dead',
-        syncState: 'error',
-        syncAttempts: 3,
-        lastSyncError: 'not authorized: scout_id not owned by caller',
-      }),
-    );
-    // Validation-class: must stay dead-lettered.
-    await saveReport(
-      makeReport({
-        id: 'validation-dead',
-        syncState: 'error',
-        syncAttempts: 1,
-        lastSyncError: 'PGRST204: column not found',
-      }),
-    );
-    // Already healthy: untouched.
-    await saveReport(makeReport({ id: 'ok', syncState: 'synced' }));
-
-    const count = await requeueAuthClassDeadLetters();
-    expect(count).toBe(1);
-
-    const reports = await listReports();
-    const byId = (id: string) => reports.find((r) => r.id === id);
-    expect(byId('auth-dead')?.syncState).toBe('dirty');
-    expect(byId('auth-dead')?.syncAttempts).toBe(0);
-    expect(byId('auth-dead')?.lastSyncError).toBeNull();
-    expect(byId('validation-dead')?.syncState).toBe('error');
-    expect(byId('ok')?.syncState).toBe('synced');
-
-    // Idempotent: a second pass finds nothing left to requeue.
-    expect(await requeueAuthClassDeadLetters()).toBe(0);
   });
 
   it('auto-repairs known payload validation dead-letters once without touching identity errors', async () => {

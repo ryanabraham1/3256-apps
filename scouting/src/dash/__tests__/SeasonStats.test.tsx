@@ -2,77 +2,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import SeasonStats, {
-  inHouseEpaForTeam,
   seasonRecordFromTbaMatches,
 } from '@/dash/SeasonStats';
-import type { MatchRow } from '@/dash/useEventData';
-
-let seq = 0;
-function match(o: Partial<MatchRow>): MatchRow {
-  seq += 1;
-  return {
-    match_key: `2026evt_qm${o.match_number ?? seq}`,
-    event_key: '2026evt',
-    comp_level: 'qm',
-    match_number: o.match_number ?? seq,
-    scheduled_time: null,
-    red1: null,
-    red2: null,
-    red3: null,
-    blue1: null,
-    blue2: null,
-    blue3: null,
-    actual_red_score: null,
-    actual_blue_score: null,
-    winner: null,
-    result_synced_at: null,
-    ...o,
-  };
-}
 
 beforeEach(() => {
   cleanup();
-});
-
-describe('inHouseEpaForTeam', () => {
-  const played: MatchRow[] = [
-    match({
-      match_number: 1,
-      red1: 1,
-      red2: 2,
-      red3: 3,
-      blue1: 4,
-      blue2: 5,
-      blue3: 6,
-      actual_red_score: 90,
-      actual_blue_score: 60,
-    }),
-    match({
-      match_number: 2,
-      red1: 1,
-      red2: 7,
-      red3: 8,
-      blue1: 4,
-      blue2: 9,
-      blue3: 10,
-      actual_red_score: 110,
-      actual_blue_score: 50,
-    }),
-  ];
-
-  it('returns a finite number for a participating team', () => {
-    const epa = inHouseEpaForTeam(played, 1);
-    expect(epa).not.toBeNull();
-    expect(Number.isFinite(epa as number)).toBe(true);
-  });
-
-  it('returns null for a team absent from all matches', () => {
-    expect(inHouseEpaForTeam(played, 9999)).toBeNull();
-  });
-
-  it('returns null for empty matches', () => {
-    expect(inHouseEpaForTeam([], 1)).toBeNull();
-  });
 });
 
 describe('seasonRecordFromTbaMatches', () => {

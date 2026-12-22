@@ -143,22 +143,6 @@ export function overlayForAutoOption(t: TeamAuto, idx: number): RoutineOverlay {
   return { color: t.color, startPosition: rep.start, path: rep.path, label: String(t.team) };
 }
 
-/**
- * Each matchup team's DEFAULT (most-recently-run) auto routine, re-framed onto
- * the side it will play, as read-only overlays — the Strategy tab's whiteboard
- * renders these UNDER the ink so a coach can draw plays over real routines.
- */
-export function defaultMatchupOverlays(
-  redTeams: number[],
-  blueTeams: number[],
-  reports: MsrRow[],
-  pitByTeam?: ReadonlyMap<number, TeamPit>,
-): RoutineOverlay[] {
-  return matchupTeamAutos(redTeams, blueTeams, reports, pitByTeam).map((t) =>
-    overlayForAutoOption(t, t.defaultIdx),
-  );
-}
-
 export default function CombinedAutoField(props: CombinedAutoFieldProps): JSX.Element {
   const { redTeams, blueTeams, reports, pitByTeam } = props;
 

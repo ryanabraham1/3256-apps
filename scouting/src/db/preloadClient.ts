@@ -1,20 +1,18 @@
 // src/db/preloadClient.ts
 //
 // Offline preload: fetch everything a scout needs for a full event (match
-// schedule, their assignments, the scouter roster, the team list) from Supabase
+// schedule, their assignments, the team list) from Supabase
 // and write it into IndexedDB so the scout screens work with zero wifi.
 //
 // Design rule: each section is best-effort and INDEPENDENT. A failure in one
 // (e.g. assignments) must not abort the others, and the whole thing NEVER
 // throws — callers get a structured PreloadResult with a per-section errors[].
 import { supabase } from '@/lib/supabase';
-import { listRoster } from '@/roster/rosterClient';
 import { db } from './localStore';
 import type {
   CachedMatch,
   CachedAssignment,
   CachedPitAssignment,
-  CachedRosterScouter,
   CachedTeam,
   PreloadMeta,
 } from './types';
@@ -26,7 +24,6 @@ export interface PreloadResult {
     matches: number;
     assignments: number;
     pitAssignments: number;
-    roster: number;
     teams: number;
   };
   errors: string[]; // human-readable per-section errors; empty on full success
@@ -57,12 +54,11 @@ export async function preloadEventData(opts: {
   const { eventKey, scoutId } = opts;
   const at = new Date().toISOString();
   const errors: string[] = [];
-  const counts = { matches: 0, assignments: 0, pitAssignments: 0, roster: 0, teams: 0 };
+  const counts = { matches: 0, assignments: 0, pitAssignments: 0, teams: 0 };
   const succeeded = {
     matches: false,
     assignments: false,
     pitAssignments: false,
-    roster: false,
     teams: false,
   };
   let assignmentRows: CachedAssignment[] | null = null;
@@ -89,26 +85,6 @@ export async function preloadEventData(opts: {
     succeeded.matches = true;
   } catch (err) {
     errors.push(`matches: ${errMsg(err, 'failed to preload matches')}`);
-  }
-
-  // --- Roster (global, not event-scoped) -----------------------------------
-  try {
-    const roster = await listRoster();
-    const rows: CachedRosterScouter[] = roster.map((r) => ({ id: r.id, name: r.name }));
-    // listRoster() THROWS on failure (caught below), so a successful empty result
-    // is AUTHORITATIVE — the roster genuinely has no visible names. Clear the cache
-    // first so deleted/hidden scouters don't linger in the offline picker forever
-    // (the previous `if (rows.length)` guard could never empty the cache). There's
-    // no select_scouter re-point race on the scouter_roster table, unlike the
-    // event-scoped/assignment queries below.
-    await db.cachedRoster.clear();
-    if (rows.length) {
-      await db.cachedRoster.bulkPut(rows);
-    }
-    counts.roster = rows.length;
-    succeeded.roster = true;
-  } catch (err) {
-    errors.push(`roster: ${errMsg(err, 'failed to preload roster')}`);
   }
 
   // --- Assignments (all event rows; counts remain this scout only) ---------
@@ -227,7 +203,6 @@ export async function preloadEventData(opts: {
       matches: countFor('matches'),
       assignments: countFor('assignments'),
       pitAssignments: countFor('pitAssignments'),
-      roster: countFor('roster'),
       teams: countFor('teams'),
     },
   };
@@ -334,12 +309,6 @@ export async function replaceCachedPitAssignmentsForEvent(
     await db.cachedPitAssignments.where('event_key').equals(eventKey).delete();
     if (rows.length) await db.cachedPitAssignments.bulkPut(rows);
   });
-}
-
-/** Cached roster, alphabetical (case-insensitive). */
-export async function getCachedRoster(): Promise<CachedRosterScouter[]> {
-  const rows = await db.cachedRoster.toArray();
-  return rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 }
 
 /** Cached teams for an event, ascending by team number. */

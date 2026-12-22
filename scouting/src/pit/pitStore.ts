@@ -1,6 +1,5 @@
 import Dexie, { type Table } from 'dexie';
 import { supabase } from '@/lib/supabase';
-import { isAuthClassError } from '@/sync/classifyError';
 import { isRetryDue } from '@/sync/retrySchedule';
 import { roundFieldPath, roundFieldPoint } from '@/lib/fieldPoint';
 
@@ -444,18 +443,6 @@ export async function getPitDraft(
     photoBlobs: normalizeBlobInput(draft.photoBlobs, draft.photoBlob),
     baseRevision: draft.baseRevision ?? null,
   };
-}
-
-export async function deletePitDraft(eventKey: string, teamNumber: number): Promise<void> {
-  const key = pitDraftKey(eventKey, teamNumber);
-  await pitDb.transaction('rw', pitDb.pitDrafts, pitDb.pitPhotoCleanup, async () => {
-    const previous = await pitDb.pitDrafts.get(key);
-    if (previous && !persistedReportProblem(previous.data)) {
-      await queueRemovedPaths(previous.data, undefined);
-    }
-    await pitDb.pitDrafts.delete(key);
-  });
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event('pit-local-changed'));
 }
 
 export async function listPitDraftsForEvent(eventKey: string): Promise<PitDraft[]> {
@@ -1036,34 +1023,6 @@ export async function setPitUploadedPhoto(
   return updated === 1;
 }
 
-// Success: record the (now-uploaded) photo path and drop the pending blob. The
-// `expectedRevision` guard ensures that if the report was re-submitted while
-// this upload was in flight, the stale upload's success must not
-// mark it synced or clobber the new submission's data/blob.
-export async function markPitSynced(
-  draftKey: string,
-  expectedRevision?: number,
-): Promise<boolean> {
-  const updated = await pitDb.pitReports
-    .where('draftKey')
-    .equals(draftKey)
-    .and(
-      (record) =>
-        expectedRevision == null || pitRecordRevision(record) === expectedRevision,
-    )
-    .modify((record) => {
-      record.syncState = 'synced';
-      record.syncAttempts = 0;
-      record.photoBlob = null;
-      record.photoBlobs = {};
-      record.baseRevision = pitRecordRevision(record);
-      record.predecessorAttempts = [];
-      record.lastSyncError = null;
-      record.nextSyncAt = null;
-    });
-  return updated === 1;
-}
-
 export type PitSyncCompletion = 'synced' | 'rebased' | 'unchanged';
 
 /**
@@ -1370,20 +1329,4 @@ export async function isPitPhotoReferencedLocally(path: string): Promise<boolean
       photos.some((photo) => recordValue(photo)?.path === path)
     );
   });
-}
-
-/**
- * Requeue ONLY auth/RLS-class pit dead-letters back to 'dirty' — the pit-write
- * RLS fix (migration 0021) makes the wrongly-terminal 42501-class failures
- * succeed now. Mirrors requeueAuthClassDeadLetters for match reports (the pit
- * path had no equivalent, so pit reports that dead-lettered before 0021 stayed
- * stuck forever). Validation-class dead-letters are left alone. Returns the count.
- */
-export async function requeueAuthClassPitDeadLetters(): Promise<number> {
-  const dead = await listPitDeadLetters();
-  const targets = dead.filter((r) => isAuthClassError(r.lastSyncError));
-  for (const r of targets) {
-    await requeuePitReport(r.draftKey);
-  }
-  return targets.length;
 }

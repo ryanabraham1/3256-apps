@@ -12,7 +12,6 @@ let blockedActivities = 0;
 let activateUpdate: (() => Promise<void>) | null = null;
 let updatePoll: ReturnType<typeof setInterval> | null = null;
 let updateApplyTimer: ReturnType<typeof setTimeout> | null = null;
-const updateListeners = new Set<() => void>();
 const tabId =
   typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
@@ -50,7 +49,6 @@ function ensureUpdateChannel(): void {
     if (message.blocked) remoteBlockedTabs.add(message.tabId);
     else remoteBlockedTabs.delete(message.tabId);
     if (wasBlocked !== isBlocked()) {
-      notifyUpdateState();
       schedulePendingPwaUpdate();
     }
   });
@@ -67,10 +65,6 @@ function ensureUpdateChannel(): void {
       { once: true },
     );
   }
-}
-
-function notifyUpdateState(): void {
-  for (const listener of updateListeners) listener();
 }
 
 function canApplyUpdate(): boolean {
@@ -95,19 +89,12 @@ function schedulePendingPwaUpdate(): void {
     void activateUpdate()
       .then(() => {
         pendingUpdate = false;
-        notifyUpdateState();
       })
       .catch(() => {
         // Keep the update pending. A reconnect, focus, or later update check
         // will retry without making a scout intervene.
       });
   }, 300);
-}
-
-export function subscribePwaUpdate(listener: () => void): () => void {
-  ensureUpdateChannel();
-  updateListeners.add(listener);
-  return () => updateListeners.delete(listener);
 }
 
 export function getPwaUpdateState(): { pending: boolean; blocked: boolean } {
@@ -120,14 +107,12 @@ export function beginPwaUpdateBlock(): () => void {
   ensureUpdateChannel();
   blockedActivities += 1;
   if (blockedActivities === 1) publishBlockState();
-  notifyUpdateState();
   let released = false;
   return () => {
     if (released) return;
     released = true;
     blockedActivities = Math.max(0, blockedActivities - 1);
     if (blockedActivities === 0) publishBlockState();
-    notifyUpdateState();
     schedulePendingPwaUpdate();
   };
 }
@@ -136,7 +121,6 @@ export async function applyPendingPwaUpdate(): Promise<boolean> {
   if (!pendingUpdate || isBlocked() || !activateUpdate) return false;
   await activateUpdate();
   pendingUpdate = false;
-  notifyUpdateState();
   return true;
 }
 
@@ -149,7 +133,6 @@ export async function registerPwa(): Promise<void> {
       // Never reload underneath live data entry. Once every tab is safe and
       // this device is online, activation happens automatically.
       pendingUpdate = true;
-      notifyUpdateState();
       schedulePendingPwaUpdate();
     },
     onRegisteredSW(_swScriptUrl, registration) {
