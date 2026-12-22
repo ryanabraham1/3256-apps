@@ -9,7 +9,7 @@ The app is a PWA: it installs to the home screen, runs in the pit or the stands,
 working when the venue Wi-Fi drops.
 
 ```
-React + TypeScript + Vite · Tailwind · TanStack Query · Zustand · Dexie (IndexedDB)
+React + TypeScript + Vite · Tailwind · TanStack Query · Dexie (IndexedDB)
 Supabase (Postgres + RLS + Edge Functions) · vite-plugin-pwa · ZXing QR · Vitest / Playwright
 ```
 
@@ -177,7 +177,7 @@ mode never touches your real events.
 ## Architecture
 
 - **Frontend** — React + TypeScript + Vite, styled with Tailwind. Routing via React Router
-  with a per-route error boundary so no screen can blank the app. State via Zustand and
+  with a per-route error boundary so no screen can blank the app. State via small stores and
   TanStack Query (with IndexedDB persistence for offline reloads).
 - **Local storage** — Dexie (IndexedDB) for scouting drafts and submitted reports;
   `idb-keyval` for the persisted query cache.

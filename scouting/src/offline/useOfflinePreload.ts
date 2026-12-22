@@ -71,7 +71,6 @@ export function useOfflinePreload(
           matches: meta.counts.matches ?? 0,
           assignments: meta.counts.assignments ?? 0,
           pitAssignments: meta.counts.pitAssignments ?? 0,
-          roster: meta.counts.roster ?? 0,
           teams: meta.counts.teams ?? 0,
         });
         setStatus(meta.lastPreloadAt ? 'ready' : 'idle');
@@ -103,7 +102,6 @@ export function useOfflinePreload(
               matches: meta.counts.matches ?? 0,
               assignments: meta.counts.assignments ?? 0,
               pitAssignments: meta.counts.pitAssignments ?? 0,
-              roster: meta.counts.roster ?? 0,
               teams: meta.counts.teams ?? 0,
             }
           : result.counts,

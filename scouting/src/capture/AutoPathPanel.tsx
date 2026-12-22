@@ -8,7 +8,7 @@ import {
   type TeamAutoHistory,
 } from '@/capture/useTeamAutoHistory';
 import AutoHistoryPicker from '@/capture/AutoHistoryPicker';
-import { useIsPortrait } from '@/capture/useIsPortrait';
+import { useIsPortrait } from '@/components/useIsPortrait';
 import type { useCaptureSession } from '@/capture/useCaptureSession';
 
 /**

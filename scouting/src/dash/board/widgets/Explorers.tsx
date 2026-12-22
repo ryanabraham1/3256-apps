@@ -37,10 +37,6 @@ import { matchLabel } from '../BoardTopBar';
 const MatchVideo = lazy(() => import('@/dash/MatchVideo'));
 const noSeek = (): void => {};
 
-export function EmptyData({ children }: { children: ReactNode }): JSX.Element {
-  return <EmptyState>{children}</EmptyState>;
-}
-
 export function teamLinkSpecs(team: number): IconLinkSpec[] {
   return [
     { kind: 'schedule', config: { team }, icon: CalendarRange, label: `Open ${formatTeam(team)} schedule` },

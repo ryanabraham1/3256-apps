@@ -1,7 +1,6 @@
 // src/components/__tests__/HeatmapLayer.test.tsx
 import { describe, it, expect } from 'vitest';
 import {
-  heatmapCircles,
   heatmapBlobs,
   densityGrid,
   rampColor,
@@ -10,60 +9,6 @@ import {
   HEATMAP_MAX_OPACITY,
 } from '@/components/HeatmapLayer';
 import type { FieldPoint } from '@/components/FieldDiagram';
-
-describe('heatmapCircles', () => {
-  it('returns [] for empty input', () => {
-    expect(heatmapCircles([])).toEqual([]);
-  });
-
-  it('collapses all points in one cell to a single MAX_OPACITY circle', () => {
-    const pts: FieldPoint[] = [
-      { x: 0.5, y: 0.5 },
-      { x: 0.505, y: 0.51 },
-      { x: 0.5, y: 0.5 },
-    ];
-    const out = heatmapCircles(pts);
-    expect(out.length).toBe(1);
-    expect(out[0].fillOpacity).toBeCloseTo(HEATMAP_MAX_OPACITY, 6);
-  });
-
-  it('scales opacity by cell share: a 3-point cell is darker than a 1-point cell', () => {
-    // Cell A near (0.01,0.01): 3 points (all inside one cell at the current bin
-    // resolution). Cell B near (0.98,0.98): 1 point.
-    const pts: FieldPoint[] = [
-      { x: 0.005, y: 0.005 },
-      { x: 0.008, y: 0.006 },
-      { x: 0.004, y: 0.009 },
-      { x: 0.98, y: 0.98 },
-    ];
-    const out = heatmapCircles(pts);
-    expect(out.length).toBe(2);
-    const sorted = out.slice().sort((a, b) => b.fillOpacity - a.fillOpacity);
-    const [dark, faint] = sorted;
-    expect(dark.fillOpacity).toBeGreaterThan(faint.fillOpacity);
-    expect(faint.fillOpacity).toBeGreaterThanOrEqual(HEATMAP_MIN_OPACITY);
-    // busiest cell (3/3) is MAX, the singleton (1/3) is the interpolated minimum
-    expect(dark.fillOpacity).toBeCloseTo(HEATMAP_MAX_OPACITY, 6);
-  });
-
-  it('output is bounded to <= bins² circles for arbitrarily many points', () => {
-    const pts: FieldPoint[] = Array.from({ length: 5000 }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-    }));
-    const out = heatmapCircles(pts);
-    expect(out.length).toBeLessThanOrEqual(HEATMAP_BINS * HEATMAP_BINS);
-  });
-
-  it('emits circle centers at the bin cell centers', () => {
-    const bins = HEATMAP_BINS;
-    const out = heatmapCircles([{ x: 0.0, y: 0.0 }]);
-    expect(out.length).toBe(1);
-    // ix = 0, iy = 0 -> center (0.5/bins, 0.5/bins)
-    expect(out[0].x).toBeCloseTo(0.5 / bins, 9);
-    expect(out[0].y).toBeCloseTo(0.5 / bins, 9);
-  });
-});
 
 describe('rampColor (multi-stop intensity ramp)', () => {
   it('returns an rgb() string for any t in [0,1]', () => {

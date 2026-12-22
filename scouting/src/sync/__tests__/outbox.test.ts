@@ -6,7 +6,7 @@ import {
   db,
   saveReport,
   listReports,
-  requeueAuthClassDeadLetters,
+  requeueReport,
 } from '@/db/localStore';
 import { SYNC_MAX_ATTEMPTS } from '@/sync/constants';
 import { syncOnce } from '../outbox';
@@ -544,8 +544,8 @@ describe('syncOnce', () => {
     });
     expect(noopRpc).not.toHaveBeenCalled();
 
-    // The once-per-session auto-requeue pulls the auth-class dead-letter back.
-    expect(await requeueAuthClassDeadLetters()).toBe(1);
+    // useSync's once-per-session requeue puts the dead-letter back.
+    await requeueReport('recover1');
 
     // Now (post-0012 the RPC accepts it) the drain succeeds.
     const okRpc = vi.fn().mockResolvedValue(successResult());

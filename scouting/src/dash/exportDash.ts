@@ -3,7 +3,6 @@
 // builders plus a browser download helper that revokes its blob URL after the
 // click (Phase 2/3 lesson: never leak object URLs).
 
-import type { TeamAgg } from '@/dash/aggregate';
 import type { PicklistEntry } from '@/dash/picklistClient';
 
 /**
@@ -22,33 +21,6 @@ export function csvField(value: string | number | null | undefined): string {
 /** Join already-stringified fields into one CSV row. */
 export function csvRow(fields: Array<string | number | null | undefined>): string {
   return fields.map(csvField).join(',');
-}
-
-const TEAM_AGG_HEADER = [
-  'teamNumber',
-  'matchesScouted',
-  'scoutingExpectedPoints',
-  'meanFuelPoints',
-  'avgDefenseRating',
-  'reliability',
-] as const;
-
-/** Header row + one row per TeamAgg, with the contract's column subset. */
-export function teamAggToCsv(aggs: TeamAgg[]): string {
-  const lines = [csvRow([...TEAM_AGG_HEADER])];
-  for (const a of aggs) {
-    lines.push(
-      csvRow([
-        a.teamNumber,
-        a.matchesScouted,
-        a.scoutingExpectedPoints,
-        a.meanFuelPoints,
-        a.avgDefenseRating,
-        a.reliability,
-      ]),
-    );
-  }
-  return lines.join('\n');
 }
 
 /**

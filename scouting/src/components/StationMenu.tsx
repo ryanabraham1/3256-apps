@@ -29,15 +29,6 @@ export const STATIONS: { id: Station; label: string; blurb: string; href: string
   { id: 'lead', label: 'Lead dashboard', blurb: 'Strategy, picklist, settings', href: '/dashboard', icon: LayoutDashboard },
 ];
 
-export function readLastStation(): Station | null {
-  try {
-    const v = localStorage.getItem(LAST_STATION_KEY);
-    return v === 'scout' || v === 'analysis' || v === 'lead' ? v : null;
-  } catch {
-    return null;
-  }
-}
-
 export function StationMenu({
   current,
   title,

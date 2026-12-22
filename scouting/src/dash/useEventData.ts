@@ -46,7 +46,6 @@ import type { LocalMatchupNote, MatchupNoteRow } from '@/db/types';
 import {
   getCachedAssignmentsForEvent,
   getCachedMatches,
-  getCachedPitAssignmentsForEvent,
   replaceCachedMatchesForEvent,
 } from '@/db/preloadClient';
 import type { CachedMatch } from '@/db/types';
@@ -103,13 +102,6 @@ export interface AssignmentRow {
   alliance_color: string;
   station: number;
   target_team_number: number | null;
-}
-
-export interface PitAssignmentRow {
-  event_key: string;
-  team_number: number;
-  scout_id: string;
-  source: 'manual' | 'auto';
 }
 
 export interface EventEpa {
@@ -492,38 +484,6 @@ export function useEventAssignments(eventKey: string | null): UseQueryResult<Ass
           alliance_color: row.alliance_color,
           station: row.station,
           target_team_number: row.target_team_number,
-        }));
-      }
-    },
-  });
-}
-
-/** Published pit crew memberships; a team may have multiple scout rows. */
-export function useEventPitAssignments(
-  eventKey: string | null,
-): UseQueryResult<PitAssignmentRow[]> {
-  return useQuery({
-    queryKey: ['pit-assignments', eventKey],
-    enabled: !!eventKey,
-    staleTime: STALE_TIME,
-    queryFn: async (): Promise<PitAssignmentRow[]> => {
-      const key = eventKey as string;
-      try {
-        const { data, error } = await supabase
-          .from('pit_assignment')
-          .select('event_key,team_number,scout_id,source')
-          .eq('event_key', key)
-          .order('team_number', { ascending: true });
-        if (error) throw error;
-        return (data ?? []) as PitAssignmentRow[];
-      } catch (error) {
-        if (typeof navigator === 'undefined' || navigator.onLine !== false) throw error;
-        const cached = await getCachedPitAssignmentsForEvent(key);
-        return cached.map(({ event_key, team_number, scout_id, source }) => ({
-          event_key,
-          team_number,
-          scout_id,
-          source,
         }));
       }
     },
@@ -919,21 +879,6 @@ export interface EventComponentEpa {
   fraction: ComponentFraction;
   defenseByTeam: Map<number, number | null>;
   available: boolean;
-}
-
-/** Coerce a possibly-rehydrated `defenseByTeam` to a real Map (see asEpaMap). */
-export function asDefenseMap(
-  m: EventComponentEpa['defenseByTeam'],
-): Map<number, number | null> {
-  if (m instanceof Map) return m;
-  const out = new Map<number, number | null>();
-  if (m && typeof m === 'object') {
-    for (const [k, v] of Object.entries(m as Record<string, number | null>)) {
-      const team = Number(k);
-      if (Number.isFinite(team)) out.set(team, v);
-    }
-  }
-  return out;
 }
 
 /**

@@ -13,7 +13,7 @@ import { AUTO_MS, TELEOP_MS, remainingMs } from '@/capture/clock';
 import type { useCaptureSession } from '@/capture/useCaptureSession';
 import type { TeamAutoHistory } from '@/capture/useTeamAutoHistory';
 import { AutoPathPanel } from '@/capture/AutoPathPanel';
-import { useIsPortrait } from '@/capture/useIsPortrait';
+import { useIsPortrait } from '@/components/useIsPortrait';
 
 function buzz(ms = 15): void {
   try {

@@ -69,11 +69,6 @@ export function buildTimeline(report: MsrRow): TimelineSegment[] {
   return segments;
 }
 
-/** True when there's any timestamped activity to draw a timeline from. */
-export function hasTimeline(report: MsrRow): boolean {
-  return buildTimeline(report).length > 0;
-}
-
 /** Convert an absolute match ms to a 0..1 fraction of the whole match. */
 export function fractionOfMatch(ms: number): number {
   return Math.max(0, Math.min(1, ms / MATCH_MS));

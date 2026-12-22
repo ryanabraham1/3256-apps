@@ -99,39 +99,3 @@ export async function saveTeamStrategyNote(
   }
   return record;
 }
-
-/**
- * Persist a matchup note locally (offline-first). Normalizes the alliance leads,
- * writes the Dexie row as 'dirty' with `updatedAt = now` (the monotonic revision),
- * and resolves immediately. The caller opportunistically kicks the sync controller
- * (e.g. via the `scout-sync-changed` event) — the actual server write happens in
- * matchupNotesSync.ts so the offline queue stays the single source.
- */
-export async function saveMatchupNote(
-  eventKey: string,
-  ourTeams: number[],
-  oppTeams: number[],
-  note: string,
-  authorScoutId: string | null = null,
-): Promise<LocalMatchupNote> {
-  const { ourTeam, oppTeam } = normalizeMatchup(ourTeams, oppTeams);
-  const key = keyFor(eventKey, ourTeam, oppTeam);
-  const record: LocalMatchupNote = {
-    key,
-    eventKey,
-    ourTeam,
-    oppTeam,
-    note,
-    updatedAt: await nextUpdatedAt(key),
-    authorScoutId,
-    syncState: 'dirty',
-    syncAttempts: 0,
-    lastSyncError: null,
-  };
-  await saveMatchupNoteLocal(record);
-  // Nudge the sync controller to drain now if online (it also refreshes counts).
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new Event('scout-sync-changed'));
-  }
-  return record;
-}

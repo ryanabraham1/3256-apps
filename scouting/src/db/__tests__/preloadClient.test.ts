@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // --- Mocks ------------------------------------------------------------------
-// preloadEventData reads from Supabase + the roster client and writes the
+// preloadEventData reads from Supabase and writes the
 // results into Dexie. We mock the network layer so we can drive the exact
 // "successful-but-empty" responses that used to wipe the offline cache.
 
@@ -29,11 +29,6 @@ vi.mock('@/lib/supabase', () => ({
       };
     },
   },
-}));
-
-let rosterRows: Array<{ id: string; name: string }> = [];
-vi.mock('@/roster/rosterClient', () => ({
-  listRoster: () => Promise.resolve(rosterRows),
 }));
 
 import {
@@ -101,11 +96,9 @@ describe('preloadEventData — event-scoped assignment caches', () => {
     await db.cachedPitAssignments.clear();
     await db.cachedMatches.clear();
     await db.cachedTeams.clear();
-    await db.cachedRoster.clear();
     await db.preloadMeta.clear();
     for (const k of Object.keys(tableResults)) delete tableResults[k];
     selectCalls.length = 0;
-    rosterRows = [];
   });
 
   it('selects the event-scoped scout relation for pit assignments', async () => {
@@ -238,7 +231,7 @@ describe('preloadEventData — event-scoped assignment caches', () => {
     await db.preloadMeta.put({
       key: '2026event',
       lastPreloadAt: '2026-01-01T00:00:00.000Z',
-      counts: { matches: 2, assignments: 5, pitAssignments: 1, roster: 3, teams: 20 },
+      counts: { matches: 2, assignments: 5, pitAssignments: 1, teams: 20 },
     });
     tableResults['assignment'] = { data: null, error: { message: 'offline' } };
     await preloadEventData({ eventKey: '2026event', scoutId: 'scout1' });

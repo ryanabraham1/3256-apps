@@ -3,10 +3,6 @@ export const QUALITATIVE_RATING_MAX = 10;
 
 export type QualitativeRating = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
-export const QUALITATIVE_RATING_LEVELS: readonly QualitativeRating[] = [
-  1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
-];
-
 /** Normalize persisted ratings at local read/edit boundaries. */
 export function normalizeStoredRating(
   value: unknown,

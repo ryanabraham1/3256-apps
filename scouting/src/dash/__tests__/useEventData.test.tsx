@@ -57,7 +57,6 @@ import {
   useEventTeams,
   useEventScouts,
   useEventAssignments,
-  useEventPitAssignments,
   useTbaRankings,
   useTbaEventAlliances,
   useEventInfo,
@@ -486,7 +485,7 @@ describe('useEventData', () => {
     expect(fromMock).toHaveBeenCalledWith('scout');
   });
 
-  it('keeps match and pit assignment queries isolated across A→B→A', async () => {
+  it('keeps match assignment queries isolated across A→B→A', async () => {
     tableResults['assignment'] = {
       data: [{
         event_key: '2026a',
@@ -498,26 +497,14 @@ describe('useEventData', () => {
       }],
       error: null,
     };
-    tableResults['pit_assignment'] = {
-      data: [{
-        event_key: '2026a',
-        team_number: 101,
-        scout_id: 'a-scout',
-        source: 'manual',
-      }],
-      error: null,
-    };
     const hook = renderHook(
       ({ eventKey }: { eventKey: string }) => ({
         match: useEventAssignments(eventKey),
-        pit: useEventPitAssignments(eventKey),
       }),
       { initialProps: { eventKey: '2026a' }, wrapper: wrapper() },
     );
     await waitFor(() => expect(hook.result.current.match.isSuccess).toBe(true));
-    await waitFor(() => expect(hook.result.current.pit.isSuccess).toBe(true));
     expect(hook.result.current.match.data?.[0]?.event_key).toBe('2026a');
-    expect(hook.result.current.pit.data?.[0]?.event_key).toBe('2026a');
 
     tableResults['assignment'] = {
       data: [{
@@ -530,28 +517,15 @@ describe('useEventData', () => {
       }],
       error: null,
     };
-    tableResults['pit_assignment'] = {
-      data: [{
-        event_key: '2026b',
-        team_number: 202,
-        scout_id: 'b-scout',
-        source: 'auto',
-      }],
-      error: null,
-    };
     hook.rerender({ eventKey: '2026b' });
     await waitFor(() =>
       expect(hook.result.current.match.data?.[0]?.event_key).toBe('2026b'),
-    );
-    await waitFor(() =>
-      expect(hook.result.current.pit.data?.[0]?.event_key).toBe('2026b'),
     );
 
     hook.rerender({ eventKey: '2026a' });
     await waitFor(() =>
       expect(hook.result.current.match.data?.[0]?.event_key).toBe('2026a'),
     );
-    expect(hook.result.current.pit.data?.[0]?.event_key).toBe('2026a');
   });
 
   it('useTbaRankings calls tbaGet with the rankings path', async () => {

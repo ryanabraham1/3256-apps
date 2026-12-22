@@ -13,20 +13,9 @@
 
 import { cn } from '@/lib/utils';
 import { RankTile } from '@/dash/Leaderboard';
-import { computeLocalEpa } from '@/dash/localEpa';
-import type { MatchRow } from '@/dash/useEventData';
 import { teamKeyOf } from '@/lib/teamKey';
 
 /* ------------------------------------------------------------------ helpers */
-
-/**
- * The in-house (TBA-derived) EPA for a single team, computed from the event's
- * played match results. Returns null when the team has no computed EPA (e.g.
- * no played matches, or the team never appeared on an alliance). Never throws.
- */
-export function inHouseEpaForTeam(matches: MatchRow[], team: number): number | null {
-  return computeLocalEpa(matches).get(team) ?? null;
-}
 
 function finiteOrNull(x: unknown): number | null {
   return typeof x === 'number' && Number.isFinite(x) ? x : null;
