@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { requireLead, scopedGroup } from "@/lib/auth";
 import { getAttendanceExportData } from "@/lib/db";
 import { pacificDateKey } from "@/lib/format";
-import type { AttendanceStatus } from "@/lib/types";
+import { groupBy, tally } from "@/lib/tally";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,17 +11,20 @@ const PURPLE = "6B3FD4";
 const PALE_PURPLE = "EEE9FB";
 const WHITE = "FFFFFF";
 
+// Made once: the export formats two dates per attendance row, and building a formatter is slow.
+const pacificDateTime = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Los_Angeles",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
 function pacificExcelDate(value: string) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(value));
+  const parts = pacificDateTime.formatToParts(new Date(value));
   const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return new Date(Date.UTC(
     Number(byType.year),
@@ -55,21 +58,14 @@ function styleSheet(sheet: ExcelJS.Worksheet, widths: number[]) {
   });
 }
 
-function countStatuses(statuses: AttendanceStatus[]) {
-  return {
-    present: statuses.filter((status) => status === "present").length,
-    late: statuses.filter((status) => status === "late").length,
-    excused: statuses.filter((status) => status === "excused").length,
-    absent: statuses.filter((status) => status === "absent").length,
-  };
-}
-
 export async function GET() {
   const session = await requireLead();
   const group = scopedGroup(session);
   const { practices, members, attendance } = await getAttendanceExportData(group);
   const memberById = new Map(members.map((member) => [member.id, member]));
   const practiceById = new Map(practices.map((practice) => [practice.id, practice]));
+  const byMember = groupBy(attendance, (entry) => entry.member_id);
+  const byPractice = groupBy(attendance, (entry) => entry.practice_id);
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "WarriorBorgs Attendance";
@@ -102,21 +98,19 @@ export async function GET() {
   const summarySheet = workbook.addWorksheet("Member Summary", { properties: { tabColor: { argb: "178558" } } });
   summarySheet.addRow(["Member", "Subteam", "Role", "Active", "Recorded", "Present", "Late", "Excused", "Absent", "Attendance Rate"]);
   members.forEach((member) => {
-    const entries = attendance.filter((entry) => entry.member_id === member.id);
-    const counts = countStatuses(entries.map((entry) => entry.status));
-    const rated = counts.present + counts.late + counts.absent;
-    const rate = rated ? (counts.present + counts.late) / rated : 1;
+    const counts = tally(byMember.get(member.id) ?? []);
+    const sheetRow = summarySheet.rowCount + 1;
     const row = summarySheet.addRow([
       member.name,
       member.group_name,
       member.role,
       member.active ? "Yes" : "No",
-      entries.length,
+      counts.recorded,
       counts.present,
       counts.late,
       counts.excused,
       counts.absent,
-      { formula: `IF((F${summarySheet.rowCount + 1}+G${summarySheet.rowCount + 1}+I${summarySheet.rowCount + 1})=0,1,(F${summarySheet.rowCount + 1}+G${summarySheet.rowCount + 1})/(F${summarySheet.rowCount + 1}+G${summarySheet.rowCount + 1}+I${summarySheet.rowCount + 1}))`, result: rate },
+      { formula: `IF((F${sheetRow}+G${sheetRow}+I${sheetRow})=0,1,(F${sheetRow}+G${sheetRow})/(F${sheetRow}+G${sheetRow}+I${sheetRow}))`, result: counts.rate ?? 1 },
     ]);
     row.getCell(10).numFmt = "0%";
   });
@@ -125,13 +119,12 @@ export async function GET() {
   const meetingsSheet = workbook.addWorksheet("Meetings", { properties: { tabColor: { argb: "18151F" } } });
   meetingsSheet.addRow(["Meeting Date", "Meeting", "Focus", "Recorded", "Present", "Late", "Excused", "Absent"]);
   practices.forEach((practice) => {
-    const statuses = attendance.filter((entry) => entry.practice_id === practice.id).map((entry) => entry.status);
-    const counts = countStatuses(statuses);
+    const counts = tally(byPractice.get(practice.id) ?? []);
     meetingsSheet.addRow([
       pacificExcelDate(practice.starts_at),
       practice.title,
       practice.focus,
-      statuses.length,
+      counts.recorded,
       counts.present,
       counts.late,
       counts.excused,

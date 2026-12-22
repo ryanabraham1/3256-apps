@@ -155,16 +155,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .table-empty { margin-top: 1rem; padding: 2rem; text-align: center; color: var(--muted); background: var(--paper); border-radius: .6rem; font-size: .82rem; }
 
 /* Forms, roster and sessions */
-.two-column { display: grid; grid-template-columns: minmax(300px, .72fr) minmax(0, 1.28fr); gap: 1.4rem; align-items: start; }
 .form-panel { position: sticky; top: 2rem; }
-.quick-start-panel { position: sticky; top: 2rem; min-height: 320px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; color: #fff; background: var(--purple-dark); border-color: var(--purple-dark); }
-.quick-start-panel > svg { position: absolute; top: 1.5rem; right: 1.5rem; color: #c8b6f3; }
-.quick-start-panel .eyebrow { color: #c8b6f3; }
-.quick-start-panel h2 { max-width: 280px; margin: 0; font-size: clamp(2rem, 4vw, 3.4rem); line-height: .95; letter-spacing: -.055em; }
-.quick-start-panel > p:not(.eyebrow) { max-width: 370px; margin: 1rem 0 1.4rem; color: #d8cfea; font-size: .86rem; line-height: 1.55; }
-.quick-start-panel form { width: 100%; }
-.start-practice-button { width: 100%; min-height: 3.5rem; background: #fff; color: var(--purple-dark); box-shadow: none; }
-.start-practice-button:hover { background: var(--purple-soft); }
 .stack-form { display: grid; gap: 1rem; margin-top: 1.3rem; }
 .stack-form label { display: grid; gap: .45rem; font-size: .78rem; font-weight: 650; }
 .stack-form label small { color: var(--muted); font-weight: 500; }
@@ -229,7 +220,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .board-progress span { display: grid; font-size: .72rem; font-weight: 650; }
 .board-progress small { margin-top: .15rem; color: var(--muted); font: 500 .58rem/1 var(--font-mono), monospace; }
 .board-toolbar > .save-note { justify-self: end; text-align: right; }
-.save-cluster { display: flex; align-items: center; gap: 1rem; }
 .save-note { color: var(--muted); font: 500 .65rem/1 var(--font-mono), monospace; }
 .save-note.warning { color: var(--late); }
 .roster-row { display: grid; grid-template-columns: minmax(250px, 1fr) minmax(390px, 1fr) minmax(74px, auto); align-items: center; gap: 1rem; min-height: 78px; padding: .75rem 1rem; border-top: 1px solid #ececf1; box-shadow: inset 4px 0 0 transparent; }
@@ -237,7 +227,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .member-cell { display: flex; align-items: center; gap: .7rem; }
 .member-cell > span:last-child { display: grid; gap: .2rem; }
 .member-cell small { color: var(--muted); font-size: .67rem; }
-.roster-number { width: 1.5rem; color: #aaa6b0; font: 500 .58rem/1 var(--font-mono), monospace; }
 .status-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: .35rem; }
 .status-options button { min-height: 2.35rem; border: 1px solid var(--line); border-radius: .5rem; background: #fff; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: .3rem; cursor: pointer; font-size: .67rem; font-weight: 650; }
 .status-options button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -281,7 +270,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (max-width: 760px) {
   .login-page { padding: 1.25rem; }.login-panel h1 { font-size: clamp(3.8rem, 20vw, 6rem); }.code-input { height: 4.1rem; }
   .app-shell { display: block; }.sidebar { position: static; width: auto; height: auto; padding: 1rem 1.2rem; border-right: 0; border-bottom: 1px solid var(--line); }.sidebar .brand { margin: 0; }.sidebar nav, .sidebar-foot { display: none; }.mobile-nav { position: fixed; z-index: 10; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(3, 1fr); min-height: 4.2rem; background: rgba(255,255,255,.96); border-top: 1px solid var(--line); backdrop-filter: blur(10px); }.mobile-nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; color: var(--muted); font-size: .58rem; }
-  .page-wrap { width: min(100% - 2rem, 1240px); padding: 2.4rem 0 6rem; }.split-header { align-items: flex-start; flex-direction: column; }.split-header > form, .split-header > form .button { width: 100%; }.dashboard-grid, .two-column { grid-template-columns: 1fr; }.form-panel, .quick-start-panel { position: static; }.stat-strip { grid-template-columns: 1fr 1fr; }.stat-strip .stat-primary { grid-column: 1 / -1; }.stat-strip > div:nth-child(2) { border-top: 1px solid var(--line); }.absence-table > div { grid-template-columns: 1fr auto; }.absence-table > div > div:nth-child(2), .absence-table p { grid-column: 1; }.absence-table .status-pill { grid-column: 2; grid-row: 1; }
+  .page-wrap { width: min(100% - 2rem, 1240px); padding: 2.4rem 0 6rem; }.split-header { align-items: flex-start; flex-direction: column; }.split-header > form, .split-header > form .button { width: 100%; }.dashboard-grid { grid-template-columns: 1fr; }.form-panel { position: static; }.stat-strip { grid-template-columns: 1fr 1fr; }.stat-strip .stat-primary { grid-column: 1 / -1; }.stat-strip > div:nth-child(2) { border-top: 1px solid var(--line); }.absence-table > div { grid-template-columns: 1fr auto; }.absence-table > div > div:nth-child(2), .absence-table p { grid-column: 1; }.absence-table .status-pill { grid-column: 2; grid-row: 1; }
   .today-header { align-items: stretch; flex-direction: column; gap: 1rem; }.today-tally { min-width: 0; width: 100%; }.roster-settings-grid { grid-template-columns: 1fr; }.board-toolbar { display: flex; align-items: stretch; flex-direction: column; }.board-toolbar > .save-note { text-align: center; }.status-options { grid-template-columns: 1fr 1fr; }.sheet-id { display: none; }
   .report-list summary { grid-template-columns: 2.25rem 1fr .8fr; gap: .6rem; }.mini-stat { display: none; }.report-detail { padding: 1rem; }.report-exception { grid-template-columns: 4rem 1fr; }.report-exception p { grid-column: 2; }
 }
@@ -313,9 +302,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .empty-callout { align-items: stretch; flex-direction: column; padding: 1rem; }
   .empty-callout .button { width: 100%; margin-left: 0; }
 
-  .quick-start-panel { min-height: 285px; padding: 1.25rem; }
-  .quick-start-panel h2 { font-size: 2.7rem; }
-  .start-practice-button { min-height: 3.75rem; font-size: 1rem; }
   .stack-form { gap: 1.1rem; }
   .stack-form label { gap: .55rem; font-size: .86rem; }
   .stack-form input, .stack-form select, .note-input { min-height: 3.55rem; border-radius: .7rem; padding: .8rem .9rem; font-size: 1rem; }
@@ -351,7 +337,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .member-cell .member-avatar { width: 2.9rem; height: 2.9rem; border-radius: .72rem; font-size: .78rem; }
   .member-cell strong { font-size: 1.02rem; }
   .member-cell small { margin-top: .1rem; font-size: .73rem; }
-  .roster-number { display: none; }
   .status-options { grid-template-columns: 1fr 1fr; gap: .55rem; }
   .status-options button { min-height: 3.6rem; border-radius: .72rem; font-size: .84rem; }
   .status-options button.present { grid-column: 1 / -1; min-height: 4.35rem; font-size: 1rem; }

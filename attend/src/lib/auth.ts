@@ -49,7 +49,7 @@ export async function createLeadSession(session: LeadSession) {
   });
 }
 
-export async function getLeadSession(): Promise<LeadSession | null> {
+async function getLeadSession(): Promise<LeadSession | null> {
   const token = (await cookies()).get(COOKIE_NAME)?.value;
   if (!token) return null;
   try {
