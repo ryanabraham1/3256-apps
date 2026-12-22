@@ -2,6 +2,7 @@
   "$comment": "Pages the browser check visits (../tools/browser-check/check.mjs). Read-only pages only. The check browser isn't signed in, so every page shows the 3256 Tools sign-in wall (src/auth/SignInWall.tsx). How to reach deeper screens: docs/feature-map.md.",
   "devCommand": ["npm", "run", "dev", "--", "--port", "{port}", "--strictPort"],
   "port": 5173,
+  "fakeAnonymousSignUp": true,
   "routes": [
     { "path": "/", "name": "Home (sign-in wall)", "expect": "Sign in with 3256 Tools" },
     { "path": "/scout", "name": "Scout home (sign-in wall)", "expect": "Sign in with 3256 Tools" },
