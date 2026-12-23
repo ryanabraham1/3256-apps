@@ -224,7 +224,8 @@ test('signed-out requests reject private routes without creating a Supabase clie
   assert.equal(response.status, 307);
   assert.equal(new URL(response.headers.get('Location')).searchParams.get('next'), '/stock?pit=1');
   assert.equal((await refreshWorkSession(new NextRequest('https://tools.example/api/export/full'))).status, 401);
-  for (const path of ['/login', '/work/login', '/auth/work/callback', '/api/robot-logs', '/api/robot-logs/devices']) {
+  // /api/ping: turned away, a signed-out pit laptop would think it was offline and never say to sign in
+  for (const path of ['/login', '/work/login', '/auth/work/callback', '/api/robot-logs', '/api/robot-logs/devices', '/api/ping']) {
     assert.equal((await refreshWorkSession(new NextRequest(`https://tools.example${path}`))).status, 200);
   }
   const fallback = await refreshWorkSession(new NextRequest('https://tools.example/?code=oauth'));
@@ -628,6 +629,45 @@ test('COTS lookup fills missing ordering details only for the saved product link
     [url, 'WCP-0906', 3.49],
     ['https://another.example/part', '', null],
   ]);
+});
+
+test('COTS lookup covers every line when there are more than 1,000', async () => {
+  const parts = Array.from({ length: 1100 }, (_, i) => ({
+    id: String(i), kind: 'cots', missing: false, name: `Part ${i}`, url: '', vendor: '', part_number: '', material_text: '', unit_price: null, pack_size: null,
+  }));
+  const { actions } = fabActionFixture({ parts, vendors: { findVendorLink: async () => ({ url: 'https://wcproducts.com/x', vendor: 'WCP', price: 1, pack: null }) } });
+  const result = await actions.findCotsLinks(fabForm({}));
+  assert.equal(result.ok, true, result.error);
+  assert.equal(parts.filter((p) => !p.url).length, 0);
+});
+
+test('copies of a plate folded into one row keep what is made for every robot', () => {
+  const { foldTwins } = load('lib/part-twins.ts', { './tracker': load('lib/tracker.ts') });
+  const row = (status, extra = {}) => ({ status, quantity: 1, spare_qty: 0, cut_qty: 0, done_qty: 0, assignees: [], ...extra });
+  // two robots: the finished copy is two plates, so two of the four are left to cut
+  const fold = foldTwins([row('finished'), row('not_started')], 2);
+  assert.deepEqual([fold.status, fold.cut_qty, fold.done_qty], ['not_started', 2, 2]);
+  assert.equal(foldTwins([row('spares_finished', { spare_qty: 1 }), row('not_started')], 1).cut_qty, 2);
+});
+
+test('a gently curved edge does not make a part as big as the circle it is cut from', async () => {
+  // 100 x 50 mm, 5 mm thick; the top edge bows up 1 mm, an arc of a circle about 2.5 m across
+  const m = (x, y, z) => ({ x: x / 1000, y: y / 1000, z: z / 1000 });
+  const r = (50 ** 2 + 1) / 2;
+  const line = (id, a, b) => ({ id, curve: { type: 'LINE' }, geometry: { startPoint: a, endPoint: b } });
+  const bow = (id, z) => ({ id, curve: { type: 'CIRCLE', origin: m(50, 51 - r, z), radius: r / 1000, normal: { x: 0, y: 0, z: 1 } }, geometry: { startPoint: m(100, 50, z), midPoint: m(50, 51, z), endPoint: m(0, 50, z) } });
+  const level = (z) => [line(`b${z}`, m(0, 0, z), m(100, 0, z)), line(`r${z}`, m(100, 0, z), m(100, 50, z)), bow(`t${z}`, z), line(`l${z}`, m(0, 50, z), m(0, 0, z))];
+  const face = (id, z) => ({ id, area: 0.005, surface: { type: 'PLANE', origin: m(0, 0, z), normal: { x: 0, y: 0, z: 1 } }, loops: [{ isOuter: true, coedges: ['b', 'r', 't', 'l'].map((e) => ({ edgeId: `${e}${z}` })) }] });
+  const hole = { id: 'pin', curve: { type: 'CIRCLE', origin: m(-10, 25, 0), radius: 0.02, normal: { x: 0, y: 0, z: 1 } }, geometry: { startPoint: m(10, 25, 0), midPoint: m(-30, 25, 0), endPoint: m(10, 25, 0) } };
+  const sizes = async (extra = []) => {
+    const body = { id: 'p', edges: [...level(0), ...level(5), ...extra], faces: [face('low', 0), face('high', 5)] };
+    const { studioShapes } = load('lib/onshape.ts', { 'server-only': {} }, { AbortSignal, Buffer, URLSearchParams, process: { env: {} }, fetch: async () => Response.json({ bodies: [body] }) });
+    const { facts } = (await studioShapes({ access: 'a', secret: 'b' }, { did: 'd', wvm: 'w', wvmid: 'w', eid: 'e' })).get('p');
+    return [facts.l, facts.w, facts.t].map((n) => Math.round(n * 1000) / 1000);
+  };
+  assert.deepEqual(await sizes(), [100, 51, 5]);
+  // a whole circle still counts all the way across
+  assert.deepEqual(await sizes([hole]), [130, 51, 5]);
 });
 
 test('Onshape sync batches default studios, falls back for missing metadata, and reads geometry only where needed', async () => {

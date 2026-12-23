@@ -587,7 +587,7 @@ async function sync(keys: OnshapeKeys, designId: string): Promise<string> {
   for (const [keepKey, olds] of absorbed) {
     const before = existing.get(keepKey);
     if (!before) continue;
-    const fold = foldTwins([before, ...olds]);
+    const fold = foldTwins([before, ...olds], copies);
     const was = [before, ...olds].reduce((n, o) => n + o.quantity, 0);
     const more = moreNeeded({ ...before, ...fold }, needed({ ...fold, quantity: was }, copies), needed({ ...fold, quantity: merged.get(keepKey)!.quantity }, copies));
     if (more) Object.assign(fold, more);
@@ -619,10 +619,12 @@ async function sync(keys: OnshapeKeys, designId: string): Promise<string> {
   // 5. Plate DXFs, straight from the model (no extra API calls).
   await pool(dxfJobs, 4, (j) => storeDxf(j.partId, j.name, j.geometry));
 
-  const { data: after } = await db().from("fab_parts").select("kind, hardware").eq("design_id", designId).eq("missing", false);
-  const made = (after ?? []).filter((p) => p.kind !== "cots").length;
-  const cots = (after ?? []).filter((p) => p.kind === "cots" && !p.hardware).length;
-  const hw = (after ?? []).filter((p) => p.kind === "cots" && p.hardware).length;
+  const after = await allRows<{ kind: PartKind; hardware: boolean }>((from, to) =>
+    db().from("fab_parts").select("kind, hardware").eq("design_id", designId).eq("missing", false).order("id").range(from, to),
+  );
+  const made = after.filter((p) => p.kind !== "cots").length;
+  const cots = after.filter((p) => p.kind === "cots" && !p.hardware).length;
+  const hw = after.filter((p) => p.kind === "cots" && p.hardware).length;
   const parts = [
     `${made} made part${made === 1 ? "" : "s"}`,
     `${cots} COTS`,
@@ -945,11 +947,10 @@ export async function findCotsLinks(fd: FormData): Promise<FabResult<string>> {
 }
 
 async function fillCotsLinks(designId: string | null): Promise<string> {
-  let q = db().from("fab_parts").select("*").eq("kind", "cots").eq("missing", false);
-  if (designId) q = q.eq("design_id", designId);
-  const { data, error } = await q;
-  if (error) throw error;
-  const lines = (data ?? []).map(toPart);
+  const lines = (await allRows<Record<string, unknown>>((from, to) => {
+    const q = db().from("fab_parts").select("*").eq("kind", "cots").eq("missing", false);
+    return (designId ? q.eq("design_id", designId) : q).order("id").range(from, to);
+  })).map(toPart);
   const todo = lines.map((p) => ({
     p,
     material: p.onshape_key && p.hardware && !p.material_locked && p.material_text === findProp(p.properties, "Material")
@@ -1725,12 +1726,21 @@ export async function saveSubsystems(list: string[], renames: [string, string][]
       .filter((s) => s && !seen.has(s.toLowerCase()) && seen.add(s.toLowerCase()));
     if (clean.length > 60) throw new Error("That's a lot of subsystems. Keep it under 60");
     await writeSubsystems(clean);
+    // Look up every old name before moving anything: with A to B and B to C (or a swap),
+    // the parts just moved to B would otherwise go on to C with the ones that were there.
+    const moves: { to: string; ids: string[] }[] = [];
     for (const [from, to] of renames) {
       const a = from.trim();
       const b = to.trim();
       if (!a || !b || a === b) continue;
-      const { error } = await db().from("fab_parts").update({ subsystem: b }).ilike("subsystem", likeExact(a));
-      if (error) throw error;
+      const parts = await allRows<{ id: string }>((lo, hi) => db().from("fab_parts").select("id").ilike("subsystem", likeExact(a)).order("id").range(lo, hi));
+      moves.push({ to: b, ids: parts.map((p) => p.id) });
+    }
+    for (const { to, ids } of moves) {
+      for (let i = 0; i < ids.length; i += 100) {
+        const { error } = await db().from("fab_parts").update({ subsystem: to }).in("id", ids.slice(i, i + 100));
+        if (error) throw error;
+      }
     }
   });
 }

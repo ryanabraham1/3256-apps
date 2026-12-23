@@ -25,8 +25,10 @@ export function phaseOf(text: string): Phase | null {
   return null;
 }
 
-// "- ", "* ", "• ", "☐ ", "[ ] ", "1. ", "a) " …
-const BULLET = /^\s*(?:[•◦▪▫‣⁃○●■□☐☑✓✔❑❏➢➤]+\s*|[-*>]+\s+|\[\s?[xX ]?\s?\]\s*|\(?\d{1,3}[.)]\s+|\(?[a-zA-Z][.)]\s+)/;
+// "- ", "* ", "• ", "☐ ", "[ ] ", "- [ ] ", "1. ", "a) " …
+const BULLET = /^\s*(?:[•◦▪▫‣⁃○●■□☐☑✓✔❑❏➢➤]+\s*|(?:[-*>]\s+)?\[\s?[xX ]?\s?\]\s*|[-*>]+\s+|\(?\d{1,3}[.)]\s+|\(?[a-zA-Z][.)]\s+)/;
+/** One pasted or typed check without its bullet, checkbox or number ("12.5V battery" keeps its 12.5). */
+export const withoutBullet = (line: string) => line.replace(/^\s*(?:(?:[-*•]\s*)?\[[ x]?\]|[-*•]|\d+[.)](?!\d))\s*/i, "");
 const CRITICAL = /(\(critical\)|\[critical\]|\bcritical\b:?|‼|!!|\*\*!|^!\s*|!\s*$)/i;
 
 export function parseChecklist(text: string, fallback: Phase = "pre_match"): ImportRow[] {

@@ -86,8 +86,15 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   const drain = useCallback(async () => {
     if (draining.current) return;
     draining.current = true;
+    // Every tab shares the queue, so only one sends it: the others wait their turn, then find it empty.
+    let release = () => {};
+    if (navigator.locks) {
+      const held = new Promise<void>((done) => { release = done; });
+      await new Promise<void>((mine) => void navigator.locks.request(KEY, () => { mine(); return held; }));
+    }
     try {
       let list = readOutbox();
+      setOutbox(list);
       while (list.length) {
         const e = list[0];
         // For when the action never answers: signed out, a server error, or a new version of the site is out.
@@ -122,6 +129,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       }
       router.refresh();
     } finally {
+      release();
       draining.current = false;
     }
   }, [router]);

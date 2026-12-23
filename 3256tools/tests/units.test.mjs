@@ -60,6 +60,15 @@ test('a thickness is shown as the size it is', () => {
   assert.equal(fmtExact(2.38125, 'mm'), '2.381 mm');
 });
 
+test('inches read with curly quotes from a phone, or two single quotes', () => {
+  reads('24”', 24);
+  reads('3 1/2“', 3.5);
+  reads('2’ 3”', 27);
+  reads("5''", 5);
+  reads("2' 3''", 27);
+  reads("2'", 24);
+});
+
 test('the in / mm switch keeps the length and rewrites the text', () => {
   const box = lengthIn(typedLength('1/8', 'in'), 'mm');
   assert.deepEqual([box.text, box.mm], ['3.175', 3.175]);

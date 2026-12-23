@@ -46,8 +46,9 @@ export async function refreshWorkSession(request: NextRequest) {
   // Log routes check upload-only device tokens or Google account access themselves.
   // Still refresh browser sessions here so log browsing keeps users signed in.
   // The Discord bot's endpoint checks Discord's request signature instead.
+  // The connectivity probe has nothing to protect: turning it away would look like no network.
   const routeHandlesAuth =
-    pathname === "/api/robot-logs" || pathname.startsWith("/api/robot-logs/") || pathname === "/api/discord";
+    pathname === "/api/robot-logs" || pathname.startsWith("/api/robot-logs/") || pathname === "/api/discord" || pathname === "/api/ping";
   if (
     !signedIn &&
     !routeHandlesAuth &&

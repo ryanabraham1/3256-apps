@@ -43,11 +43,11 @@ export function parseLength(raw: string, fallback: Units): number | null {
 }
 
 function parseLengthRaw(raw: string, fallback: Units): number | null {
-  let s = raw.trim().toLowerCase().replace(/[″]/g, '"').replace(/[′’]/g, "'");
+  let s = raw.trim().toLowerCase().replace(/[″”“]/g, '"').replace(/[′’]/g, "'");
   if (!s) return null;
 
   // feet (+ optional inches): 2' 3 1/2"  |  2ft 3in  |  2'
-  const ft = /^(\d+(?:\.\d+)?)\s*(?:'|ft|feet|foot)\s*(.*)$/.exec(s);
+  const ft = /^(\d+(?:\.\d+)?)\s*(?:'(?!')|ft|feet|foot)\s*(.*)$/.exec(s);
   if (ft) {
     const feet = Number(ft[1]);
     const rest = ft[2].replace(/(?:"|''|in|inch|inches)$/, "").replace(/^-/, "").trim();

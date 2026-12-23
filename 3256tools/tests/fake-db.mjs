@@ -83,6 +83,8 @@ export function fakeDb(tables, { fail = () => null } = {}) {
       insert: write('insert'), update: write('update'), delete: write('delete'),
       eq: filter((a, b) => a === b), neq: filter((a, b) => a !== b), is: filter((a, b) => (a ?? null) === b),
       in: filter((a, b) => b.includes(a)),
+      // no wildcards: only an escaped, exact name
+      ilike: filter((a, b) => a?.toLowerCase() === b.replace(/\\(.)/g, '$1').toLowerCase()),
       gte: filter((a, b) => Date.parse(a) >= Date.parse(b)), lt: filter((a, b) => Date.parse(a) < Date.parse(b)), lte: filter((a, b) => Date.parse(a) <= Date.parse(b)),
       order: set((column, o) => q.orders.push([column, o?.ascending !== false])),
       range: set((a, b) => Object.assign(q, { from: a, to: b })), limit: set((n) => { q.to = q.from + n - 1; }),
