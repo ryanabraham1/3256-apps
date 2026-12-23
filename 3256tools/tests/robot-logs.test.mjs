@@ -460,6 +460,13 @@ test("power findings match Mayhem: real brownout flag, quiet on a healthy batter
   assert.equal(titles.filter((t) => t === "Voltage below brownout level").length, 4);
 });
 
+test("a current logged twice, by the robot and as its NetworkTables copy, counts once", () => {
+  const { currentBreakdown } = load("lib/robot-logs/core/analysis.ts", {}, { Math, Number, Array, Map, Set, Object, JSON });
+  const samples = Array.from({ length: 101 }, (_, i) => ({ time: i * 0.02, value: 40 }));
+  const channels = ["/Intake/rollerSupplyCurrent", "NT:/Intake/rollerSupplyCurrent"].map((name) => ({ name, type: "double", samples }));
+  assert.deepEqual([...currentBreakdown({ name: "match", duration: 2, warnings: [], channels })].map((c) => c.channel), ["/Intake/rollerSupplyCurrent"]);
+});
+
 test("findings carry shared advice, a short summary and draws, like Mayhem's compact finding rows", () => {
   const { analyze, shortSignalName } = load("lib/robot-logs/core/analysis.ts", {}, { Math, Number, Array, Map, Set, Object, JSON });
   const series = (f) => Array.from({ length: 1001 }, (_, i) => ({ time: i * 0.02, value: f(i * 0.02) }));
