@@ -22,7 +22,7 @@
 // Everything renders from the persisted query cache, and the field image is
 // precached by the service worker — the whole tab works with zero wifi.
 
-import { formatTeam } from '@/lib/teamKey';
+import { formatTeam, isLetterTeam, parseTeamKey } from '@/lib/teamKey';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LocateFixed, Maximize2, Minimize2, Send, Users } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -430,6 +430,7 @@ function ManualTeamsEditor({
   onCancel,
   onUseSchedule,
   hasSchedule,
+  lettered,
 }: {
   initialRed: number[];
   initialBlue: number[];
@@ -437,15 +438,17 @@ function ManualTeamsEditor({
   onCancel: () => void;
   onUseSchedule: () => void;
   hasSchedule: boolean;
+  /** The event has robots like 254B, so phones need the letter keyboard. */
+  lettered: boolean;
 }): JSX.Element {
   const toText = (teams: number[]): string[] =>
-    [0, 1, 2].map((i) => (teams[i] ? String(teams[i]) : ''));
+    [0, 1, 2].map((i) => (teams[i] ? formatTeam(teams[i]) : ''));
   const [red, setRed] = useState<string[]>(() => toText(initialRed));
   const [blue, setBlue] = useState<string[]>(() => toText(initialBlue));
 
   const parse = (vals: string[]): number[] =>
     vals
-      .map((v) => Number(v))
+      .map((v) => parseTeamKey(v) ?? Number(v))
       .filter((n) => Number.isInteger(n) && n > 0);
 
   const inputCls =
@@ -469,10 +472,8 @@ function ManualTeamsEditor({
         {vals.map((v, i) => (
           <input
             key={i}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={999999}
+            type="text"
+            inputMode={lettered ? 'text' : 'numeric'}
             placeholder={`${label[0]}${i + 1}`}
             aria-label={`${label} ${i + 1}`}
             data-testid={`manual-team-${label.toLowerCase()}${i + 1}`}
@@ -668,6 +669,7 @@ export default function StrategyView({ eventKey }: StrategyViewProps): JSX.Eleme
       },
     [epaQ.data],
   );
+  const compLevel = match?.comp_level ?? null;
   const pred = useMemo(
     () =>
       predictMatch({
@@ -680,8 +682,9 @@ export default function StrategyView({ eventKey }: StrategyViewProps): JSX.Eleme
         fraction,
         playedMatches,
         bayes: epa,
+        elim: compLevel != null && compLevel !== 'qm',
       }),
-    [redTeams, blueTeams, agg, epa, fraction, playedMatches],
+    [redTeams, blueTeams, agg, epa, fraction, playedMatches, compLevel],
   );
 
   // Per-team raw reports for the rating means; pit facts per team.
@@ -733,8 +736,7 @@ export default function StrategyView({ eventKey }: StrategyViewProps): JSX.Eleme
   // Auto-routine underlays for the whiteboard, with a PER-TEAM auto-option
   // switcher (the same shape-clustered A/B/C groups the auto-routines card
   // shows). OUR teams' previews are recolored to their assigned robot color
-  // (overlay labels are team numbers) so the preview matches the squares/key;
-  // opponents keep the red-shade palette.
+  // so the preview matches the squares/key; opponents keep the red-shade palette.
   const [showAutos, setShowAutos] = useState(true);
   const [autoSel, setAutoSel] = useState<Record<number, number>>({});
   // Phase-independent so the Discord post can render the auto board from any
@@ -744,10 +746,10 @@ export default function StrategyView({ eventKey }: StrategyViewProps): JSX.Eleme
     [showAutos, redTeams, blueTeams, reports, pitByTeam],
   );
   const autoUnderlays = useMemo(() => {
-    const seedColor = new Map(robotSeeds.map((seed) => [seed.key, seed.color]));
+    const seedColor = new Map(robotSeeds.map((seed) => [seed.team, seed.color]));
     return autoTeamAutos.map((t) => {
       const o = overlayForAutoOption(t, autoSel[t.team] ?? t.defaultIdx);
-      return o.label && seedColor.has(o.label) ? { ...o, color: seedColor.get(o.label)! } : o;
+      return { ...o, color: seedColor.get(t.team) ?? o.color };
     });
   }, [autoTeamAutos, autoSel, robotSeeds]);
   const teamAutos = phase === 'auto' ? autoTeamAutos : [];
@@ -988,6 +990,7 @@ export default function StrategyView({ eventKey }: StrategyViewProps): JSX.Eleme
             initialRed={redTeams}
             initialBlue={blueTeams}
             hasSchedule={!!match}
+            lettered={allTeams.some((t) => isLetterTeam(t.team_number))}
             onApply={(teams) => applyManualTeams(teams)}
             onCancel={() => setEditingTeams(false)}
             onUseSchedule={() => applyManualTeams(null)}

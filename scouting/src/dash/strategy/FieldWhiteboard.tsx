@@ -756,9 +756,9 @@ export default function FieldWhiteboard({
               type="button"
               data-testid={`wb-color-${c.label.toLowerCase().replace(/\s+/g, '-')}`}
               aria-label={
-                i < 3 && robotSeeds?.[i] ? `Team ${robotSeeds[i].team} color` : c.label
+                i < 3 && robotSeeds?.[i] ? `Team ${formatTeam(robotSeeds[i].team)} color` : c.label
               }
-              title={i < 3 && robotSeeds?.[i] ? `Team ${robotSeeds[i].team}` : c.label}
+              title={i < 3 && robotSeeds?.[i] ? `Team ${formatTeam(robotSeeds[i].team)}` : c.label}
               aria-pressed={color === c.value}
               onClick={() => {
                 setColor(c.value);

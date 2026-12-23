@@ -123,7 +123,7 @@ export default function AutoRoutines(props: AutoRoutinesProps): JSX.Element {
     color: r.color,
     startPosition: r.startPosition,
     path: r.path,
-    label: String(r.teamNumber),
+    label: formatTeam(r.teamNumber),
   }));
 
   // 'all-heatmap': replace polyline overlays with a per-team density heatmap.

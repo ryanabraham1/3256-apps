@@ -377,19 +377,49 @@ export default function DraftBoardView(props: DraftBoardViewProps): JSX.Element 
     () => rankedRows.slice().sort((a, b) => a.teamNumber - b.teamNumber),
     [rankedRows],
   );
-  // Only teams ranked ABOVE us can have picked us (they pick before we would).
-  // When our rank is unknown we can't filter, so fall back to every other team.
-  // Always keep the currently-selected captain visible even if its rank shifts.
-  const pickedByCandidates = useMemo(
-    () =>
-      teamsByNumber.filter(
-        (r) => !r.isUs && (ourRank == null || r.blockedByRank || r.teamNumber === pickedBy),
-      ),
-    [teamsByNumber, ourRank, pickedBy],
-  );
-  // Getting picked counts as our alliance's first pick → list auto-switch.
-  const setPickedBy = (team: number | null): void =>
-    setState((s) => withAutoListSwitch(s, { ...s, pickedBy: team }));
+  // Only an alliance captain can have picked us, and only one above us when we
+  // captain an alliance ourselves. When our rank is unknown we can't filter, so
+  // fall back to every other team. Always keep the currently-selected captain.
+  const pickedByCandidates = useMemo(() => {
+    const ourRow = grid.findIndex((row) => row[0] === baseTeam);
+    const captains = new Set((ourRow >= 0 ? grid.slice(0, ourRow) : grid).map((row) => row[0]));
+    return teamsByNumber.filter(
+      (r) => !r.isUs && (ourRank == null || captains.has(r.teamNumber) || r.teamNumber === pickedBy),
+    );
+  }, [teamsByNumber, ourRank, pickedBy, grid, baseTeam]);
+  // Getting picked seats us on that captain's alliance, so later picks keep us
+  // there. It counts as our alliance's first pick → list auto-switch.
+  const setPickedBy = (team: number | null): void => {
+    if (team == null) {
+      const previous = history[history.length - 1];
+      if (previous && pickedBy != null && previous.pickedBy == null) {
+        undoDraft();
+        return;
+      }
+      const seat = ourAlliance >= 0 ? grid[ourAlliance].indexOf(baseTeam) : -1;
+      updateDraft(
+        seat > 0
+          ? setAllianceSeat(state, grid, ourAlliance, seat, null, baseTeam, tbaRankByTeam)
+          : { ...state, pickedBy: null },
+      );
+      return;
+    }
+    const row = grid.findIndex((r) => r[0] === team);
+    if (row < 0) {
+      updateDraft({ ...state, pickedBy: team });
+      return;
+    }
+    const seat = grid[row][1] == null ? 1 : grid[row][2] == null ? 2 : -1;
+    if (seat < 0) {
+      setDraftError(`Alliance ${row + 1} is full. Select another alliance or edit a seat.`);
+      return;
+    }
+    const onTheClock = turn < 16 && DRAFT_ORDER[turn] === row;
+    updateDraft({
+      ...setAllianceSeat(state, grid, row, seat, baseTeam, baseTeam, tbaRankByTeam),
+      draftTurn: onTheClock ? turn + 1 : turn,
+    });
+  };
 
   // Combined alliance stats: each deduped member contributes once. Auto uses the
   // exact same scouting-first/EPA-fallback value shown in that member's pool row.
@@ -444,7 +474,7 @@ export default function DraftBoardView(props: DraftBoardViewProps): JSX.Element 
     const q = search.trim().toLowerCase();
     if (!q) return rankedRows;
     return rankedRows.filter(
-      (r) => String(r.teamNumber).includes(q) || (r.nickname ?? '').toLowerCase().includes(q),
+      (r) => formatTeam(r.teamNumber).toLowerCase().includes(q) || (r.nickname ?? '').toLowerCase().includes(q),
     );
   }, [rankedRows, search]);
 
@@ -883,7 +913,7 @@ export default function DraftBoardView(props: DraftBoardViewProps): JSX.Element 
                       {removable ? (
                         <button
                           type="button"
-                          aria-label={`Remove ${r.teamNumber} from our alliance`}
+                          aria-label={`Remove ${formatTeam(r.teamNumber)} from our alliance`}
                           data-testid={`draft-ours-remove-${r.teamNumber}`}
                           onClick={() => toggle(r.teamNumber, 'ours')}
                           className="text-muted-foreground hover:text-foreground"

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Star, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { formatTeam } from '@/lib/teamKey';
+import { formatTeam, parseTeamKey } from '@/lib/teamKey';
 import { useBoard } from '@/dash/board/useBoard';
 import type { BoardEditor } from '@/dash/board/editor';
 import type { WidgetShape } from '@/dash/board/model';
@@ -45,21 +45,26 @@ function Seg<T extends string>({ value, options, onChange }: { value: T; options
   );
 }
 
+/** What was typed as a stored team number: "254b" -> 100254. */
+const typedTeam = (draft: string): number | null => parseTeamKey(draft) ?? (/^\d+$/.test(draft) ? Number(draft) || null : null);
+const cleanTeam = (v: string): string => v.replace(/[^0-9a-z]/gi, '').slice(0, 6);
+
 function TeamField({ value, onChange, allowBase = true }: { value: unknown; onChange: (v: number | 'base') => void; allowBase?: boolean }): JSX.Element {
-  const [draft, setDraft] = useState(value === 'base' || value === 'all' ? '' : String(value ?? ''));
-  useEffect(() => setDraft(value === 'base' || value === 'all' ? '' : String(value ?? '')), [value]);
+  const shown = value == null || value === 'base' || value === 'all' ? '' : formatTeam(Number(value));
+  const [draft, setDraft] = useState(shown);
+  useEffect(() => setDraft(shown), [shown]);
   const commit = (): void => {
-    const n = Number(draft);
-    if (Number.isInteger(n) && n > 0) onChange(n);
+    const n = typedTeam(draft);
+    if (n != null) onChange(n);
   };
   return (
     <div className="flex gap-1.5">
       <input
         className={FIELD}
-        inputMode="numeric"
+        autoCapitalize="characters"
         placeholder={value === 'base' ? 'Our team' : value === 'all' ? 'All teams' : 'Team #'}
         value={draft}
-        onChange={(e) => setDraft(e.target.value.replace(/\D/g, '').slice(0, 5))}
+        onChange={(e) => setDraft(cleanTeam(e.target.value))}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') commit();
@@ -85,8 +90,8 @@ function TeamsField({ value, onChange, max = 8 }: { value: unknown; onChange: (t
   const teams = Array.isArray(value) ? (value as number[]) : [];
   const [draft, setDraft] = useState('');
   const add = (): void => {
-    const n = Number(draft);
-    if (Number.isInteger(n) && n > 0 && !teams.includes(n) && teams.length < max) onChange([...teams, n]);
+    const n = typedTeam(draft);
+    if (n != null && !teams.includes(n) && teams.length < max) onChange([...teams, n]);
     setDraft('');
   };
   return (
@@ -104,10 +109,10 @@ function TeamsField({ value, onChange, max = 8 }: { value: unknown; onChange: (t
       {teams.length < max && (
         <input
           className={FIELD}
-          inputMode="numeric"
+          autoCapitalize="characters"
           placeholder="Add team #, Enter"
           value={draft}
-          onChange={(e) => setDraft(e.target.value.replace(/\D/g, '').slice(0, 5))}
+          onChange={(e) => setDraft(cleanTeam(e.target.value))}
           onKeyDown={(e) => {
             if (e.key === 'Enter') add();
           }}
@@ -180,7 +185,7 @@ function MatchPicker({ value, team, onChange, extra }: { value: unknown; team: n
                 onClick={() => setScope(s)}
                 className={cn('rounded-md px-2 py-1.5', scope === s ? 'bg-white/10 text-foreground' : 'hover:bg-white/5')}
               >
-                {s === 'team' ? (team === data.baseTeam ? 'Ours' : team) : 'All'}
+                {s === 'team' ? (team === data.baseTeam ? 'Ours' : formatTeam(team)) : 'All'}
               </button>
             ))}
           </div>

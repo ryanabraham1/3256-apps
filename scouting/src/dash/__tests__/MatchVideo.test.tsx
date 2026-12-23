@@ -59,6 +59,22 @@ describe('MatchVideo', () => {
     expect(frame.src).toContain('https://www.youtube.com/embed/dQw4w9WgXcQ');
   });
 
+  it('starts at the time in a TBA video key and still enables the JS API', async () => {
+    // TBA appends the start time to the key of a video cut from a longer stream.
+    tbaGetOptionalMock.mockResolvedValue({ videos: [{ type: 'youtube', key: 'dQw4w9WgXcQ?t=5025' }] });
+    const { getByTestId } = renderWithClient(
+      <MatchVideo matchKey="2026casnv_qm1" onTimeMs={vi.fn()} />,
+    );
+    await waitFor(() => expect(getByTestId('match-video-frame')).toBeTruthy());
+    const src = new URL((getByTestId('match-video-frame') as HTMLIFrameElement).src);
+    expect(src.pathname).toBe('/embed/dQw4w9WgXcQ');
+    expect(src.searchParams.get('enablejsapi')).toBe('1');
+    expect(src.searchParams.get('start')).toBe('5025');
+    expect(getByTestId('match-video-yt-link').getAttribute('href')).toBe(
+      'https://youtu.be/dQw4w9WgXcQ?t=5025',
+    );
+  });
+
   it('still renders the embed gracefully when the YT API never loads', async () => {
     // jsdom has no window.YT — the player never attaches, but the iframe and the
     // surrounding UI must render fine (no playhead, no throw).

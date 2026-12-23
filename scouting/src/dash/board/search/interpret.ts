@@ -4,7 +4,7 @@
 // ranked, insertable results. Pure and synchronous (runs on every keystroke
 // against event data already in the query cache, so it works offline).
 // Plan: docs/plans/ryans-board/README.md §11.
-import { formatTeam } from '@/lib/teamKey';
+import { formatTeam, parseTeamKey } from '@/lib/teamKey';
 import type { MatchRow } from '@/dash/useEventData';
 import { METRICS, isPlayed, lastPlayedMatch, nextMatchOf, teamMatches, teamsOf, type MetricKey } from '@/dash/board/widgets/data';
 import type { WidgetConfig, WidgetKind } from '@/dash/board/widgets/registry';
@@ -218,7 +218,13 @@ export function interpret(query: string, ctx: SearchContext): Interpretation {
         qualities.push(1);
         continue;
       }
-      if (idx.teamSet.has(n)) {
+      // "254b" was split into 254 + b: an offseason second robot at this event.
+      const lettered = next && /^[a-z]$/.test(next) ? parseTeamKey(t + next) : null;
+      if (lettered != null && idx.teamSet.has(lettered)) {
+        addTeam(lettered);
+        qualities.push(1);
+        i += 1;
+      } else if (idx.teamSet.has(n)) {
         addTeam(n);
         qualities.push(1);
       } else {
@@ -361,7 +367,7 @@ export function search(query: string, ctx: SearchContext): { interpretation: Int
     return {
       key: `schedule:${t}`,
       kind: 'schedule',
-      title: `${t} matches · last, next and full schedule`,
+      title: `${formatTeam(t)} matches · last, next and full schedule`,
       subtitle: `${played} played · ${ms.length - played} upcoming`,
       score,
       group: 'team',
@@ -378,7 +384,7 @@ export function search(query: string, ctx: SearchContext): { interpretation: Int
     add({
       key: `watch:${t}`,
       kind: 'watch',
-      title: (ctx.watchlist ?? []).includes(t) ? `Remove ${t} from watchlist` : `Add ${t} to watchlist`,
+      title: (ctx.watchlist ?? []).includes(t) ? `Remove ${formatTeam(t)} from watchlist` : `Add ${formatTeam(t)} to watchlist`,
       score: score - 0.3,
       group: 'actions',
       action: { type: 'watch', team: t },
@@ -455,8 +461,8 @@ export function search(query: string, ctx: SearchContext): { interpretation: Int
     const t = T[0];
     const last = lastPlayedMatch(ctx.matches, t);
     const next = nextMatchOf(ctx.matches, t);
-    if (I.has('last') && last) add(matchResult(last, base + 0.3, `${t} last match ${shortLabel(last)}`, 'best'));
-    else if (I.has('next') && next) add(matchResult(next, base + 0.3, `${t} next match ${shortLabel(next)}`, 'best'));
+    if (I.has('last') && last) add(matchResult(last, base + 0.3, `${formatTeam(t)} last match ${shortLabel(last)}`, 'best'));
+    else if (I.has('next') && next) add(matchResult(next, base + 0.3, `${formatTeam(t)} next match ${shortLabel(next)}`, 'best'));
     else if (I.has('last') || I.has('next') || I.has('schedule') || it.matchWord) add(scheduleResult(t, base + 0.3));
     else if (I.has('history') || it.metric === 'bsr') {
       add({
@@ -473,11 +479,11 @@ export function search(query: string, ctx: SearchContext): { interpretation: Int
       add({
         key: `teamMetric:${t}:${it.metric}`,
         kind: 'teamMetric',
-        title: `${t} · ${label}`,
+        title: `${formatTeam(t)} · ${label}`,
         subtitle: 'Live stat tile',
         score: base + 0.3,
         group: 'best',
-        widget: { kind: 'stat', config: { expr: `${t}.${it.metric}`, label: `${t} · ${label}` } },
+        widget: { kind: 'stat', config: { expr: `${t}.${it.metric}`, label: `${formatTeam(t)} · ${label}` } },
       });
     } else add(teamResult(t, base + 0.3, 'best'));
     teamSection(t, base);
@@ -486,11 +492,11 @@ export function search(query: string, ctx: SearchContext): { interpretation: Int
       add({
         key: `teamMetric:${t}:${m}`,
         kind: 'teamMetric',
-        title: `${t} · ${label}`,
+        title: `${formatTeam(t)} · ${label}`,
         subtitle: 'Live stat tile',
         score: base + 0.1 - i * 0.02,
         group: 'team',
-        widget: { kind: 'stat', config: { expr: `${t}.${m}`, label: `${t} · ${label}` } },
+        widget: { kind: 'stat', config: { expr: `${t}.${m}`, label: `${formatTeam(t)} · ${label}` } },
       });
     }
   } else if (it.matches.length) {
@@ -519,7 +525,7 @@ export function search(query: string, ctx: SearchContext): { interpretation: Int
   } else if (I.has('schedule')) {
     add(scheduleResult(ctx.baseTeam, base + 0.2));
   } else if (I.has('history')) {
-    add({ key: `epaHistory:${ctx.baseTeam}`, kind: 'epaHistory', title: `${ctx.baseTeam} · BSR history`, score: base + 0.2, group: 'widgets', widget: { kind: 'epaHistory', config: { teams: [ctx.baseTeam] } } });
+    add({ key: `epaHistory:${ctx.baseTeam}`, kind: 'epaHistory', title: `${formatTeam(ctx.baseTeam)} · BSR history`, score: base + 0.2, group: 'widgets', widget: { kind: 'epaHistory', config: { teams: [ctx.baseTeam] } } });
   } else if (I.has('compare')) {
     add({ key: 'compare:', kind: 'compare', title: 'Compare teams', subtitle: 'Add teams in the widget settings', score: base + 0.2, group: 'widgets', widget: { kind: 'compare', config: { teams: [], metrics: COMPARE_METRICS } } });
   }

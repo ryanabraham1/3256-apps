@@ -10,7 +10,7 @@
 // buttons. JSON/CSV export via exportDash. Dark theme, shadcn primitives, 44px
 // min touch targets.
 
-import { formatTeam } from '@/lib/teamKey';
+import { formatTeam, isLetterTeam, parseTeamKey } from '@/lib/teamKey';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, GripVertical, Printer } from 'lucide-react';
 import {
@@ -151,15 +151,15 @@ export function validateAddTeam(
   existing: ReadonlySet<number>,
   eventTeams: ReadonlySet<number>,
 ): AddTeamValidation {
-  const n = Number(raw.trim());
-  if (!Number.isInteger(n) || n <= 0) {
+  const n = parseTeamKey(raw);
+  if (n == null) {
     return { ok: false, reason: 'Enter a valid team number.' };
   }
   if (existing.has(n)) {
-    return { ok: false, reason: `Team ${n} is already on this list.` };
+    return { ok: false, reason: `Team ${formatTeam(n)} is already on this list.` };
   }
   if (eventTeams.size > 0 && !eventTeams.has(n)) {
-    return { ok: false, reason: `Team ${n} is not competing at this event.` };
+    return { ok: false, reason: `Team ${formatTeam(n)} is not competing at this event.` };
   }
   return { ok: true, teamNumber: n };
 }
@@ -1066,8 +1066,9 @@ export default function PicklistView(props: PicklistViewProps): JSX.Element {
 
             {/* Add a team (to the active list). */}
             <Input
-              type="number"
-              inputMode="numeric"
+              type="text"
+              // Phones keep the number pad unless a lettered robot (254B) is here.
+              inputMode={teamNumbers.some(isLetterTeam) ? 'text' : 'numeric'}
               data-testid="pick-add-input"
               value={addValue}
               disabled={!editable}

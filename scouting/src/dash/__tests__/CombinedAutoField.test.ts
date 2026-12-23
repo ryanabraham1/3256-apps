@@ -35,6 +35,11 @@ describe('pit auto matchup fallback', () => {
     ]);
   });
 
+  it('labels a lettered second robot by its printed number', () => {
+    const pits = new Map([[100254, { ...pitWithAuto(0.8), teamNumber: 100254 }]]);
+    expect(overlayForAutoOption(matchupTeamAutos([], [100254], [], pits)[0], 0).label).toBe('254B');
+  });
+
   it('keeps a right-side pit drawing unchanged for a blue matchup', () => {
     const pits = new Map([[254, pitWithAuto(0.8)]]);
     const autos = matchupTeamAutos([], [254], [], pits);

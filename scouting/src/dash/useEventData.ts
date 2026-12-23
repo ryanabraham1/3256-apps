@@ -12,7 +12,7 @@ import {
   type Match13Team,
 } from '@/dash/proxies';
 import { queryClient } from '@/lib/queryPersist';
-import { computeLocalEpaComponents } from '@/dash/localEpa';
+import { computeLocalEpaComponents, rescaleComponents } from '@/dash/localEpa';
 import { bayesTeamSeason, type BayesCal } from '@/dash/bayesEpaRows';
 import { loadEpaPriors } from '@/dash/epaPriors';
 import type { PriorZ } from '@/dash/bayesEpa';
@@ -657,11 +657,7 @@ function localSeasonResult(
   let components: LocalEpaComponents | null = null;
   if (epa != null) {
     const c = computeLocalEpaComponents(localRows, { recencyBoost: EPA_RECENCY_BOOST }).get(team);
-    const total = c ? c.auto + c.teleop + c.endgame : 0;
-    if (c && total > 0) {
-      const k = epa / total;
-      components = { auto: c.auto * k, teleop: c.teleop * k, endgame: c.endgame * k };
-    }
+    components = c ? rescaleComponents(c, epa) : null;
   }
   return {
     epa,

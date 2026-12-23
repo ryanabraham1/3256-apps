@@ -13,6 +13,10 @@ describe('evalStat', () => {
     expect(evalStat('1678.epa / 2 + 1', resolve)).toBeCloseTo(45.1, 5);
     expect(evalStat('-3256.bsr', resolve)).toBeCloseTo(-71.4, 5);
   });
+  it('reads a lettered second robot by its printed number', () => {
+    const lettered = (team: number | 'our'): number | null => (team === 100254 ? 40 : team === 254 ? 90 : null);
+    expect(evalStat('254B.bsr - 254.bsr', lettered)).toBeCloseTo(-50, 5);
+  });
   it('returns null for unknown metrics, missing values, junk and division by zero', () => {
     expect(evalStat('1678.flying', resolve)).toBeNull();
     expect(evalStat('9999.bsr', resolve)).toBeNull();

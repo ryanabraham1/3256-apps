@@ -20,7 +20,7 @@ import {
   type PredictInput,
   type TeamPrediction,
 } from '@/dash/predict';
-import { parseRebuiltBreakdown } from '@/dash/localEpa';
+import { parseRebuiltBreakdown, rescaleComponents } from '@/dash/localEpa';
 import { SCORING } from '@/scoring';
 
 /**
@@ -452,5 +452,25 @@ describe('parseRebuiltBreakdown (2026 REBUILT score_breakdown)', () => {
         score_breakdown: { red: { autoFuelPoints: 18, teleopFuelPoints: 71 }, blue: alliance({}) },
       }),
     ).toBeNull();
+  });
+});
+
+describe('rescaleComponents', () => {
+  it('scales the split to the shown EPA', () => {
+    expect(rescaleComponents({ auto: 5, teleop: 12, endgame: 3 }, 40)).toEqual({
+      auto: 10,
+      teleop: 24,
+      endgame: 6,
+    });
+  });
+
+  it('never shows a component above the whole EPA when another stream is negative', () => {
+    // Unclipped, k = 8 / 1 would show teleop -24, auto -8 and endgame 40 for an 8-point robot.
+    expect(rescaleComponents({ auto: -1, teleop: -3, endgame: 5 }, 8)).toEqual({
+      auto: 0,
+      teleop: 0,
+      endgame: 8,
+    });
+    expect(rescaleComponents({ auto: -1, teleop: 0, endgame: 0 }, 8)).toBeNull();
   });
 });

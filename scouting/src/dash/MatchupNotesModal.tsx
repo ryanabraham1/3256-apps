@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Sheet } from '@/components/ui/Sheet';
 import { TeamLink } from '@/components/ui/TeamLink';
 import { Button } from '@/components/ui/button';
+import { formatTeam } from '@/lib/teamKey';
 import { saveTeamStrategyNote } from '@/dash/matchupNotesClient';
 
 export interface MatchupNotesModalProps {
@@ -126,7 +127,7 @@ export default function MatchupNotesModal({
           data-testid="matchup-notes-textarea"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={`Strategy for team ${frozen.targetTeam}…`}
+          placeholder={`Strategy for team ${formatTeam(frozen.targetTeam)}…`}
           className="min-h-[200px] flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         />
         {theirs != null && !untouched ? (
