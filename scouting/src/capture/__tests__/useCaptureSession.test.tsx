@@ -683,6 +683,17 @@ describe('adjustIntervalsTotal (Review duration-edit interval re-fit)', () => {
     expect(out).toEqual([iv(0, 5000), iv(20000, 29000)]);
   });
 
+  it('grows backwards from the end of the phase instead of running past it', () => {
+    // Past 140 s the upload is clamped, which would break duration == Σ intervals.
+    expect(adjustIntervalsTotal([iv(0, 5000), iv(130000, 138000)], 20000)).toEqual([
+      iv(0, 5000),
+      iv(125000, 140000),
+    ]);
+    expect(
+      adjustIntervalsTotal([{ startMs: 12000, endMs: 19000, phase: 'auto' }], 10000),
+    ).toEqual([{ startMs: 10000, endMs: 20000, phase: 'auto' }]);
+  });
+
   it('shrinks from the end (popping emptied intervals) when smaller', () => {
     const out = adjustIntervalsTotal([iv(0, 5000), iv(20000, 25000)], 3000);
     // 10000 → 3000: the last interval (5000) is fully consumed and dropped,

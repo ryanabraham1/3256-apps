@@ -10,7 +10,8 @@
 //     backwards, one ms at a time once close, until the rounded total lands;
 //   - increase → ONE synthetic burst is appended at the end of the latest
 //     window that already has shooting (or the group's last window), sized so
-//     the rounded total lands exactly on the target.
+//     the rounded total lands exactly on the target. What won't fit there at
+//     MAX_RATE spills into the group's other windows, latest first.
 // Pure. The rounded total is verified against the SAME integer math the
 // aggregates use, so preview, local storage and the server RPC all agree.
 import {
@@ -75,12 +76,27 @@ export function adjustFuelTotal(
 }
 
 function raiseTo(out: FuelBurst[], windows: readonly MatchWindow[], goal: number): FuelBurst[] {
-  const delta = goal - groupFuelTotal(out, windows);
   // Latest window that already has shooting keeps the correction near the real
   // activity; an empty group lands the burst in its final window.
   const window =
     [...windows].reverse().find((w) => out.some((b) => b.window === w)) ??
     windows[windows.length - 1];
+  for (const w of [window, ...[...windows].reverse().filter((other) => other !== window)]) {
+    const delta = goal - groupFuelTotal(out, windows);
+    if (delta <= 0) break;
+    addBurst(out, windows, w, goal, delta);
+  }
+  return out;
+}
+
+/** Append one burst to `window` worth `delta` balls, or as many as fit there. */
+function addBurst(
+  out: FuelBurst[],
+  windows: readonly MatchWindow[],
+  window: MatchWindow,
+  goal: number,
+  delta: number,
+): void {
   const bounds = windowBounds(window);
   const spanMs = bounds.end - bounds.start;
   // Whole seconds at ≤ MAX_RATE so `rate × duration` is a clean integer; fall
@@ -100,7 +116,6 @@ function raiseTo(out: FuelBurst[], windows: readonly MatchWindow[], goal: number
     if (total === goal) break;
     synthetic.rate = Math.min(MAX_RATE, Math.max(0, synthetic.rate + (total < goal ? 1e-6 : -1e-6)));
   }
-  return out;
 }
 
 function lowerTo(out: FuelBurst[], windows: readonly MatchWindow[], goal: number): FuelBurst[] {
