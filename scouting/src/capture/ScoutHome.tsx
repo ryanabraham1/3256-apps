@@ -88,7 +88,7 @@ export function normalizeManualMatchKey(raw: string, eventKey: string): string {
       `^${escapedEvent}_(?:qm[1-9]\\d*|qf[1-9]\\d*m[1-9]\\d*|sf[1-9]\\d*m[1-9]\\d*|f[1-9]\\d*m[1-9]\\d*)$`,
       'i',
     ).test(trimmed)
-      ? trimmed
+      ? trimmed.toLowerCase()
       : '';
   }
   // Strip a leading level token ("q"/"qm") then take the trailing number.
@@ -404,7 +404,8 @@ export default function ScoutHome() {
       // Local-first: show cached assignments immediately so an offline reload
       // still surfaces the schedule (CachedAssignment carries an extra `id`
       // field on top of AssignmentRow — the rest of the shape matches).
-      const cached = await getCachedAssignments(scoutId);
+      // An unreadable cache (IndexedDB blocked) must still reach the network read.
+      const cached = await getCachedAssignments(scoutId).catch((): CachedAssignment[] => []);
       const cachedForEvent = cached.filter((row) => row.event_key === ev);
       if (!cancelled && cachedForEvent.length) {
         setAssignments(cachedForEvent as AssignmentRow[]);

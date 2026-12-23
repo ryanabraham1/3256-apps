@@ -30,6 +30,7 @@ vi.mock('@/lib/supabase', () => ({
 }));
 
 import { supabase } from '@/lib/supabase';
+import { isNetworkFailure, isSharedOutage } from '@/sync/classifyError';
 import {
   cleanupPitPhotoTombstones,
   uploadPitPhoto,
@@ -102,6 +103,15 @@ describe('uploadPitPhoto', () => {
     const thrown = await uploadPitPhoto('2026casj', 254, 'p1', new Blob(['x'])).catch((e) => e);
     expect((thrown as { status?: number }).status).toBeUndefined();
     expect((thrown as Error).message).toMatch(/Failed to fetch/);
+    expect(isNetworkFailure(thrown)).toBe(true);
+  });
+
+  it('does not read its own "upload failed" wording as a dropped connection', async () => {
+    // Status-less, but not a transport gap (storage-js StorageUnknownError).
+    uploadMock.mockResolvedValue({ data: null, error: { message: 'Unexpected end of JSON input' } });
+    const thrown = await uploadPitPhoto('2026casj', 254, 'p1', new Blob(['x'])).catch((e) => e);
+    expect(isNetworkFailure(thrown)).toBe(false);
+    expect(isSharedOutage(thrown)).toBe(false);
   });
 });
 

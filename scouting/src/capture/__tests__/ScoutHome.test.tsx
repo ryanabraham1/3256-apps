@@ -228,6 +228,8 @@ describe('normalizeManualMatchKey (BUG-1)', () => {
   it('accepts active-event full keys and rejects cross-event targets', () => {
     expect(normalizeManualMatchKey('2026txhou1_qm10', ev)).toBe('2026txhou1_qm10');
     expect(normalizeManualMatchKey('2026txhou1_sf3m1', ev)).toBe('2026txhou1_sf3m1');
+    // Match keys are stored lowercase, so a capitalized one must not be kept as typed.
+    expect(normalizeManualMatchKey('2026TXHOU1_QM10', ev)).toBe('2026txhou1_qm10');
     expect(normalizeManualMatchKey('2026casnv_qm10', ev)).toBe('');
     expect(normalizeManualMatchKey('2026txhou1_unknown', ev)).toBe('');
   });
@@ -335,6 +337,18 @@ describe('ScoutHome', () => {
 
     await waitFor(() => expect(screen.getAllByTestId('scout-assignment')).toHaveLength(1));
     expect((await db.cachedAssignments.get('cached-old-qm5'))?.scout_id).toBe('scout-old');
+  });
+
+  it('loads assignments from the network when the local cache cannot be read', async () => {
+    const where = vi.spyOn(db.cachedAssignments, 'where').mockImplementation(() => {
+      throw new Error('IndexedDB unavailable');
+    });
+    try {
+      renderHome();
+      await waitFor(() => expect(screen.getAllByTestId('scout-assignment')).toHaveLength(1));
+    } finally {
+      where.mockRestore();
+    }
   });
 
   it('authoritatively clears cached assignments when the whole live event is empty', async () => {

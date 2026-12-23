@@ -107,6 +107,7 @@ describe('isSharedOutage (only these may open the cross-outbox circuit)', () => 
   it('matches network gaps, 408/429, 5xx and connection-class SQLSTATEs', () => {
     expect(isSharedOutage(new TypeError('Failed to fetch'))).toBe(true);
     expect(isSharedOutage({ message: 'TypeError: Failed to fetch', code: '' })).toBe(true);
+    expect(isSharedOutage({ message: 'TypeError: Load failed', code: '' })).toBe(true);
     expect(isSharedOutage({ status: 503, message: 'unavailable' })).toBe(true);
     expect(isSharedOutage({ status: 429, message: 'slow down' })).toBe(true);
     expect(isSharedOutage({ code: '503', message: 'gateway' })).toBe(true);

@@ -73,12 +73,14 @@ Deno.serve(async (req) => {
     });
   }
 
-  let payload: Record<string, unknown>;
+  let payload: Record<string, unknown> | null;
   try {
     payload = JSON.parse(await req.text());
   } catch {
     return ok({ ok: true, note: "non-JSON body ignored" });
   }
+  // JSON.parse also accepts a bare `null`, which has no properties to read.
+  if (!payload) return ok({ ok: true, note: "empty body ignored" });
 
   const eventKey = asString(payload.eventKey);
   if (!eventKey) {
