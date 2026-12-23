@@ -2,14 +2,11 @@ import ExcelJS from "exceljs";
 import { requireLead, scopedGroup } from "@/lib/auth";
 import { getAttendanceExportData } from "@/lib/db";
 import { pacificDateKey } from "@/lib/format";
+import { PURPLE, styleSheet } from "@/lib/style-sheet";
 import { groupBy, tally } from "@/lib/tally";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const PURPLE = "6B3FD4";
-const PALE_PURPLE = "EEE9FB";
-const WHITE = "FFFFFF";
 
 // Made once: the export formats two dates per attendance row, and building a formatter is slow.
 const pacificDateTime = new Intl.DateTimeFormat("en-US", {
@@ -34,28 +31,6 @@ function pacificExcelDate(value: string) {
     Number(byType.minute),
     Number(byType.second),
   ));
-}
-
-function styleSheet(sheet: ExcelJS.Worksheet, widths: number[]) {
-  sheet.views = [{ state: "frozen", ySplit: 1 }];
-  sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: widths.length } };
-  sheet.getRow(1).height = 24;
-  sheet.getRow(1).eachCell((cell) => {
-    cell.font = { bold: true, color: { argb: WHITE } };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: PURPLE } };
-    cell.alignment = { vertical: "middle" };
-  });
-  widths.forEach((width, index) => {
-    sheet.getColumn(index + 1).width = width;
-  });
-  sheet.eachRow((row, rowNumber) => {
-    if (rowNumber > 1 && rowNumber % 2 === 1) {
-      row.eachCell((cell) => {
-        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: PALE_PURPLE } };
-      });
-    }
-    row.alignment = { vertical: "top" };
-  });
 }
 
 export async function GET() {
