@@ -196,25 +196,16 @@ export function computeHealth(
 
   // Last known voltage: whichever of beak / usage-after / charge-resting is newest
   let lastVoltage: HealthSummary["lastVoltage"] = null;
+  const read = (v: unknown, at: string, source: "beak" | "usage" | "charge") => {
+    if (typeof v === "number" && (!lastVoltage || Date.parse(at) > Date.parse(lastVoltage.at))) lastVoltage = { v, at, source };
+  };
   for (const e of sorted) {
-    if (e.type === "beak_test") {
-      const d = e.data as unknown as BeakTestData;
-      if (typeof d.voltage === "number") {
-        lastVoltage = { v: d.voltage, at: e.occurred_at, source: "beak" };
-        break;
-      }
-    } else if (e.type === "usage") {
-      const d = e.data as unknown as UsageData;
-      if (typeof d.voltage_after === "number") {
-        lastVoltage = { v: d.voltage_after, at: e.occurred_at, source: "usage" };
-        break;
-      }
-    } else if (e.type === "charge") {
+    if (e.type === "beak_test") read((e.data as unknown as BeakTestData).voltage, e.occurred_at, "beak");
+    else if (e.type === "usage") read((e.data as unknown as UsageData).voltage_after, e.occurred_at, "usage");
+    else if (e.type === "charge") {
+      // a charge is logged at its start, but this is read when it comes off the charger
       const d = e.data as unknown as ChargeData;
-      if (typeof d.resting_voltage_after === "number") {
-        lastVoltage = { v: d.resting_voltage_after, at: e.occurred_at, source: "charge" };
-        break;
-      }
+      read(d.resting_voltage_after, d.ended_at ?? e.occurred_at, "charge");
     }
   }
 

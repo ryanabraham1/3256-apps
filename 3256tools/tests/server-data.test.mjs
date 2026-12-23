@@ -104,3 +104,18 @@ test('log filters cover whole Pacific days', async () => {
     assert.equal((await ids({ from: 'nonsense', to: 'nonsense' })).length, 4);
   }
 });
+
+test('Work reads every robot issue, and leaves them out when they cannot be read', async () => {
+  const user = { memberId: 'me' };
+  const work = (fail) => {
+    const db = fakeDb({ pit_problems: ties(1500, { occurred_at: same }), pit_events: [], work_items: [], work_events: [], work_receipts: [], work_access: [] }, { fail });
+    db.rpc = async () => ({ data: null, error: null });
+    return loadApp('lib/work-data.ts', { 'server-only': {}, './supabase': { supabaseAdmin: () => db }, './work-auth': { getWorkUser: async () => null } }).getWork(user);
+  };
+  complete((await work()).problems, 1500);
+  const failing = (code) => ({ table }) => (table === 'pit_problems' ? { code, message: 'no' } : null);
+  const down = await work(failing('57014'));
+  assert.equal(down.error, undefined);
+  assert.equal(down.problems, undefined);
+  assert.equal((await work(failing('PGRST205'))).problems.length, 0);
+});
