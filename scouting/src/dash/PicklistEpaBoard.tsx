@@ -140,7 +140,7 @@ export default function PicklistEpaBoard(props: PicklistEpaBoardProps): JSX.Elem
             className="max-h-[24rem] overflow-y-auto"
             role="list"
           >
-            {rows.filter(r => !compact || (!inListTeams.has(r.teamNumber) && `${r.teamNumber} ${r.nickname ?? ''}`.toLowerCase().includes(search.toLowerCase()))).map((r, i) => {
+            {rows.filter(r => !compact || (!inListTeams.has(r.teamNumber) && `${formatTeam(r.teamNumber)} ${r.nickname ?? ''}`.toLowerCase().includes(search.toLowerCase()))).map((r, i) => {
               const rank = i + 1;
               // Tier-tinted strength bar: top 3 brand, next 5 energy, rest muted.
               const tier = rank <= 3 ? 'top' : rank <= 8 ? 'mid' : 'low';

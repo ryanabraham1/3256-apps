@@ -78,6 +78,8 @@ vi.mock('@/dash/strategy/useTeamEpaTrends', () => ({
 }));
 
 
+let teamAutosFixture: { team: number; defaultIdx: number; groups: unknown[] }[] = [];
+
 // --- stub the combined auto field to keep this focused on strategy rendering ---
 vi.mock('@/dash/CombinedAutoField', () => ({
   default: (props: { redTeams: number[]; blueTeams: number[] }) => (
@@ -87,8 +89,13 @@ vi.mock('@/dash/CombinedAutoField', () => ({
       data-blue={props.blueTeams.join(',')}
     />
   ),
-  matchupTeamAutos: () => [],
-  overlayForAutoOption: () => ({ color: '#fff', startPosition: null, path: null }),
+  matchupTeamAutos: () => teamAutosFixture,
+  overlayForAutoOption: (t: { team: number }) => ({
+    color: '#fff',
+    startPosition: { x: 0.2, y: 0.2 },
+    path: null,
+    label: formatTeam(t.team),
+  }),
 }));
 
 const postStrategyToDiscordMock = vi.fn();
@@ -99,6 +106,8 @@ vi.mock('@/dash/strategy/discordPost', async (importOriginal) => ({
 
 import StrategyView from '@/dash/strategy/StrategyView';
 import { saveStrategyCanvas } from '@/dash/strategy/strategyCanvasClient';
+import { ROBOT_COLORS } from '@/dash/strategy/strokes';
+import { formatTeam } from '@/lib/teamKey';
 
 // The jsdom-compat shim lacks a full localStorage — install an in-memory one
 // (same pattern as RankingView.test.tsx) for the manual-teams persistence.
@@ -714,6 +723,64 @@ describe('StrategyView', () => {
     await waitFor(() => expect(events).toEqual(['save started', 'saved', 'posted']));
   });
 
+  it('draws a lettered partner’s auto in that robot’s color', () => {
+    setupHappyPath(true);
+    localStorage.setItem(
+      'strategy_manual_teams:2026evt',
+      JSON.stringify({ red: [OUR_TEAM, 100254, 222], blue: [] }),
+    );
+    teamAutosFixture = [{ team: 100254, defaultIdx: 0, groups: [{}] }];
+    try {
+      const { getByTestId } = render(<StrategyView eventKey="2026evt" />);
+      expect(getByTestId('wb-underlay-254B').innerHTML).toContain(ROBOT_COLORS[1]);
+    } finally {
+      teamAutosFixture = [];
+      localStorage.clear();
+    }
+  });
+
+  it('takes a lettered team by its printed number in a manual lineup', () => {
+    setupHappyPath(true);
+    try {
+      const { getByTestId } = render(<StrategyView eventKey="2026evt" />);
+      fireEvent.click(getByTestId('dash-strategy-edit-teams'));
+      fireEvent.change(getByTestId('manual-team-red2'), { target: { value: '254B' } });
+      fireEvent.click(getByTestId('manual-teams-apply'));
+      expect(getByTestId('dash-strategy-matchup-red').textContent).toContain('254B');
+      fireEvent.click(getByTestId('dash-strategy-edit-teams'));
+      expect((getByTestId('manual-team-red2') as HTMLInputElement).value).toBe('254B');
+    } finally {
+      localStorage.clear();
+    }
+  });
+
+  it('uses playoff noise for a playoff win probability', () => {
+    setupHappyPath(true);
+    const epaByTeam = new Map([...RED.map((t) => [t, 40] as const), ...BLUE.map((t) => [t, 30] as const)]);
+    useEventEpaMock.mockReturnValue(
+      dataResult({
+        epaByTeam,
+        available: true,
+        source: 'local',
+        sourceByTeam: new Map([...epaByTeam.keys()].map((t) => [t, 'local'])),
+        varianceByTeam: new Map([...epaByTeam.keys()].map((t) => [t, 1])),
+        bayesCal: { c: 1.25, mean: 100, sd: 40 },
+      }),
+    );
+    useEventReportsMock.mockReturnValue(dataResult([]));
+    const redProb = (match: ReturnType<typeof mkMatch>): number => {
+      useEventMatchesMock.mockReturnValue(dataResult([match]));
+      const utils = render(<StrategyView eventKey="2026evt" />);
+      openAnalytics(utils);
+      const text = utils.getByTestId('dash-next-red-winprob').textContent ?? '';
+      utils.unmount();
+      return parseInt(text, 10);
+    };
+    const qual = redProb(mkMatch('2026evt_qm2', 2, RED, BLUE));
+    const playoff = redProb({ ...mkMatch('2026evt_sf1m1', 1, RED, BLUE), comp_level: 'sf' });
+    expect(playoff).toBeGreaterThan(qual);
+  });
+
   it('takes a lettered team, stored as 100254 for 254B, in a manual lineup', () => {
     setupHappyPath(true);
     const { getByTestId } = render(<StrategyView eventKey="2026evt" />);
@@ -762,14 +829,14 @@ describe('StrategyView', () => {
     );
     const rendered = render(<StrategyView eventKey="2026old" />);
     fireEvent.click(rendered.getByTestId('dash-strategy-edit-teams'));
-    expect(rendered.getByTestId('manual-team-red1')).toHaveValue(111);
+    expect(rendered.getByTestId('manual-team-red1')).toHaveValue('111');
 
     rendered.rerender(<StrategyView eventKey="2026new" />);
     await waitFor(() =>
       expect(rendered.queryByTestId('manual-teams-editor')).not.toBeInTheDocument(),
     );
     fireEvent.click(rendered.getByTestId('dash-strategy-edit-teams'));
-    expect(rendered.getByTestId('manual-team-red1')).toHaveValue(999);
+    expect(rendered.getByTestId('manual-team-red1')).toHaveValue('999');
   });
 
   it('sanitizes malformed, duplicate, and oversized stored lineups', () => {
@@ -783,12 +850,12 @@ describe('StrategyView', () => {
     );
     const rendered = render(<StrategyView eventKey="2026evt" />);
     fireEvent.click(rendered.getByTestId('dash-strategy-edit-teams'));
-    expect(rendered.getByTestId('manual-team-red1')).toHaveValue(1);
-    expect(rendered.getByTestId('manual-team-red2')).toHaveValue(3);
-    expect(rendered.getByTestId('manual-team-red3')).toHaveValue(4);
-    expect(rendered.getByTestId('manual-team-blue1')).toHaveValue(7);
-    expect(rendered.getByTestId('manual-team-blue2')).toHaveValue(8);
-    expect(rendered.getByTestId('manual-team-blue3')).toHaveValue(9);
+    expect(rendered.getByTestId('manual-team-red1')).toHaveValue('1');
+    expect(rendered.getByTestId('manual-team-red2')).toHaveValue('3');
+    expect(rendered.getByTestId('manual-team-red3')).toHaveValue('4');
+    expect(rendered.getByTestId('manual-team-blue1')).toHaveValue('7');
+    expect(rendered.getByTestId('manual-team-blue2')).toHaveValue('8');
+    expect(rendered.getByTestId('manual-team-blue3')).toHaveValue('9');
   });
 
   it('renders the win-prob banner with BOTH percentages summing to 100', () => {

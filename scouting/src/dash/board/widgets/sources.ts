@@ -23,7 +23,7 @@ export function sourceRecords(data: BoardData, config: WidgetConfig): DataRecord
     rows.push({ key, label, row: row as Record<string, unknown> });
   };
   switch (source) {
-    case 'teams': for (const t of data.teams) add(String(t.team_number), `${t.team_number} · ${t.nickname ?? ''}`, t, t.team_number); break;
+    case 'teams': for (const t of data.teams) add(String(t.team_number), `${formatTeam(t.team_number)} · ${t.nickname ?? ''}`, t, t.team_number); break;
     case 'matches': for (const m of data.matches) {
       if (team > 0 && !teamsOf(m).includes(team)) continue;
       // A schedule can be filtered by any of its six teams.
@@ -39,7 +39,7 @@ export function sourceRecords(data: BoardData, config: WidgetConfig): DataRecord
     case 'rankings': for (const [t, standing] of data.standings) add(String(t), `${formatTeam(t)} · rank ${standing.rank}`, standing, t); break;
     case 'picklist': for (const entry of data.picklist ?? []) add(String(entry.teamNumber), `${formatTeam(entry.teamNumber)} · picklist`, entry, entry.teamNumber); break;
     case 'scouts': for (const s of data.scouts) add(s.id, s.display_name ?? 'Unnamed scouter', s); break;
-    case 'assignments': for (const a of data.assignments) add(`${a.match_key}:${a.alliance_color}:${a.station}`, `${a.target_team_number ?? '—'} · ${a.match_key.split('_').pop()}`, a, a.target_team_number ?? undefined, a.match_key); break;
+    case 'assignments': for (const a of data.assignments) add(`${a.match_key}:${a.alliance_color}:${a.station}`, `${formatTeam(a.target_team_number) || '—'} · ${a.match_key.split('_').pop()}`, a, a.target_team_number ?? undefined, a.match_key); break;
   }
   return rows;
 }

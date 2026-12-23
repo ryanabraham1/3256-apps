@@ -4,6 +4,7 @@
 // click (Phase 2/3 lesson: never leak object URLs).
 
 import type { PicklistEntry } from '@/dash/picklistClient';
+import { formatTeam } from '@/lib/teamKey';
 
 /**
  * Escape a single CSV field: wrap in double-quotes when it contains a comma,
@@ -34,7 +35,7 @@ export function picklistToCsv(entries: PicklistEntry[]): string {
     lines.push(
       csvRow([
         i + 1,
-        e.teamNumber,
+        formatTeam(e.teamNumber),
         e.tier ?? null,
         e.note ?? null,
         e.tierType ?? '',

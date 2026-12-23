@@ -147,6 +147,21 @@ describe('spotlight details', () => {
     expect(keys).toEqual(expect.arrayContaining(['teamMetric:254:reliability', 'teamMetric:254:winrate']));
   });
 
+  it('reads 254B as the second robot, not its parent team', () => {
+    const both: SearchContext = { ...ctx, teams: [...ctx.teams, { number: 100254, nickname: 'Poofs B' }] };
+    const topOf = (q: string) => search(q, both).results[0];
+    expect(topOf('254b').key).toBe('team:100254');
+    expect(topOf('254').key).toBe('team:254');
+    expect(topOf('1678 vs 254B').key).toBe('compare:1678,100254');
+    expect(topOf('254b auto').key).toBe('teamMetric:100254:auto');
+    for (const q of ['254b', '254b auto', '254b reli', '254b matches']) {
+      for (const r of search(q, both).results) {
+        expect(r.title).not.toContain('100254');
+        expect(String(r.widget?.config.label ?? '')).not.toContain('100254');
+      }
+    }
+  });
+
   it('gibberish returns nothing instead of a wrong guess', () => {
     expect(search('zzqqx', ctx).results).toEqual([]);
   });

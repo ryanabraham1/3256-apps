@@ -36,6 +36,12 @@ describe('team shortcuts', () => {
     expect(screen.queryByRole('button', { name: 'Open team 254' })).toBeNull();
   });
 
+  it('names an offseason second robot 254B on the pin button', () => {
+    render(<TeamQuickAccess eventKey="event-a" selected={100254} onSelect={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pin team 254B' }));
+    expect(screen.getByRole('button', { name: 'Unpin team 254B' })).toBeTruthy();
+  });
+
   it('unpins teams and recovers from corrupt preferences', () => {
     localStorage.setItem('analysis-teams-v1:event-a', '{broken');
     render(<TeamQuickAccess eventKey="event-a" selected={254} onSelect={vi.fn()} />);

@@ -47,7 +47,7 @@ export default function TeamQuickAccess({ eventKey, selected, onSelect }: {
         onClick={() => setLists((previous) => ({ ...previous, pinned: pinned
           ? previous.pinned.filter((team) => team !== selected)
           : [...previous.pinned, selected] }))}
-      ><Pin className="size-4" />{pinned ? `Unpin team ${selected}` : `Pin team ${selected}`}</Button> : null}
+      ><Pin className="size-4" />{pinned ? `Unpin team ${formatTeam(selected)}` : `Pin team ${formatTeam(selected)}`}</Button> : null}
     </section>
   );
 }

@@ -199,6 +199,14 @@ describe('SetupTab', () => {
     expect(screen.getByTestId('setup-base-team-current').textContent).toContain('254');
   });
 
+  it('saves our lettered second robot as the base team', () => {
+    render(<SetupTab />, { wrapper });
+    fireEvent.change(screen.getByTestId('setup-base-team-input'), { target: { value: '3256B' } });
+    fireEvent.click(screen.getByTestId('setup-base-team-save'));
+    expect(getStoredBaseTeam()).toBe(103256);
+    expect(screen.getByTestId('setup-base-team-current').textContent).toContain('3256B');
+  });
+
   it('rejects a non-positive base team without persisting', () => {
     render(<SetupTab />, { wrapper });
     fireEvent.change(screen.getByTestId('setup-base-team-input'), { target: { value: '0' } });

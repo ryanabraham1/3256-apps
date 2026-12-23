@@ -11,6 +11,7 @@ import { PitAssignmentBoard } from './PitAssignmentBoard';
 import type { AssignMatch, AssignScout, AssignTeam } from './types';
 import { loadMatchAssignmentSnapshot } from './setAssignmentsClient';
 import { loadPitAssignmentSnapshot } from './pitAssignmentsClient';
+import { ensureEventScoutsFromRoster } from './ensureEventScoutsClient';
 import {
   getCachedAssignmentsForEvent,
   getCachedMatches,
@@ -38,7 +39,7 @@ export function MatchPlanner({ eventKey, matches, scouts, teams }: MatchPlannerP
     setExporting(true);
     setExportMessage(null);
     try {
-      const [matchResult, pitResult, schedule] = await Promise.all([
+      const [matchResult, pitResult, schedule, seeded] = await Promise.all([
         loadMatchAssignmentSnapshot(eventKey)
           .then((snapshot) => ({ rows: snapshot.assignments, cached: false }))
           .catch(async () => ({
@@ -62,12 +63,16 @@ export function MatchPlanner({ eventKey, matches, scouts, teams }: MatchPlannerP
             cached: true,
           })),
         getCachedMatches(eventKey),
+        // The boards add roster scouters after `scouts` was loaded, so their names
+        // would otherwise export as raw ids.
+        ensureEventScoutsFromRoster(eventKey).catch(() => []),
       ]);
+      const known = new Set(scouts.map((scout) => scout.id));
       const download = await assignmentWorkbookDownload({
         eventKey,
         matches: matchResult.rows,
         pitAssignments: pitResult.rows,
-        scouts,
+        scouts: [...scouts, ...seeded.filter((scout) => !known.has(scout.id))],
         teams,
         schedule,
       });

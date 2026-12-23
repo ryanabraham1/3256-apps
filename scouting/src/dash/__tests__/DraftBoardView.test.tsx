@@ -9,6 +9,7 @@ let teamsFixture: Array<{ team_number: number; nickname: string | null }>;
 let reportsFixture: MsrRow[];
 let epaFixture: EventEpa;
 let componentFixture: EventComponentEpa;
+let rankingsFixture: unknown;
 const getPicklistMock = vi.fn();
 
 vi.mock('@/dash/useEventData', () => ({
@@ -20,7 +21,7 @@ vi.mock('@/dash/useEventData', () => ({
   useEventTeams: () => ({ data: teamsFixture, isLoading: false }),
   useEventEpa: () => ({ data: epaFixture }),
   useEventComponentEpas: () => ({ data: componentFixture }),
-  useTbaRankings: () => ({ data: undefined }),
+  useTbaRankings: () => ({ data: rankingsFixture }),
 }));
 
 vi.mock('@/dash/picklistClient', () => ({
@@ -49,6 +50,7 @@ beforeAll(() => {
 beforeEach(() => {
   cleanup();
   localStorage.clear();
+  rankingsFixture = undefined;
   getPicklistMock.mockReset();
   reportsFixture = [report({ target_team_number: 254, auto_fuel: 8, fuel_points: 8 })];
   teamsFixture = [
@@ -168,6 +170,63 @@ describe('DraftBoardView team pool', () => {
     expect(queryByTestId('draft-best-254')).toBeNull();
   });
 
+  describe('when a ranked captain picks us', () => {
+    // Ranks 1..12 are teams 101..112; we are ranked `ourRank`.
+    const useRanks = (ourRank: number): void => {
+      const order = Array.from({ length: 12 }, (_, i) => 101 + i);
+      order.splice(ourRank - 1, 0, 3256);
+      rankingsFixture = { rankings: order.map((team, i) => ({ team_key: `frc${team}`, rank: i + 1 })) };
+      teamsFixture = order.map((team) => ({ team_number: team, nickname: null }));
+    };
+    const pickedByOptions = (el: HTMLElement): string[] =>
+      [...el.querySelectorAll('option')].map((o) => o.value).filter(Boolean);
+    const seat = (label: string): string =>
+      (document.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement).value;
+
+    it('offers all eight captains when we are ranked outside the top 8', async () => {
+      useRanks(12);
+      const { getByTestId } = renderBoard();
+      await waitFor(() => getByTestId('draft-row-101'));
+      expect(pickedByOptions(getByTestId('draft-pickedby'))).toEqual(
+        ['101', '102', '103', '104', '105', '106', '107', '108'],
+      );
+    });
+
+    it('offers only the captains above us when we captain an alliance', async () => {
+      useRanks(3);
+      const { getByTestId } = renderBoard();
+      await waitFor(() => getByTestId('draft-row-101'));
+      expect(pickedByOptions(getByTestId('draft-pickedby'))).toEqual(['101', '102']);
+    });
+
+    it('keeps us on that alliance after later picks are recorded', async () => {
+      useRanks(12);
+      const { getByTestId } = renderBoard();
+      await waitFor(() => getByTestId('draft-row-109'));
+      fireEvent.click(getByTestId('draft-taken-109')); // Alliance 1 picks 109
+      fireEvent.change(getByTestId('draft-pickedby'), { target: { value: '102' } });
+      expect(seat('Alliance 2 pick 1')).toBe('3256');
+      fireEvent.click(getByTestId('draft-taken-110')); // Alliance 3 picks 110
+      expect(seat('Alliance 3 pick 1')).toBe('110');
+      expect(seat('Alliance 2 pick 1')).toBe('3256');
+      expect((getByTestId('draft-pickedby') as HTMLSelectElement).value).toBe('102');
+      expect(loadDraftState('2026casnv').pickedBy).toBe(102);
+    });
+
+    it('moves the alliances below us up when a higher captain picks us', async () => {
+      useRanks(3);
+      const { getByTestId, getByRole } = renderBoard();
+      await waitFor(() => getByTestId('draft-row-101'));
+      fireEvent.change(getByTestId('draft-pickedby'), { target: { value: '101' } });
+      expect(seat('Alliance 1 pick 1')).toBe('3256');
+      expect(seat('Alliance 3 captain')).toBe('103');
+      expect(seat('Alliance 8 captain')).toBe('108');
+      fireEvent.click(getByRole('button', { name: 'Undo' }));
+      expect(seat('Alliance 1 pick 1')).toBe('');
+      expect(seat('Alliance 3 captain')).toBe('3256');
+    });
+  });
+
   it("does not undo the previous event's picks into the current event", async () => {
     const { getByTestId, getByRole, switchEvent } = renderBoard();
     await waitFor(() => getByTestId('draft-row-254'));
@@ -181,6 +240,15 @@ describe('DraftBoardView team pool', () => {
     expect(undo.disabled).toBe(true);
     expect(loadDraftState('2026cacmp').ours).toEqual([]);
     expect(loadDraftState('2026casnv').ours).toEqual([254]);
+  });
+
+  it('finds a lettered second robot by its printed number', async () => {
+    teamsFixture = [...teamsFixture, { team_number: 100254, nickname: 'Second robot' }];
+    const { getByTestId, getByLabelText, queryByTestId } = renderBoard();
+    await waitFor(() => getByTestId('draft-row-100254'));
+    fireEvent.change(getByLabelText('Search teams'), { target: { value: '254b' } });
+    expect(getByTestId('draft-row-100254')).toBeTruthy();
+    expect(queryByTestId('draft-row-254')).toBeNull();
   });
 
   it("picks up a teammate's picklist change while it stays open", async () => {

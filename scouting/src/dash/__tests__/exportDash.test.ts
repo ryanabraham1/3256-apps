@@ -30,6 +30,11 @@ describe('picklistToCsv', () => {
     expect(lines[1]).toBe('1,254,A,x,first,true');
   });
 
+  it('writes a lettered second robot by its printed number', () => {
+    const lines = picklistToCsv([{ teamNumber: 100254, tier: null, note: null }]).split('\n');
+    expect(lines[1]).toBe('1,254B,,,,false');
+  });
+
   it('defaults emit empty tierType and false dnp', () => {
     const lines = picklistToCsv([{ teamNumber: 7, tier: null, note: null }]).split('\n');
     expect(lines[1]).toBe('1,7,,,,false');

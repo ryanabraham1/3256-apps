@@ -58,6 +58,21 @@ describe('compactTbaMatch', () => {
     );
   });
 
+  it('keeps surrogate appearances so they stay out of the season record', () => {
+    const surrogate = {
+      ...raw,
+      alliances: {
+        ...raw.alliances,
+        red: { ...raw.alliances.red, surrogate_team_keys: ['frc3256'] },
+      },
+    };
+    const second = { ...raw, key: '2026casnv_qm9', match_number: 9 };
+    expect(seasonRecordFromTbaMatches([surrogate, second], 3256)).toBe('1-0-0');
+    expect(
+      seasonRecordFromTbaMatches([surrogate, second].map(compactTbaMatch), 3256),
+    ).toBe('1-0-0');
+  });
+
   it('passes non-object entries through untouched', () => {
     expect(compactTbaMatch(null)).toBeNull();
     expect(compactTbaMatch('junk')).toBe('junk');
