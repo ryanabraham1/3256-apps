@@ -1,13 +1,24 @@
 // tests/functions/match13-proxy.test.ts
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import { config } from "dotenv";
+import { signedInClient } from "../db/seedHelpers";
 config({ path: ".env.local" });
 
 const BASE = `${process.env.VITE_SUPABASE_URL}/functions/v1/match13-proxy`;
 const ANON = process.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
-const headers = { Authorization: `Bearer ${ANON}`, apikey: ANON };
+let headers: Record<string, string>;
 
 describe("match13-proxy (deployed)", () => {
+  beforeAll(async () => {
+    const { token } = await signedInClient();
+    headers = { Authorization: `Bearer ${token}`, apikey: ANON };
+  }, 30000);
+
+  it("refuses a caller that has not signed in", async () => {
+    const res = await fetch(`${BASE}?year=2026`, { headers: { apikey: ANON } });
+    expect(res.status).toBe(401);
+  }, 30000);
+
   it("serves a season table (or degrades gracefully if match13 is down)", async () => {
     const res = await fetch(`${BASE}?year=2026`, { headers });
     // The function MUST never return a 5xx to the client.

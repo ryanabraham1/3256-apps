@@ -18,6 +18,7 @@
 // burning quota and still see a broadcast end within about a minute.
 
 import { corsHeaders } from "../_shared/cors.ts";
+import { requireSignIn } from "../_shared/requireSignIn.ts";
 import { readTextResponse } from "../_shared/readJsonBody.ts";
 
 const API_KEY = Deno.env.get("YOUTUBE_API_KEY") ?? "";
@@ -123,6 +124,8 @@ async function fromWatchPage(videoId: string): Promise<StreamStart | null> {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const refused = await requireSignIn(req);
+  if (refused) return refused;
 
   const videoId = new URL(req.url).searchParams.get("video") ?? "";
   if (!VIDEO_ID_RE.test(videoId)) {

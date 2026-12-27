@@ -1,10 +1,11 @@
 // supabase/functions/import-event/index.ts
-// Open (login-less) TBA import, matching the rest of the app's open posture: any
-// caller may import a public TBA event. Fetches TBA event/teams/matches, filters
+// TBA import: any device signed in with 3256 Tools may import a public TBA event.
+// Fetches TBA event/teams/matches, filters
 // to comp_level==='qm', and upserts event/team/event_team/match using a
 // service-role client. Ensures the event has an 8-char join_code. Idempotent
 // (all writes are upserts). It only ingests public TBA data into our own DB.
 import { corsHeaders } from "../_shared/cors.ts";
+import { requireSignIn } from "../_shared/requireSignIn.ts";
 import {
   BodyTooLargeError,
   readJsonBody,
@@ -93,6 +94,8 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+  const refused = await requireSignIn(req);
+  if (refused) return refused;
   if (req.method !== "POST") {
     return json({ error: "method not allowed" }, 405);
   }
@@ -100,7 +103,6 @@ Deno.serve(async (req) => {
     return json({ error: "function not configured" }, 500);
   }
 
-  // Open posture: no admin gate. Anyone may import a public TBA event into our DB.
   let body: { event_key?: string } | null;
   try {
     body = await readJsonBody(req, MAX_REQUEST_BYTES) as {
@@ -235,7 +237,7 @@ async function runImport(eventKey: string): Promise<Response> {
     return json({ error: `event promotion: ${error.message}` }, 500);
   }
   // The current setup UI has no separate join-code retrieval path, so omitting
-  // this would break the selected login-less join workflow.
+  // this would break the join workflow.
   const secret = await svc
     .from("event_secret")
     .select("join_code")

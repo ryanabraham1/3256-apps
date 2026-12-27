@@ -7,11 +7,10 @@
 // can't UPDATE `match`).
 //
 // Idempotent: re-running upserts the same rows. Returns a small summary.
-// Deployed with verify_jwt = false (it only pulls public TBA data and writes
-// authentic results keyed by the globally-unique TBA match_key; event_key is
-// format-validated). This also means a cold-load reconcile works before the
-// anon session is established. Matches the app's open posture (import-event etc).
+// Deployed with verify_jwt = false; requireSignIn checks that the device is signed
+// in with 3256 Tools.
 import { corsHeaders } from "../_shared/cors.ts";
+import { requireSignIn } from "../_shared/requireSignIn.ts";
 import { readTextResponse } from "../_shared/readJsonBody.ts";
 import {
   shouldWriteMatchRow,
@@ -61,6 +60,8 @@ function json(body: unknown, status = 200): Response {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const refused = await requireSignIn(req);
+  if (refused) return refused;
 
   const url = new URL(req.url);
   let eventKey = url.searchParams.get("event_key") ?? "";

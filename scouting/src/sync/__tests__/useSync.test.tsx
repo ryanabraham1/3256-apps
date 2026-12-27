@@ -540,6 +540,20 @@ describe('useSync', () => {
     expect(isSyncCircuitOpen()).toBe(false);
   });
 
+  it('sends everything waiting as soon as someone signs in with 3256 Tools', async () => {
+    renderHook(() => useSync());
+    await waitFor(() => expect(syncOnceMock).toHaveBeenCalled());
+    await saveReport(makeReport({ syncState: 'error', lastSyncError: 'Photo upload failed (403)' }));
+    openSyncCircuit(Date.now() + 60_000);
+    syncOnceMock.mockClear();
+    localStorage.setItem('tools_sign_in', JSON.stringify({ name: 'Ada', lead: false }));
+    window.dispatchEvent(new Event('tools-access-changed'));
+    await waitFor(() => expect(syncOnceMock).toHaveBeenCalled());
+    expect(isSyncCircuitOpen()).toBe(false);
+    expect((await db.reports.get('r1'))?.syncState).toBe('dirty');
+    localStorage.removeItem('tools_sign_in');
+  });
+
   it('refreshes this device\'s report queries after its own uploads land', async () => {
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined);
     try {

@@ -1,15 +1,15 @@
 // tests/functions/import-event.test.ts
 // Integration test against the DEPLOYED import-event edge function.
-// The import is OPEN (login-less), matching the rest of the app: an anonymous
-// caller can import a public TBA event. POSTs { event_key: '2026casnv' } and
+// Any device signed in with 3256 Tools can import a public TBA event. POSTs { event_key: '2026casnv' } and
 // asserts the import summary + that the persisted qm count matches it.
 // NOTE: import-event itself imports ONLY qm (it filters comp_level==='qm'), but
 // the live results reconcile (sync-event-results) legitimately backfills playoff
 // rows for the same event now that the app tracks playoffs — so we no longer
 // assert the table is globally qm-only; we assert import-event's qm summary.
 // Leaves 2026casnv imported (it is the real Phase-1 test event).
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import { config } from "dotenv";
+import { signedInClient } from "../db/seedHelpers";
 import { createClient } from "@supabase/supabase-js";
 
 config({ path: ".env.local" });
@@ -24,14 +24,20 @@ const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
+let token: string;
+
 describe("import-event (deployed)", () => {
-  it("imports 2026casnv with no admin (open) → 200 with 37 teams; summary counts only qm", async () => {
+  beforeAll(async () => {
+    token = (await signedInClient()).token;
+  }, 30000);
+
+  it("imports 2026casnv for any signed-in device → 200 with 37 teams; summary counts only qm", async () => {
     const res = await fetch(BASE, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         apikey: ANON,
-        Authorization: `Bearer ${ANON}`, // anon caller — no admin
+        Authorization: `Bearer ${token}`, // any signed-in device — no lead check
       },
       body: JSON.stringify({ event_key: EVENT_KEY }),
     });
@@ -61,7 +67,7 @@ describe("import-event (deployed)", () => {
       headers: {
         "Content-Type": "application/json",
         apikey: ANON,
-        Authorization: `Bearer ${ANON}`,
+        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({}),
     });

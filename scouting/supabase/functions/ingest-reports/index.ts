@@ -2,7 +2,7 @@
 // QR/cross-scout ingest path: the receiving device submits reports authored on
 // ANOTHER device. Authorization is the receiver's JWT (the HMAC model is gone).
 //
-// Gate:
+// Gate (after requireSignIn: the receiver must be signed in with 3256 Tools):
 //   1. Read the Authorization header (the receiver's session JWT). 401 if absent.
 //   2. Build a caller client bound to that JWT (anon key) and call
 //      get_my_event_keys() → string[] to learn the receiver's events.
@@ -10,8 +10,8 @@
 //      events passes; any other key must name a REAL event in the `event` table
 //      (service role). An unknown event_key 403s the whole batch, nothing written.
 //      Earlier builds also refused real events the receiver had never scouted —
-//      but under the app's login-less model any device can select_scouter into
-//      any event, so that gate protected nothing and stranded real backlogs (a
+//      but any signed-in device can select_scouter into any event, so that gate
+//      protected nothing and stranded real backlogs (a
 //      lead phone still signed in to last weekend's event 403'd every report
 //      from this one). BUG-7's scouter-less receiver is the same case.
 //   4. Upsert with a service-role client (auth.uid() NULL ⇒ the upsert_match_report
@@ -20,6 +20,7 @@
 //      re-ingesting the same id+revision is an idempotent no-op.
 
 import { corsHeaders } from "../_shared/cors.ts";
+import { requireSignIn } from "../_shared/requireSignIn.ts";
 import { isLandedUpsertVerdict } from "../_shared/ingestVerdict.ts";
 import {
   BodyTooLargeError,
@@ -51,6 +52,8 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+  const refused = await requireSignIn(req);
+  if (refused) return refused;
 
   if (req.method !== "POST") {
     return json({ error: "method not allowed" }, 405);

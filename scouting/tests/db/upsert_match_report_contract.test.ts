@@ -32,7 +32,7 @@ import { computeAggregates } from '../../src/scoring/compute';
 import { SCHEMA_VERSION } from '../../src/scoring/constants';
 import type { LocalMatchReport } from '../../src/db/types';
 import type { FuelBurst } from '../../src/scoring/types';
-import { allowScoutName } from './seedHelpers';
+import { allowScoutName, signedInClient } from './seedHelpers';
 
 config({ path: '.env.local' });
 
@@ -120,7 +120,7 @@ beforeAll(async () => {
     headers: {
       'Content-Type': 'application/json',
       apikey: ANON,
-      Authorization: `Bearer ${ANON}`,
+      Authorization: `Bearer ${(await signedInClient()).token}`,
     },
     body: JSON.stringify({ event_key: EVENT_KEY }),
   });

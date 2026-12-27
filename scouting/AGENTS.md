@@ -103,10 +103,16 @@ shows a sign-in wall until the device has signed in (`src/auth/SignInWall.tsx`),
 comes from 3256 Tools, and the Lead Dashboard opens only for people marked **Scouting lead** in
 3256 Tools. The sign-in is remembered on the device, so a signed-in phone keeps working offline;
 never make scouting, saving or syncing need the network. On the server, `select_scouter` only
-accepts the name the device signed in as (`scout_sign_in`). Beyond that the data is still
-shared-trust: any device with the anon key can read and write shared app data through RLS, and
-the wall and lead gate are in the app. Don't treat that as a bug unless the user asks to lock
-the data down too. Continue to protect server-only secrets (including `TOOLS_SIGN_IN_SECRET`)
+accepts the name the device signed in as (`scout_sign_in`).
+
+The server enforces the sign-in too, for everything: a device counts as signed in once
+`scout_sign_in` has its auth.uid. Every Data API request and RPC runs `require_sign_in` first,
+which refuses other devices with HTTP 401 / `PT401`; restrictive `require_tools_sign_in` RLS
+policies cover Realtime and Storage; and every browser-facing Edge Function starts with
+`requireSignIn` (`supabase/functions/_shared/`). A new public table needs its own
+`require_tools_sign_in` policy, and a new Edge Function needs `requireSignIn` or its own secret.
+Any signed-in device can read and write shared data; the lead gate is only in the app. Don't
+treat that as a bug unless the user asks to restrict it too. Continue to protect server-only secrets (including `TOOLS_SIGN_IN_SECRET`)
 and flag any accidental exposure of service-role credentials.
 
 ## Architecture

@@ -9,6 +9,7 @@
 //   - when the tab becomes visible again (phones throttle background timers),
 //   - when an anonymous session (re)appears — auth-class dead-letters are
 //     requeued first so a device that booted without a session self-heals,
+//   - after signing in with 3256 Tools (the server refuses uploads until then),
 //   - on an explicit syncNow().
 // Overlapping runs are guarded with a ref. After each run it refreshes the
 // queued/dead-letter counts from the store and invalidates the React Query keys
@@ -28,6 +29,7 @@ import { clearSyncCircuit, isSyncCircuitOpen } from '@/sync/retrySchedule';
 import { SYNC_QUEUE_CHANGED_EVENT } from '@/sync/queueEvents';
 import { queryClient } from '@/lib/queryPersist';
 import { supabase } from '@/lib/supabase';
+import { getToolsAccess } from '@/auth/toolsSignIn';
 import {
   getSyncQueue,
   listDeadLetters,
@@ -273,7 +275,16 @@ function onVisibilityChanged(): void {
  */
 function subscribeAuthRecovery(): () => void {
   const auth = (supabase as { auth?: { onAuthStateChange?: unknown } }).auth;
-  if (!auth || typeof auth.onAuthStateChange !== 'function') return () => {};
+  const onToolsAccess = (): void => {
+    if (!getToolsAccess()) return;
+    clearSyncCircuit();
+    void requeueRecoverableDeadLetters()
+      .catch(() => 0)
+      .then(() => runSharedSync());
+  };
+  window.addEventListener('tools-access-changed', onToolsAccess);
+  const stopToolsAccess = () => window.removeEventListener('tools-access-changed', onToolsAccess);
+  if (!auth || typeof auth.onAuthStateChange !== 'function') return stopToolsAccess;
   const { data } = supabase.auth.onAuthStateChange((event) => {
     if (event !== 'SIGNED_IN' && event !== 'TOKEN_REFRESHED') return;
     authRequeuePromise = null;
@@ -281,7 +292,10 @@ function subscribeAuthRecovery(): () => void {
       if (requeued > 0) void runSharedSync();
     });
   });
-  return () => data.subscription.unsubscribe();
+  return () => {
+    stopToolsAccess();
+    data.subscription.unsubscribe();
+  };
 }
 
 /**

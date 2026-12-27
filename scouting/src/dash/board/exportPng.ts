@@ -20,6 +20,8 @@ async function inlineElement(source: Element): Promise<Element> {
   const style = getComputedStyle(source);
   for (const prop of Array.from(style)) clone.style.setProperty(prop, style.getPropertyValue(prop));
   if (source instanceof HTMLImageElement) {
+    // No src yet: the image's signed URL hasn't loaded (offline, say).
+    if (!source.src) throw new Error('An image could not be loaded for export.');
     const response = await fetch(source.src);
     if (!response.ok) throw new Error('An image could not be loaded for export.');
     const blob = await response.blob();

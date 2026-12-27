@@ -17,7 +17,7 @@
 //     contract.
 import { describe, it, expect, beforeAll } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { adminClient, anonClient, SECRET, URL } from './seedHelpers';
+import { adminClient, signedInClient, SECRET, URL } from './seedHelpers';
 
 // Browser-readable tables (anon/authenticated SELECT grant + RLS policy).
 const BROWSER_TABLES = [
@@ -31,11 +31,11 @@ const PRIVATE_TABLES = ['profile', 'pit_report_history'];
 describe('0001 schema', () => {
   let admin: SupabaseClient;
   let anon: SupabaseClient;
-  beforeAll(() => {
+  beforeAll(async () => {
     expect(URL, 'VITE_SUPABASE_URL missing').toBeTruthy();
     expect(SECRET, 'SUPABASE_SECRET_KEY missing').toBeTruthy();
     admin = adminClient();
-    anon = anonClient();
+    anon = (await signedInClient()).client;
   });
 
   it.each(BROWSER_TABLES)('table %s exists and is browser-readable', async (table) => {

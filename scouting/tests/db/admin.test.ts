@@ -25,7 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   adminClient,
-  anonClient,
+  signedInClient,
   provisionScouts,
   selectScoutsWith,
   seedEvent,
@@ -46,12 +46,12 @@ let adminScoutId = '';
 let secondScoutId = '';
 let otherScoutId = '';
 let admin: SupabaseClient;
-let publicClient: SupabaseClient; // role `anon`, no session
+let publicClient: SupabaseClient; // signed in with 3256 Tools, no scout row
 let memberClient: SupabaseClient; // authenticated event member (from select_scouter)
 
 beforeAll(async () => {
   admin = adminClient();
-  publicClient = anonClient();
+  publicClient = (await signedInClient()).client;
 
   // Two events with rosters + schedule via the import definer RPC (never active).
   await seedEvent(admin, {
@@ -115,7 +115,7 @@ describe('role helpers removed from the client surface', () => {
 });
 
 describe('open dashboard reads (no role gate)', () => {
-  it('lets any anon session read event and match rows', async () => {
+  it('lets any signed-in device read event and match rows', async () => {
     const ev = await publicClient.from('event').select('event_key').eq('event_key', EVENT_KEY);
     expect(ev.error).toBeNull();
     expect(ev.data?.length).toBe(1);
@@ -208,7 +208,7 @@ describe('set_assignments RPC', () => {
 
   // Login-less lead view: set_assignments has no role gate, so ANY caller (a
   // scouter-less anon session) succeeds. Empty payload => 0 rows inserted.
-  it('allows a scouter-less anon caller now that the lead view is open', async () => {
+  it('allows a signed-in caller with no scout row now that the lead view is open', async () => {
     const res = await publicClient.rpc('set_assignments', {
       p_event_key: EVENT_KEY,
       p_assignments: [],
