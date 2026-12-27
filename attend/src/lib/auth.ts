@@ -3,16 +3,26 @@ import "server-only";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { timingSafeEqual } from "node:crypto";
-import { LEAD_GROUPS, type LeadGroup } from "@/lib/types";
+import { randomBytes } from "node:crypto";
+import { leadSession, readToolsToken, sameText, type LeadSession } from "@/lib/tools-token";
 
-const COOKIE_NAME = "pitboard_session";
+export type { LeadSession };
 
-export type LeadSession =
-  | { role: "admin"; group: null }
-  | { role: "subteam"; group: LeadGroup };
+const SESSION_COOKIE = "attendance_session";
+const STATE_COOKIE = "attendance_sign_in";
+// Leads are assigned in 3256 Tools and only checked at sign-in, so this is also how long
+// someone keeps access after an admin takes it away.
+const SESSION_SECONDS = 12 * 60 * 60;
+const SIGN_IN_SECONDS = 10 * 60;
 
-function secret() {
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+  path: "/",
+} as const;
+
+function sessionSecret() {
   const value = process.env.SESSION_SECRET;
   if (!value) {
     if (process.env.NODE_ENV === "production") throw new Error("SESSION_SECRET is not configured.");
@@ -21,44 +31,51 @@ function secret() {
   return new TextEncoder().encode(value);
 }
 
-function codesMatch(value: string, expected: string) {
-  const inputBuffer = Buffer.from(value);
-  const expectedBuffer = Buffer.from(expected);
-  return inputBuffer.length === expectedBuffer.length && timingSafeEqual(inputBuffer, expectedBuffer);
+/** The secret shared with 3256 Tools, or null when sign-in isn't set up. */
+function signInSecret() {
+  const value = process.env.ATTENDANCE_SIGN_IN_SECRET;
+  return value && value.length >= 32 ? value : null;
 }
 
-export function authenticateLeadCode(value: string, group: LeadGroup | null): LeadSession | null {
-  const adminCode = process.env.LEAD_ACCESS_CODE;
-  if (!adminCode || !codesMatch(value, adminCode)) return null;
-  return group ? { role: "subteam", group } : { role: "admin", group: null };
+export type SignInError = "access" | "setup" | "failed";
+
+/** Starts a sign-in: remembers it in this browser and returns the 3256 Tools address to go to. */
+export async function startToolsSignIn(origin: string): Promise<string> {
+  if (!signInSecret()) return "/login?error=setup";
+  const state = randomBytes(24).toString("base64url");
+  (await cookies()).set(STATE_COOKIE, state, { ...cookieOptions, maxAge: SIGN_IN_SECONDS });
+  const url = new URL("/attendance/sign-in", process.env.TOOLS_URL || "https://3256tools.vercel.app");
+  url.searchParams.set("return", `${origin}/auth/tools`);
+  url.searchParams.set("state", state);
+  return url.href;
 }
 
-export async function createLeadSession(session: LeadSession) {
-  const expires = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
-  const token = await new SignJWT(session)
+/** Finishes a sign-in with what 3256 Tools sent back. Null means signed in. */
+export async function finishToolsSignIn(params: URLSearchParams): Promise<SignInError | null> {
+  const jar = await cookies();
+  const state = jar.get(STATE_COOKIE)?.value;
+  jar.delete(STATE_COOKIE); // each sign-in finishes once
+  if (!state || !sameText(params.get("state") ?? "", state)) return "failed";
+  const secret = signInSecret();
+  if (!secret) return "setup";
+  if (params.get("error") === "access") return "access";
+  const session = readToolsToken(secret, params.get("token") ?? "", state);
+  if (!session) return "failed";
+  const token = await new SignJWT({ lead: session.group ?? "all" })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime(expires)
-    .sign(secret());
-  (await cookies()).set(COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    expires,
-  });
+    .setExpirationTime(`${SESSION_SECONDS}s`)
+    .sign(sessionSecret());
+  jar.set(SESSION_COOKIE, token, { ...cookieOptions, maxAge: SESSION_SECONDS });
+  return null;
 }
 
 async function getLeadSession(): Promise<LeadSession | null> {
-  const token = (await cookies()).get(COOKIE_NAME)?.value;
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, secret());
-    if (payload.role === "admin") return { role: "admin", group: null };
-    if (payload.role === "subteam" && LEAD_GROUPS.some((group) => group === payload.group)) {
-      return { role: "subteam", group: payload.group as LeadGroup };
-    }
-    return null;
+    const { payload } = await jwtVerify(token, sessionSecret());
+    return leadSession(payload.lead);
   } catch {
     return null;
   }
@@ -79,5 +96,5 @@ export function scopedGroup(session: LeadSession) {
 }
 
 export async function deleteLeadSession() {
-  (await cookies()).delete(COOKIE_NAME);
+  (await cookies()).delete(SESSION_COOKIE);
 }

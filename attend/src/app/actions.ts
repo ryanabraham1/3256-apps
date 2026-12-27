@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { authenticateLeadCode, createLeadSession, deleteLeadSession, requireLead, scopedGroup } from "@/lib/auth";
+import { deleteLeadSession, requireLead, scopedGroup, startToolsSignIn } from "@/lib/auth";
 import {
   createMember as insertMember,
   deletePractice as removePractice,
@@ -16,34 +16,15 @@ import {
   setMemberActive,
   setMemberGroup,
 } from "@/lib/db";
-import { ATTENDANCE_STATUSES, LEAD_GROUPS, ROSTER_GROUPS, type Member } from "@/lib/types";
+import { ATTENDANCE_STATUSES, ROSTER_GROUPS, type Member } from "@/lib/types";
 import { pacificDateKey } from "@/lib/format";
-import { attemptLimiter } from "@/lib/attempts";
 
-export type LoginState = { error: string };
-
-// Everyone at the shop shares one address, so this leaves room for a room full of typos. Each
-// server instance counts on its own, which slows guessing down rather than stopping it.
-const wrongCodes = attemptLimiter({ max: 30, windowMs: 10 * 60_000 });
-
-export async function login(_: LoginState, formData: FormData): Promise<LoginState> {
-  const address = (await headers()).get("x-real-ip") ?? "unknown";
-  if (wrongCodes.blocked(address)) {
-    return { error: "Too many wrong codes. Wait 10 minutes, then try again." };
-  }
-  const result = z.object({
-    code: z.string().min(1).max(200),
-    group: z.union([z.enum(LEAD_GROUPS), z.literal("all")]),
-  }).safeParse({ code: formData.get("code"), group: formData.get("group") });
-  const session = result.success
-    ? authenticateLeadCode(result.data.code, result.data.group === "all" ? null : result.data.group)
-    : null;
-  if (!session) {
-    wrongCodes.fail(address);
-    return { error: "That code does not match. Ask a team admin for the current code." };
-  }
-  await createLeadSession(session);
-  redirect("/members");
+export async function signIn() {
+  const sent = await headers();
+  const host = sent.get("x-forwarded-host") ?? sent.get("host");
+  const protocol = sent.get("x-forwarded-proto") ?? "http";
+  // 3256 Tools only sends people back to addresses on its own list, so a made-up host goes nowhere.
+  redirect(await startToolsSignIn(`${protocol}://${host}`));
 }
 
 export async function logout() {
