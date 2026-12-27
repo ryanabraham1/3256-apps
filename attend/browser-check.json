@@ -3,12 +3,14 @@
   "devCommand": ["npm", "run", "dev", "--", "--port", "{port}"],
   "port": 3000,
   "routes": [
-    { "path": "/login", "name": "Sign in", "expect": "Pick your crew" },
-    { "path": "/", "name": "Root (signed out)", "expect": "Pick your crew", "expectPath": "/login" },
-    { "path": "/members", "name": "Check-in (signed out)", "expect": "Pick your crew", "expectPath": "/login" },
-    { "path": "/practices", "name": "History (signed out)", "expect": "Pick your crew", "expectPath": "/login" },
-    { "path": "/reports", "name": "Reports (signed out)", "expect": "Pick your crew", "expectPath": "/login" },
-    { "path": "/dashboard", "name": "Dashboard (signed out)", "expect": "Pick your crew", "expectPath": "/login" }
+    { "path": "/login", "name": "Sign in", "expect": "Sign in with 3256 Tools" },
+    { "path": "/login?error=access", "name": "Sign in (not a lead)", "expect": "You're not an attendance lead yet" },
+    { "path": "/auth/tools?token=x.y&state=made-up", "name": "Sign-in link this browser didn't start", "expect": "Sign-in didn't finish", "expectPath": "/login" },
+    { "path": "/", "name": "Root (signed out)", "expect": "Sign in with 3256 Tools", "expectPath": "/login" },
+    { "path": "/members", "name": "Check-in (signed out)", "expect": "Sign in with 3256 Tools", "expectPath": "/login" },
+    { "path": "/practices", "name": "History (signed out)", "expect": "Sign in with 3256 Tools", "expectPath": "/login" },
+    { "path": "/reports", "name": "Reports (signed out)", "expect": "Sign in with 3256 Tools", "expectPath": "/login" },
+    { "path": "/dashboard", "name": "Dashboard (signed out)", "expect": "Sign in with 3256 Tools", "expectPath": "/login" }
   ],
   "ignoreConsole": []
 }

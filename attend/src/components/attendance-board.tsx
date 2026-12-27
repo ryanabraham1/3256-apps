@@ -5,7 +5,8 @@ import { unstable_isUnrecognizedActionError, useRouter } from "next/navigation";
 import { Check, Clock3, MessageSquareText, ShieldCheck, UserX } from "lucide-react";
 import { saveAttendance, saveTodayAttendance } from "@/app/actions";
 import { entryFor, newBoard, withResult, withServerRows, withTaps } from "@/lib/board";
-import type { AttendanceEntry, AttendanceStatus, Member } from "@/lib/types";
+import { rosterParam } from "@/lib/roster";
+import type { AttendanceEntry, AttendanceStatus, LeadGroup, Member } from "@/lib/types";
 
 const options: Array<{ value: AttendanceStatus; label: string; icon: typeof Check }> = [
   { value: "present", label: "Here", icon: Check },
@@ -17,10 +18,12 @@ const options: Array<{ value: AttendanceStatus; label: string; icon: typeof Chec
 /** How often an open board checks for other leads' taps, and for a new day. */
 const REFRESH_MS = 5 * 60_000;
 
-export function AttendanceBoard({ practiceId, members, existing, todayMode = false }: {
+export function AttendanceBoard({ practiceId, members, existing, group, todayMode = false }: {
   practiceId?: string;
   members: Member[];
   existing: AttendanceEntry[];
+  /** The subteam on this board; none is the whole team. */
+  group?: LeadGroup;
   todayMode?: boolean;
 }) {
   const memberNames = useMemo(() => new Map(members.map((member) => [member.id, member.name])), [members]);
@@ -60,7 +63,7 @@ export function AttendanceBoard({ practiceId, members, existing, todayMode = fal
 
   async function persist(rows: AttendanceEntry[]) {
     if (todayMode) {
-      await saveTodayAttendance(JSON.stringify(rows));
+      await saveTodayAttendance(JSON.stringify(rows), rosterParam(group));
       return;
     }
     if (!practiceId) throw new Error("No meeting selected.");

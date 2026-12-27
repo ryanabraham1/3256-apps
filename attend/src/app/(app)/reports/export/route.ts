@@ -1,7 +1,9 @@
 import ExcelJS from "exceljs";
-import { requireLead, scopedGroup } from "@/lib/auth";
+import type { NextRequest } from "next/server";
+import { requireLead } from "@/lib/auth";
 import { getAttendanceExportData } from "@/lib/db";
 import { pacificDateKey } from "@/lib/format";
+import { rosterShown } from "@/lib/roster";
 import { PURPLE, styleSheet } from "@/lib/style-sheet";
 import { groupBy, tally } from "@/lib/tally";
 
@@ -33,9 +35,9 @@ function pacificExcelDate(value: string) {
   ));
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const session = await requireLead();
-  const group = scopedGroup(session);
+  const group = rosterShown(request.nextUrl.searchParams.get("group"), session.group);
   const { practices, members, attendance } = await getAttendanceExportData(group);
   const memberById = new Map(members.map((member) => [member.id, member]));
   const practiceById = new Map(practices.map((practice) => [practice.id, practice]));

@@ -11,24 +11,29 @@ text, aria-label and role.
 - Public: `/` (redirects to `/members` if signed in, else `/login`) and `/login`.
 - Everything else is under `src/app/(app)/`, whose layout calls `requireLead()`
   (`src/lib/auth.ts`). Without a session it redirects to `/login`.
-- `/login`: h1 "Pick your crew". Radios named `group` (Design, Fab, Software, Electrical,
-  Business, or `all` = "All team · Admin view"), password field `#code` (label "Access code",
-  placeholder "Shared lead code"), button "Open check-in". A wrong code shows `role="alert"`
-  "That code does not match…"; 30 wrong codes from one address in 10 minutes shows "Too many wrong
-  codes". Success goes to `/members`.
-- The code is the `LEAD_ACCESS_CODE` env var. **Agents don't sign in**: without a code from the
-  user, check gated pages only as far as the redirect to `/login`. Never put the code in the repo.
-- Session: httpOnly cookie `pitboard_session` (14 days). Subteam leads see only their group;
-  "All team" is admin.
+- `/login`: h1 "Attendance", one button "Sign in with 3256 Tools", which goes to
+  `<3256 Tools>/attendance/sign-in` and comes back through `/auth/tools` (not a page) to
+  `/members`. `docs/tools-sign-in.md` has the whole flow. Problems show as `role="alert"`:
+  `?error=access` "You're not an attendance lead yet…", `?error=setup` "Sign-in isn't set up
+  yet…", `?error=failed` "Sign-in didn't finish…".
+- Who is a lead is set in 3256 Tools, People & access (`/admin`). **Agents don't sign in**: check
+  gated pages only as far as the redirect to `/login`, unless the user gives you a way in.
+- Session: httpOnly cookie `attendance_session` (12 hours). Pages open on the lead's own
+  subteam; every lead can switch to any other or "All team". Only "All attendance" leads (admin) can
+  delete past meetings and move members between subteams.
 
 ## Navigation (`src/components/app-shell.tsx`)
 
 `nav[aria-label="Main navigation"]` (and `"Mobile navigation"` on phones): "Check in" →
-`/members`, "History" → `/practices`, "Reports" → `/reports`. Footer: role label and "Sign out".
+`/members`, "History" → `/practices`, "Reports" → `/reports`. Footer: role label (e.g. "Fab lead") and "Sign out".
 `/dashboard` has no nav link.
 
 Tapping a link shows a grey outline of a page (`role="status"`, "Loading", from
 `src/app/(app)/loading.tsx`) until the real page arrives.
+
+`nav[aria-label="Subteam"]` on Check in, a meeting's sheet, Reports and Dashboard switches the roster
+(`?group=Fab`, `?group=all`; the open one has `aria-current`). The first tap of the day marks the rest
+of the open roster absent, not other subteams. "Export Excel" exports the open roster.
 
 ## Pages (all need sign-in)
 
