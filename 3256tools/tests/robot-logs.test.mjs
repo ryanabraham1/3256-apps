@@ -767,3 +767,15 @@ test("same-origin checks use the host the browser addressed, and still refuse ot
   assert.equal(sameOrigin(req("http://localhost:3100")), true);
   assert.equal(sameOrigin(req("http://127.0.0.1:3100")), false);
 });
+
+test("reads the match state from a log WPILib 2027 wrote (one packed ControlWord, not DS:enabled)", () => {
+  // Written by WPILib 2027.1-1.0-beta's DataLogManager in a simulated robot: 1 s of auto, then 0.5 s of teleop.
+  const globals = { Math, Number, Array, Map, Set, Object, JSON, BigInt, DataView, Uint8Array, TextDecoder, Error };
+  const analysis = load("lib/robot-logs/core/analysis.ts", {}, globals);
+  const { parseWPILog } = load("lib/robot-logs/core/wpilog.ts", { "./analysis": analysis }, globals);
+  const file = new Uint8Array(fs.readFileSync("tests/fixtures/wpilib-2027-beta1.wpilog"));
+  const { enabled, auto } = analysis.modeChannels(parseWPILog(file.buffer, "m.wpilog"));
+  const at = (channel, time) => analysis.valueAt(channel, time);
+  assert.deepEqual([0.5, 1.2, 1.52].map((t) => at(enabled, t)), [true, true, false]);
+  assert.deepEqual([0.5, 1.2].map((t) => at(auto, t)), [true, false]);
+});
