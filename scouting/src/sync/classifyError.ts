@@ -12,6 +12,8 @@
 // Unknown / ambiguous → 'transient': preserve local data rather than
 // dead-lettering without a definitive server verdict.
 
+import { isSignInRequired } from '@/lib/signInRefusal';
+
 export type SyncErrorKind = 'transient' | 'terminal';
 
 /** HTTP status codes that are retryable even though they are 4xx. */
@@ -57,6 +59,9 @@ function classifyHttpStatus(status: number): SyncErrorKind {
 export function classifySyncError(err: unknown): SyncErrorKind {
   // No/empty response → treat as a transient network gap.
   if (err == null) return 'transient';
+
+  // Not signed in with 3256 Tools: the report is fine and sends after signing in.
+  if (isSignInRequired(err)) return 'transient';
 
   // Network failures throw a TypeError (fetch) — always retryable.
   if (err instanceof TypeError) return 'transient';
@@ -120,10 +125,11 @@ function isNetworkMessage(message: string): boolean {
  * all: a thrown fetch TypeError, or the supabase-js resolved fetch-failure shape
  * (no status on the error, empty-string code, "Failed to fetch"-class message).
  * A dead venue network is this app's normal operating condition, so these do NOT
- * count toward SYNC_MAX_ATTEMPTS — they say nothing about the report itself.
+ * count toward SYNC_MAX_ATTEMPTS — they say nothing about the report itself. A
+ * "sign in with 3256 Tools" refusal is treated the same way: it is about the device.
  */
 export function isNetworkFailure(err: unknown): boolean {
-  if (err instanceof TypeError) return true;
+  if (err instanceof TypeError || isSignInRequired(err)) return true;
   if (err == null || typeof err !== 'object') return false;
   const e = err as { status?: unknown; code?: unknown; message?: unknown };
   if (numericStatus(e.status) !== null) return false;

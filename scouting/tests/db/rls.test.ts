@@ -24,7 +24,7 @@ import { it, expect, beforeAll, afterAll } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   adminClient,
-  anonClient,
+  signedInClient,
   provisionScouts,
   seedEvent,
   dropEvent,
@@ -36,14 +36,14 @@ const TEAM = 999003;
 const MATCH = `${EVENT}_qm1`;
 
 let admin: SupabaseClient;
-let anon: SupabaseClient; // no session — role `anon`
+let anon: SupabaseClient; // signed in with 3256 Tools, no scout row
 let device: SupabaseClient; // event member, drives the RPC write path
 let myScoutId = '';
 let foreignScoutId = '';
 
 beforeAll(async () => {
   admin = adminClient();
-  anon = anonClient();
+  anon = (await signedInClient()).client;
   await seedEvent(admin, {
     eventKey: EVENT,
     name: 'C3',
@@ -64,20 +64,20 @@ afterAll(async () => {
   await device?.auth.signOut();
 });
 
-it('anon can read its event (open dashboard RLS)', async () => {
+it('a signed-in device can read its event (open dashboard RLS)', async () => {
   const { data, error } = await anon.from('event').select('event_key,name').eq('event_key', EVENT);
   expect(error).toBeNull();
   expect(data?.length).toBe(1);
 });
 
-it('anon CANNOT read event_secret — join_code is Data-API private', async () => {
+it('a signed-in device CANNOT read event_secret — join_code is Data-API private', async () => {
   const { error } = await anon.from('event_secret').select('join_code').eq('event_key', EVENT);
   // No anon grant on event_secret: the table is present but permission-denied
   // (42501), a stronger hiding than the old RLS default-deny empty set.
   expect(error?.code, `expected event_secret to be private, got ${error?.message}`).toBe('42501');
 });
 
-it('anon can read its event matches (open dashboard RLS)', async () => {
+it('a signed-in device can read its event matches (open dashboard RLS)', async () => {
   const { data, error } = await anon.from('match').select('match_key').eq('event_key', EVENT);
   expect(error).toBeNull();
   expect(data?.length).toBe(1);

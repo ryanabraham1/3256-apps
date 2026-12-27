@@ -15,6 +15,7 @@ export default defineConfig({
       'tests/functions/ingestVerdict.test.ts',
       'tests/functions/match13-proxy-seasons.test.ts',
       'tests/functions/autoscout-worker-claim.test.ts',
+      'tests/functions/requireSignIn.test.ts',
     ],
   },
 });

@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { config } from 'dotenv';
 import {
   adminClient,
+  allowScoutName,
   anonClient,
   signInAnon,
   seedEvent,
@@ -44,6 +45,7 @@ beforeAll(async () => {
 
   const authClient = anonClient();
   await signInAnon(authClient);
+  await allowScoutName(authClient, 'Seed Guard');
   const { data } = await authClient.auth.getSession();
   if (!data.session) throw new Error('anonymous session missing');
   accessToken = data.session.access_token;

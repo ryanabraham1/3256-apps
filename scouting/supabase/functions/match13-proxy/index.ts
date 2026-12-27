@@ -13,6 +13,7 @@
 // Degrades like the other proxies: any failure answers { available: false }
 // (or the last good table) with a 200, never a 5xx.
 import { corsHeaders } from "../_shared/cors.ts";
+import { requireSignIn } from "../_shared/requireSignIn.ts";
 import { readJsonResponse } from "../_shared/readJsonBody.ts";
 
 const M13_BASE = "https://actions.match13.com/v1";
@@ -102,6 +103,8 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+  const refused = await requireSignIn(req);
+  if (refused) return refused;
 
   const raw = new URL(req.url).searchParams.get("year") ?? "";
   const year = /^\d{4}$/.test(raw) ? Number(raw) : NaN;

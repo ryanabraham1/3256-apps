@@ -31,7 +31,7 @@ import { it, expect, beforeAll, afterAll } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   adminClient,
-  anonClient,
+  signedInClient,
   provisionScouts,
   seedEvent,
   dropEvent,
@@ -53,7 +53,7 @@ let scoutId = '';
 
 beforeAll(async () => {
   admin = adminClient();
-  anon = anonClient();
+  anon = (await signedInClient()).client;
   await seedEvent(admin, {
     eventKey: EVENT,
     name: 'C2 Test',

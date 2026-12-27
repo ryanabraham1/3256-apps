@@ -9,6 +9,7 @@ import { registerPwa } from './pwa/registerPwa';
 import { ensureAnonSession } from './auth/ensureAnonSession';
 import { supabase } from './lib/supabase';
 import { clearPickerAccounts } from './auth/clearPickerAccounts';
+import { watchServerSignIn } from './auth/serverSignIn';
 import { initAnalytics } from './analytics';
 import './index.css';
 
@@ -16,6 +17,9 @@ initAnalytics();
 
 // Forget name-picker identities from before 3256 Tools sign-in (once per device).
 clearPickerAccounts();
+
+// Ask for a sign-in again if the server says this device doesn't have one.
+watchServerSignIn();
 
 function mount(): void {
   ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(

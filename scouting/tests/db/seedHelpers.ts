@@ -136,6 +136,18 @@ export async function allowScoutName(client: SupabaseClient, name: string): Prom
   if (error) throw new Error(`allowScoutName(${name}) failed: ${error.message}`);
 }
 
+/** A client whose device is signed in with 3256 Tools, plus its access token. */
+export async function signedInClient(
+  name = 'Test Device',
+): Promise<{ client: SupabaseClient; token: string }> {
+  const client = anonClient();
+  await signInAnon(client);
+  await allowScoutName(client, name);
+  const { data } = await client.auth.getSession();
+  if (!data.session) throw new Error('signedInClient: no session');
+  return { client, token: data.session.access_token };
+}
+
 export interface AnonMember {
   client: SupabaseClient;
   scoutId: string;

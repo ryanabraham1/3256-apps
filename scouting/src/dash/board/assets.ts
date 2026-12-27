@@ -1,6 +1,32 @@
 // Upload only while draining the durable outbox. Offline inserts keep their
 // original data URL locally; a failed upload is retried by the normal outbox.
+import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+
+const SIGNED_FOR_S = 60 * 60 * 24 * 7;
+/** An uploaded image's `src` names its Storage object; showing it needs a signed URL. */
+const ASSET_PREFIX = 'board-asset:';
+
+/**
+ * The URL to show for an image's `src`, or undefined while it is being signed. The
+ * signed URL is cached with the other queries, so images still show offline.
+ */
+export function useBoardImageUrl(src: string): string | undefined {
+  const path = src.startsWith(ASSET_PREFIX) ? src.slice(ASSET_PREFIX.length) : null;
+  const { data } = useQuery({
+    queryKey: ['board-asset', path],
+    enabled: path !== null,
+    staleTime: (SIGNED_FOR_S / 2) * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.storage
+        .from('board-assets')
+        .createSignedUrl(path!, SIGNED_FOR_S);
+      if (error) throw error;
+      return data.signedUrl;
+    },
+  });
+  return path === null ? src : data;
+}
 
 export async function uploadBoardImage(boardKey: string, raw: unknown): Promise<unknown> {
   if (!raw || typeof raw !== 'object') return raw;
@@ -17,5 +43,5 @@ export async function uploadBoardImage(boardKey: string, raw: unknown): Promise<
   const bucket = supabase.storage.from('board-assets');
   const { error } = await bucket.upload(path, blob, { contentType: blob.type, upsert: true, cacheControl: '31536000' });
   if (error) throw error;
-  return { ...r, src: bucket.getPublicUrl(path).data.publicUrl };
+  return { ...r, src: `${ASSET_PREFIX}${path}` };
 }

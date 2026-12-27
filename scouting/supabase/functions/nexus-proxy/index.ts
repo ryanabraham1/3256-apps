@@ -8,6 +8,7 @@
 // now), so every request must hit upstream fresh. A stale cache would freeze the
 // "On Field" / "Queuing" tiles mid-event. Responses are sent with no-store.
 import { corsHeaders } from "../_shared/cors.ts";
+import { requireSignIn } from "../_shared/requireSignIn.ts";
 import { readTextResponse } from "../_shared/readJsonBody.ts";
 import { isSafeProxyPath } from "../_shared/validatePath.ts";
 
@@ -33,6 +34,8 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+  const refused = await requireSignIn(req);
+  if (refused) return refused;
 
   const url = new URL(req.url);
   const path = url.searchParams.get("path");

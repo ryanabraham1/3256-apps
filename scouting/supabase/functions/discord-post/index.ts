@@ -8,12 +8,12 @@
 //
 // Request: multipart/form-data with `payload_json` (Discord webhook JSON) and
 // up to MAX_FILES `files[N]` PNG attachments — the same shape Discord accepts,
-// so the relay is a pass-through. Gateway verify_jwt stays ON (default): the
-// app's silent anonymous session satisfies it, matching sync-event-results.
+// so the relay is a pass-through. Only devices signed in with 3256 Tools may post.
 //
 // Like the read proxies, an unconfigured secret degrades to
 // `{ available: false }` (200) rather than throwing so the UI can explain.
 import { corsHeaders } from "../_shared/cors.ts";
+import { requireSignIn } from "../_shared/requireSignIn.ts";
 
 const WEBHOOK_URL = Deno.env.get("DISCORD_WEBHOOK_URL") ?? "";
 const MAX_FILES = 5;
@@ -43,6 +43,8 @@ function isDiscordWebhookUrl(url: string): boolean {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const refused = await requireSignIn(req);
+  if (refused) return refused;
   if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
 
   if (!WEBHOOK_URL || !isDiscordWebhookUrl(WEBHOOK_URL)) {

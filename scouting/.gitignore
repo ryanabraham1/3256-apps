@@ -20,6 +20,7 @@ test-results
 !.env.example
 /FE-2026-_REBUILT_Playing_Field_With_Fuel_With_Background.png
 supabase/.temp/
+supabase/.branches/
 
 # Playwright MCP page-snapshot artifacts (debugging dumps)
 .playwright-mcp/

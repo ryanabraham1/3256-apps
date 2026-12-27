@@ -4,6 +4,7 @@ import {
   classifySyncError,
   isAutoRepairableReportValidationError,
   isSharedOutage,
+  isNetworkFailure,
 } from '../classifyError';
 
 describe('classifySyncError', () => {
@@ -152,5 +153,14 @@ describe('isAutoRepairableReportValidationError', () => {
     'Match report upload stale with server revision 9',
   ])('never guesses identity or concurrency data for: %s', (message) => {
     expect(isAutoRepairableReportValidationError(message)).toBe(false);
+  });
+});
+
+describe('a "sign in with 3256 Tools" refusal', () => {
+  const refusal = { code: 'PT401', details: 'not_signed_in', message: 'Sign in' };
+  it('keeps the report queued without counting an attempt', () => {
+    expect(classifySyncError(refusal)).toBe('transient');
+    expect(isNetworkFailure(refusal)).toBe(true);
+    expect(isSharedOutage(refusal)).toBe(true);
   });
 });

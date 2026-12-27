@@ -120,7 +120,8 @@ export class BoardLive {
   start(onConnected?: () => void): void {
     const me = this.editor.clientId;
     const ch = supabase.channel(`board:${this.boardKey}`, {
-      config: { broadcast: { self: false, ack: false }, presence: { key: me } },
+      // Private: only signed-in devices may join (realtime.messages policies).
+      config: { private: true, broadcast: { self: false, ack: false }, presence: { key: me } },
     });
     this.channel = ch;
 

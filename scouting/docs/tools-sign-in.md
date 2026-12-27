@@ -33,6 +33,28 @@ again needs the internet, so it asks first when offline.
 Lead access is checked when someone signs in. After an admin turns **Scouting lead** on or off,
 that person signs in again ("Sign in again" on the dashboard) for it to take effect.
 
+## What the server refuses
+
+Until a device's auth.uid is in `scout_sign_in`, the server refuses it everywhere
+(`20261227200000_require_tools_sign_in.sql`):
+
+- **Tables and RPCs:** `require_sign_in` runs before every Data API request (`authenticator`'s
+  `pgrst.db_pre_request`) and answers HTTP 401 with code `PT401`. It is an error, not an empty
+  result, so devices never replace their offline copy with nothing.
+- **Realtime and Storage:** restrictive `require_tools_sign_in` policies. Board images are in a
+  private bucket and shown through signed URLs; Ryan's Board uses private channels.
+- **Edge Functions:** `requireSignIn` (`supabase/functions/_shared/requireSignIn.ts`). The
+  webhooks and `autoscout-worker` check their own secrets instead.
+
+If a device thinks it is signed in and the server disagrees (`details: not_signed_in`), the app
+shows the sign-in wall again once nobody is mid-match or mid-pit (`src/auth/serverSignIn.ts`).
+Reports stay queued on the device and send after the sign-in. `details: no_session` means the
+request had no session, usually bad wifi, and is just retried.
+
+To undo the Data API check in an emergency:
+`alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`
+(the RLS policies still apply).
+
 ## Setup
 
 1. Make a random secret, at least 32 characters (e.g. `openssl rand -hex 32`).

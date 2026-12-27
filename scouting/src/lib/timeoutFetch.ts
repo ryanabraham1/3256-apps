@@ -16,6 +16,8 @@
 // AuthRetryableFetchError, postgrest/storage surface it as a transport error,
 // and the outboxes' `isNetworkFailure` requeues without burning an attempt.
 
+import { announceSignInRefusal } from '@/lib/signInRefusal';
+
 /** Per-request budgets (ms) by Supabase service path. 0 = no timeout. */
 export const FETCH_TIMEOUTS_MS = {
   /** Token refresh / anon sign-in: small bodies, and everything waits on it. */
@@ -73,6 +75,7 @@ export function timeoutFetch(input: RequestInfo | URL, init?: RequestInit): Prom
     return globalThis.fetch(input, init);
   }
 
+  const requestedAt = Date.now();
   const controller = new AbortController();
   const outer =
     init?.signal ?? (typeof Request !== 'undefined' && input instanceof Request ? input.signal : null);
@@ -89,6 +92,10 @@ export function timeoutFetch(input: RequestInfo | URL, init?: RequestInit): Prom
 
   return globalThis
     .fetch(input, { ...init, signal: controller.signal })
+    .then((res) => {
+      if (res.status === 401) void announceSignInRefusal(res, requestedAt).catch(() => {});
+      return res;
+    })
     .finally(() => {
       clearTimeout(timer);
       outer?.removeEventListener('abort', forwardAbort);

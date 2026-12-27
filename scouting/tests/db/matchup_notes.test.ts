@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   adminClient,
-  anonClient,
+  signedInClient,
   seedEvent,
   dropEvent,
   uniqueEventKey,
@@ -25,7 +25,7 @@ let publicClient: SupabaseClient;
 
 beforeAll(async () => {
   admin = adminClient();
-  publicClient = anonClient();
+  publicClient = (await signedInClient()).client;
   await seedEvent(admin, {
     eventKey: EVENT_KEY,
     name: 'Matchup note DB test',

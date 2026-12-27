@@ -22,6 +22,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { config } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
+import { allowScoutName } from "../db/seedHelpers";
 
 config({ path: ".env.local" });
 
@@ -119,6 +120,7 @@ async function seed() {
     throw new Error(`anon sign-in failed: ${sErr?.message ?? "no session"}`);
   }
   memberJwt = signin.session.access_token;
+  await allowScoutName(memberClient, "Ingest JWT Scout");
 
   const { data: scout, error: jErr } = await memberClient.rpc("join_event", {
     p_code: EVENT_CODE,

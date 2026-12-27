@@ -4,6 +4,7 @@
 // resolves event_secret.join_code (see supabase/migrations/0004_rpcs.sql).
 import { config as loadEnv } from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
+import { randomBytes } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import {
   assertDedicatedRemoteTestProject,
@@ -44,6 +45,19 @@ export default async function globalSetup(): Promise<void> {
     const { data, error } = await authClient.auth.signInAnonymously();
     if (error || !data.session) {
       throw new Error(`seed browser auth failed: ${error?.message ?? 'missing session'}`);
+    }
+    // The server refuses devices without a 3256 Tools sign-in.
+    if (secret) {
+      const { error: signInError } = await createClient(url, secret, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      }).rpc('complete_tools_sign_in', {
+        p_auth_uid: data.session.user.id,
+        p_name: 'E2E Lead',
+        p_is_lead: true,
+        p_jti: randomBytes(16).toString('base64url'),
+        p_expires_at: new Date(Date.now() + 120_000).toISOString(),
+      });
+      if (signInError) throw new Error(`seed browser sign-in failed: ${signInError.message}`);
     }
     const projectRef = new URL(url).hostname.split('.')[0];
     authState.origins.push({

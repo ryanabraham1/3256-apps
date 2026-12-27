@@ -31,7 +31,7 @@ editor is exposed as `window.__ryansBoard` for debugging and e2e.
   resolve/reopen, ink and reload (including an immediate reload after drawing); PNG download
   inspected with ink, comment and widget included; presentation entry/exit; two real Supabase
   tabs following a collaborator's zoom and stopping when navigating locally.
-- `board-assets`: anonymous upload and public readback verified against the deployed bucket;
+- `board-assets` (private since 20261227200000, shown through signed URLs): upload and readback verified against the deployed bucket;
   the synthetic verification image was removed afterward. No backend migration was needed.
 - Regression coverage now includes comment serialization/undo, export selection bounds,
   comparison drops, image upload failures and retries, remote ink and record delivery,

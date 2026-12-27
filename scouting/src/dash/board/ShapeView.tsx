@@ -2,6 +2,7 @@
 // One absolutely positioned element per shape, in PAGE units inside the
 // camera-transformed world layer. Memoized per shape object (shapes are
 // immutable), so a drag re-renders only the shapes that moved.
+import { useBoardImageUrl } from './assets';
 import { Check } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
 import {
@@ -67,9 +68,10 @@ function TextView({ shape }: { shape: TextShape }): JSX.Element {
 }
 
 function ImageView({ shape }: { shape: ImageShape }): JSX.Element {
+  const url = useBoardImageUrl(shape.src);
   return (
     <img
-      src={shape.src}
+      src={url}
       alt=""
       draggable={false}
       style={{ width: '100%', height: '100%', display: 'block', borderRadius: 6, objectFit: 'fill' }}

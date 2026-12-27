@@ -66,6 +66,12 @@ export function getToolsAccess(): ToolsAccess | null {
     : null;
 }
 
+/** When this device last signed in (Date.now()), or 0 if unknown. */
+export function toolsSignedInAt(): number {
+  const at = read<{ at?: unknown }>(ACCESS_KEY)?.at;
+  return typeof at === 'number' ? at : 0;
+}
+
 /** Forget this device's sign-in without touching the scouter identity. */
 export function clearToolsAccess(): void {
   write(ACCESS_KEY, null);
@@ -158,7 +164,7 @@ export async function finishToolsSignIn(hash: string): Promise<{ access: ToolsAc
     throw new Error(typeof body?.error === 'string' ? body.error : "Sign-in didn't finish. Try again.");
   }
   const access: ToolsAccess = { name: body.name, lead: body.lead === true };
-  write(ACCESS_KEY, access);
+  write(ACCESS_KEY, { ...access, at: Date.now() });
   window.dispatchEvent(new Event('tools-access-changed'));
   return { access, next: safeNextPath(pending.next) };
 }
