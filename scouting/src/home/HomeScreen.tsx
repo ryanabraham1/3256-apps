@@ -10,6 +10,7 @@
 import { Link } from 'react-router-dom';
 import { ClipboardList, LayoutDashboard, ArrowRight, ChartNoAxesCombined } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { AccountMenu } from '@/components/AccountMenu';
 import FieldPaths from './FieldPaths';
 
 // Semantic tone per role: brand (cyan) = capture, success (green) = insight,
@@ -83,6 +84,9 @@ export default function HomeScreen(): JSX.Element {
       className="relative isolate flex min-h-screen min-h-[100dvh] flex-col items-center justify-center gap-10 overflow-y-auto overflow-x-hidden bg-background px-safe py-safe text-foreground sm:gap-14 [@media(max-height:540px)]:justify-start [@media(max-height:540px)]:gap-6 [@media(max-height:540px)]:py-6"
     >
       <FieldPaths />
+      <div className="absolute right-0 top-0 z-10 px-safe py-safe">
+        <AccountMenu />
+      </div>
 
       <header className={`relative flex flex-col items-center gap-3 text-center ${ENTER}`}>
         <p className="eyebrow">FRC 3256 · Rebuilt</p>

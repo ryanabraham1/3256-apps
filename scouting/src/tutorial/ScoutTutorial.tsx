@@ -18,6 +18,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { AccountMenu } from '@/components/AccountMenu';
 import { Button } from '@/components/ui/button';
 import CaptureFlow from '@/capture/CaptureFlow';
 import type { CaptureObservedAction } from '@/capture/CaptureScreen';
@@ -125,11 +126,14 @@ function TutorialHub(props: {
               at any time.
             </p>
           </div>
-          <Button asChild variant="outline" size="icon" className="size-11 shrink-0">
-            <Link to={props.exitHref} aria-label="Exit tutorial">
-              <X className="size-5" />
-            </Link>
-          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button asChild variant="outline" size="icon" className="size-11 shrink-0">
+              <Link to={props.exitHref} aria-label="Exit tutorial">
+                <X className="size-5" />
+              </Link>
+            </Button>
+            <AccountMenu />
+          </div>
         </header>
 
         {props.completedModule ? (

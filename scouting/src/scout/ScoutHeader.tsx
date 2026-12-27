@@ -1,11 +1,10 @@
-import { Link, useNavigate } from 'react-router-dom';
-import { LogOut, Wifi, WifiOff } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ClipboardList, Wifi, WifiOff } from 'lucide-react';
 import { useSession } from '@/auth/useSession';
 import { useActiveEvent } from '@/dash/useActiveEvent';
 import { useOnline } from '@/sync/useOnline';
-import { confirmSignOut, signOutDevice } from '@/auth/toolsSignIn';
+import { AccountMenu } from '@/components/AccountMenu';
 import { StationMenu } from '@/components/StationMenu';
-import { Button } from '@/components/ui/button';
 import NotificationPermissionPrompt from '@/capture/NotificationPermissionPrompt';
 import { ScoutTopNav, type ScoutDesktopTab } from './ScoutBottomNav';
 import { cn } from '@/lib/utils';
@@ -15,26 +14,15 @@ export function ScoutHeader({
   active,
   scoutName,
   eventKey,
-  onChangeScouter,
 }: {
   active: ScoutDesktopTab;
   scoutName?: string;
   eventKey?: string | null;
-  onChangeScouter?: () => void;
 }): JSX.Element {
   const { scout } = useSession();
   const { eventKey: activeEvent } = useActiveEvent();
   const online = useOnline();
-  const navigate = useNavigate();
   const name = scoutName ?? scout?.display_name ?? 'Scout';
-  const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
-
-  function changeScouter(): void {
-    if (onChangeScouter) return onChangeScouter();
-    if (!confirmSignOut()) return;
-    signOutDevice();
-    navigate('/scout');
-  }
 
   return (
     <header data-testid="scout-header" className="sticky top-0 z-20 w-full shrink-0 bg-background/95 backdrop-blur">
@@ -44,19 +32,11 @@ export function ScoutHeader({
             current="scout"
             title={`Hi, ${name.trim().split(/\s+/)[0] || 'Scout'}`}
             subtitle={eventKey ?? activeEvent ?? 'No active event'}
-            avatar={initials || 'S'}
+            avatar={<ClipboardList aria-hidden="true" />}
           >
-            <Button
-              data-testid="scout-logout"
-              variant="outline"
-              aria-label={`Sign out ${name}`}
-              className="min-h-11 gap-2 rounded-xl px-3"
-              onClick={changeScouter}
-            >
-              <LogOut className="size-5 shrink-0" /> Sign out
-            </Button>
             <NotificationPermissionPrompt />
           </StationMenu>
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <Link
             to="/sync"
             data-testid="scout-connection-pill"
@@ -67,8 +47,10 @@ export function ScoutHeader({
             )}
           >
             {online ? <Wifi aria-hidden className="size-3.5" /> : <WifiOff aria-hidden className="size-3.5" />}
-            {online ? 'Online' : 'Offline'}
+            <span className="max-[430px]:sr-only">{online ? 'Online' : 'Offline'}</span>
           </Link>
+          <AccountMenu />
+          </div>
         </div>
         <ScoutTopNav active={active} className="mt-3" />
       </div>
