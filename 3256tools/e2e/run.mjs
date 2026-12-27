@@ -100,6 +100,9 @@ const env = {
   // Scouting app sign-in (app/scouting/sign-in): a throwaway secret for this run.
   SCOUTING_SIGN_IN_SECRET: randomBytes(32).toString("hex"),
   SCOUTING_APP_URL: "http://scout.e2e.invalid",
+  // Attendance app sign-in (app/attendance/sign-in), likewise.
+  ATTENDANCE_SIGN_IN_SECRET: randomBytes(32).toString("hex"),
+  ATTENDANCE_APP_URL: "http://attend.e2e.invalid",
   ROBOT_LOG_UPLOAD_TOKEN: "",
   ONSHAPE_BASE_URL: "",
   NEXT_TELEMETRY_DISABLED: "1",

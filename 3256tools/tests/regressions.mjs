@@ -189,6 +189,7 @@ test('Google sessions refresh on every tool and preserve rotated cookies', async
     const { refreshWorkSession } = load('lib/work-session.ts', {
       'next/server': { NextResponse },
       './work-cookie': { WORK_COOKIE_OPTIONS },
+      './attendance-leads': load('lib/attendance-leads.ts'),
       '@supabase/ssr': { createServerClient: (_url, _key, options) => ({ auth: {
         getClaims: async () => {
           assert.equal(options.cookies.getAll()[0].value, 'expired');
@@ -212,6 +213,7 @@ test('signed-out requests reject private routes without creating a Supabase clie
   const { refreshWorkSession } = load('lib/work-session.ts', {
     'next/server': { NextResponse },
     './work-cookie': { WORK_COOKIE_OPTIONS: {} },
+    './attendance-leads': load('lib/attendance-leads.ts'),
     '@supabase/ssr': { createServerClient: (_url, _key, options) => ({ auth: {
       getClaims: async () => {
         claimsReads++;
@@ -270,6 +272,7 @@ test('tool access requires an enabled linked Google account and viewers cannot w
       'server-only': {}, react: { cache: fn => fn },
       'next/headers': { cookies: async () => ({ getAll: () => [] }) },
       './work-cookie': { WORK_COOKIE_OPTIONS: {} },
+      './attendance-leads': load('lib/attendance-leads.ts'),
       './supabase': { supabaseAdmin: () => ({ from: () => accountQuery }) },
       '@supabase/ssr': { createServerClient: () => ({ auth: { getUser: async () => ({ data: { user }, error: null }) } }) },
     }, { process });
@@ -286,6 +289,7 @@ test('tool access requires an enabled linked Google account and viewers cannot w
         'server-only': {}, react: { cache: fn => fn },
         'next/headers': { cookies: async () => ({ getAll: () => [] }) },
         './work-cookie': { WORK_COOKIE_OPTIONS: {} },
+        './attendance-leads': load('lib/attendance-leads.ts'),
         './supabase': { supabaseAdmin: () => { throw new Error('Must not read data before identity verification'); } },
         '@supabase/ssr': { createServerClient: () => ({ auth: { getUser: async () => ({ data: { user: deniedUser }, error: null }) } }) },
       }, { process }),
@@ -337,6 +341,7 @@ test('real Supabase SSR client writes 30-day cookies and restores a session afte
     'server-only': {}, react: { cache: fn => fn },
     'next/headers': { cookies: async () => cookieJar },
     './work-cookie': { WORK_COOKIE_OPTIONS },
+    './attendance-leads': load('lib/attendance-leads.ts'),
     './supabase': {},
     '@supabase/ssr': { createServerClient: (_url, _key, options) => createServerClient('https://test.supabase.co', 'test-key', { ...options, global: { fetch: fakeFetch } }) },
   }, { process });
@@ -437,6 +442,7 @@ test('saving work reads stored rows in one batch and hands back newer rows inste
     '@/lib/discord-notify': { notifyAssignments: async (items) => { pinged.push(...items.map(i => i.id)); }, notifyMentions: async () => {} },
     'next/server': { after: fn => fn() },
     '@/lib/work': load('lib/work.ts'),
+    '@/lib/attendance-leads': load('lib/attendance-leads.ts'),
   }, { process, AbortSignal, fetch });
 
   const saved = await mutateWork(stored.map(r => ({ id: r.id, revision: r.revision, data: { status: 'Done' } })));
@@ -490,6 +496,7 @@ test('a trashed label or related task stays on its items without blocking change
     '@/lib/discord-notify': { notifyAssignments: async () => {} },
     'next/server': { after: () => {} },
     '@/lib/work': load('lib/work.ts'),
+    '@/lib/attendance-leads': load('lib/attendance-leads.ts'),
   });
   const save = data => mutateWork([{ id: task, revision: 1, data }]);
   assert.equal((await save({ labels: [trashed, label] })).ok, true);

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
 import ts from 'typescript';
+import { loadApp } from './fake-db.mjs';
 import { createRequire } from 'node:module';
 import { ESLint } from 'eslint';
 const importDependency = createRequire(import.meta.url);
@@ -70,6 +71,7 @@ test('requirePageUser sends anyone without an approved account to /login', async
       'next/headers': { cookies: async () => ({ getAll: () => [], set() {} }) },
       'next/navigation': { redirect: (to) => { throw Object.assign(new Error('NEXT_REDIRECT'), { to }); } },
       './work-cookie': { WORK_COOKIE_OPTIONS: {} },
+      './attendance-leads': loadApp('lib/attendance-leads.ts'),
       './supabase': { supabaseAdmin: () => ({ from: () => query }) },
       '@supabase/ssr': { createServerClient: () => ({ auth: { getUser: async () => ({ data: { user }, error: null }) } }) },
     };
