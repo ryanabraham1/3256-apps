@@ -400,7 +400,7 @@ async function updateAccess(email: string, valid: boolean, values: { scouting_le
 export async function setScoutingLead(email: string, lead: boolean) {
   return updateAccess(email, typeof lead === "boolean", { scouting_lead: lead });
 }
-/** Admins choose who may see and manage attendance in the attendance app; null is nobody's. */
+/** Admins choose who may use the attendance app and which roster opens first; null is no access. */
 export async function setAttendanceLead(email: string, lead: AttendanceLead | null) {
   return updateAccess(email, lead === null || isAttendanceLead(lead), { attendance_lead: lead });
 }

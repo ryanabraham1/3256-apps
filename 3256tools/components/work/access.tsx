@@ -186,7 +186,7 @@ export function AccessPanel({
               <select
                 className={`${control} w-44`}
                 aria-label={`Attendance lead: ${a.email}`}
-                title="Whose attendance they can see and manage in the attendance app"
+                title="Can use the attendance app, which opens to this roster; they can switch to the others"
                 value={a.attendance_lead ?? ""}
                 disabled={pending}
                 onChange={(e) => setAttendance(a.email, (e.target.value || null) as AttendanceLead | null)}

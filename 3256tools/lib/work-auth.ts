@@ -15,7 +15,7 @@ export type WorkUser = {
   userId: string;
   /** May open the scouting app's lead dashboard. */
   scoutingLead: boolean;
-  /** Whose attendance they see and manage in the attendance app, if any. */
+  /** Set for attendance leads: the roster the attendance app opens to for them. */
   attendanceLead: AttendanceLead | null;
 };
 export type WorkAccess = {

@@ -5,7 +5,7 @@ import { readToken, signToken } from "./app-sign-in.ts";
 import type { AttendanceLead } from "./attendance-leads.ts";
 
 export type AttendanceClaim = {
-  /** Whose attendance they see and manage. */
+  /** The roster that opens first for them. */
   lead: AttendanceLead;
   /** The browser's sign-in attempt, echoed back so the attendance app can match the reply. */
   state: string;
