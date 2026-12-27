@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createServerClient } from "@supabase/ssr";
 import { supabaseAdmin } from "./supabase";
 import { WORK_COOKIE_OPTIONS } from "./work-cookie";
+import { isAttendanceLead, type AttendanceLead } from "./attendance-leads";
 export type WorkRole = "admin" | "member" | "viewer";
 export type WorkUser = {
   email: string;
@@ -14,6 +15,8 @@ export type WorkUser = {
   userId: string;
   /** May open the scouting app's lead dashboard. */
   scoutingLead: boolean;
+  /** Whose attendance they see and manage in the attendance app, if any. */
+  attendanceLead: AttendanceLead | null;
 };
 export type WorkAccess = {
   email: string;
@@ -22,6 +25,7 @@ export type WorkAccess = {
   user_id: string | null;
   member_id: string | null;
   scouting_lead: boolean;
+  attendance_lead: AttendanceLead | null;
   /** The member's display name, when they have a member row. */
   name?: string;
 };
@@ -79,6 +83,7 @@ export const getWorkUser = cache(async (): Promise<WorkUser | null> => {
     name: (member?.kind === "member" && member.title) || user.email,
     userId: user.id,
     scoutingLead: access.scouting_lead === true,
+    attendanceLead: isAttendanceLead(access.attendance_lead) ? access.attendance_lead : null,
   };
 });
 /**
@@ -105,7 +110,7 @@ export async function getWorkAccess(): Promise<WorkAccess[]> {
   if (user.role !== "admin") return [];
   const { data, error } = await supabaseAdmin()
     .from("work_access")
-    .select("email,role,disabled,user_id,member_id,scouting_lead")
+    .select("email,role,disabled,user_id,member_id,scouting_lead,attendance_lead")
     .order("email");
   if (error) throw error;
   const ids = (data ?? []).map((a) => a.member_id).filter(Boolean) as string[];

@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { requireWorkUser, type WorkRole } from "@/lib/work-auth";
+import { isAttendanceLead, type AttendanceLead } from "@/lib/attendance-leads";
 import { supabaseAdmin } from "@/lib/supabase";
 import { compactWorkItem } from "@/lib/work-snapshot";
 import { postDiscordUpdate } from "@/lib/work-updates";
@@ -375,15 +376,15 @@ export async function setWorkAccess(
     return { ok: false, error: message(e) };
   }
 }
-/** Admins choose who may open the scouting app's lead dashboard. */
-export async function setScoutingLead(email: string, lead: boolean) {
+/** Changes one person's row for an admin, for a setting that lives on `work_access`. */
+async function updateAccess(email: string, valid: boolean, values: { scouting_lead: boolean } | { attendance_lead: AttendanceLead | null }) {
   try {
     await requireWorkUser(true, true);
-    if (typeof email !== "string" || !email.trim() || typeof lead !== "boolean")
+    if (typeof email !== "string" || !email.trim() || !valid)
       throw new Error("Choose someone to update.");
     const { data, error } = await supabaseAdmin()
       .from("work_access")
-      .update({ scouting_lead: lead })
+      .update(values)
       .eq("email", email.trim().toLowerCase())
       .select("email");
     if (error) throw error;
@@ -394,6 +395,14 @@ export async function setScoutingLead(email: string, lead: boolean) {
   } catch (e) {
     return { ok: false, error: message(e) };
   }
+}
+/** Admins choose who may open the scouting app's lead dashboard. */
+export async function setScoutingLead(email: string, lead: boolean) {
+  return updateAccess(email, typeof lead === "boolean", { scouting_lead: lead });
+}
+/** Admins choose who may see and manage attendance in the attendance app; null is nobody's. */
+export async function setAttendanceLead(email: string, lead: AttendanceLead | null) {
+  return updateAccess(email, lead === null || isAttendanceLead(lead), { attendance_lead: lead });
 }
 export async function removeWorkAccess(email: string) {
   try {

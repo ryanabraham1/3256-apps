@@ -42,8 +42,9 @@ Tracker board have their own search fields.
 | --- | --- |
 | `/` | h1 "Team tools"; "Take a short tutorial" link; next Work task and ready battery at the top; "Tasks" shortcut in Work; tools, Robot logs and account farther down |
 | `/learn` | eyebrow "Help", h1 "Tutorials"; a card per tutorial, grouped by area, each with "Start" (aria "Start: <title>", then "Resume" / "Take again"); the Tracker card lists its sections (nav "<title> sections", buttons "Start at <section>: <title>") |
-| `/admin` | admins only (others get "Not found."); h1 "People & access"; each person has a "Scouting lead" checkbox (aria "Scouting lead: <email>") |
+| `/admin` | admins only (others get "Not found."); h1 "People & access"; each person has a "Scouting lead" checkbox (aria "Scouting lead: <email>") and an attendance select (aria "Attendance lead: <email>"): "No attendance", one subteam, or "All attendance" |
 | `/scouting/sign-in` | not a page: the scouting app sends people here (`?return=<scouting>/auth/tools&state=…`); signed out it goes to `/login` first, then redirects back to scouting with a signed token. Needs `SCOUTING_SIGN_IN_SECRET` and `SCOUTING_APP_URL` |
+| `/attendance/sign-in` | the same for the attendance app (`?return=<attendance>/auth/tools&state=…`); only attendance leads get a token, anyone else goes back with `error=access`. Needs `ATTENDANCE_SIGN_IN_SECRET` and `ATTENDANCE_APP_URL` |
 | `/battery` | h1 "Which battery next?"; "Use this battery" (or "Pre-match check" in comp mode) |
 | `/battery/log` | h1 "What's happened"; "Export CSV" |
 | `/battery/batteries` | tab "All batteries" ("All" in the phone tab bar), h1 "All batteries"; "Add battery", "Export summary", "Export all data" |

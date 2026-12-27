@@ -50,6 +50,8 @@ computer.
   watchable; `TUTORIAL_PACE=0` skips the pauses. This file runs before `app.test.mjs`, whose
   last test changes data.
 
+- Attendance sign-in (`attendance-sign-in.test.mjs`): an admin sets an attendance lead on People &
+  access; only that person gets a token back to the attendance app.
 - Robot logs (`robot-logs.test.mjs`): a 152 s, 481-signal, 50 Hz synthetic match (~3.9M samples, over the
   2 million the page used to refuse) opens and is analyzed (6.8 V sag found, "Large recording" coverage
   note); **Upload to team** saves the team's shared analysis. A second signed-in browser sees the log's

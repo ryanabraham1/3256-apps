@@ -1,7 +1,8 @@
 "use client";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { removeWorkAccess, setScoutingLead, setWorkAccess } from "@/app/work-actions";
+import { removeWorkAccess, setAttendanceLead, setScoutingLead, setWorkAccess } from "@/app/work-actions";
+import { ATTENDANCE_GROUPS, type AttendanceLead } from "@/lib/attendance-leads";
 import type { WorkAccess, WorkRole } from "@/lib/work-auth";
 
 const ROLE_ORDER: Record<WorkRole, number> = { admin: 0, member: 1, viewer: 2 };
@@ -27,10 +28,11 @@ export function AccessPanel({
   const me = currentEmail.toLowerCase();
 
   const counts = useMemo(() => {
-    const c = { admin: 0, member: 0, viewer: 0, pending: 0, disabled: 0, leads: 0 };
+    const c = { admin: 0, member: 0, viewer: 0, pending: 0, disabled: 0, leads: 0, attendance: 0 };
     for (const a of accounts) {
       c[a.role]++;
       if (a.scouting_lead) c.leads++;
+      if (a.attendance_lead) c.attendance++;
       if (a.disabled) c.disabled++;
       else if (!a.user_id) c.pending++;
     }
@@ -64,6 +66,14 @@ export function AccessPanel({
       setError("");
       const result = await setScoutingLead(email, lead);
       if (!result.ok) setError(result.error || "Couldn't save scouting lead.");
+      else router.refresh();
+    });
+  }
+  function setAttendance(email: string, lead: AttendanceLead | null) {
+    startTransition(async () => {
+      setError("");
+      const result = await setAttendanceLead(email, lead);
+      if (!result.ok) setError(result.error || "Couldn't save attendance lead.");
       else router.refresh();
     });
   }
@@ -119,6 +129,7 @@ export function AccessPanel({
           {counts.pending > 0 && ` · ${counts.pending} not signed in`}
           {counts.disabled > 0 && ` · ${counts.disabled} disabled`}
           {` · ${counts.leads} scouting ${counts.leads === 1 ? "lead" : "leads"}`}
+          {` · ${counts.attendance} attendance ${counts.attendance === 1 ? "lead" : "leads"}`}
         </span>
         {accounts.length > 8 && (
           <input
@@ -172,6 +183,20 @@ export function AccessPanel({
                 />
                 Scouting lead
               </label>
+              <select
+                className={`${control} w-44`}
+                aria-label={`Attendance lead: ${a.email}`}
+                title="Whose attendance they can see and manage in the attendance app"
+                value={a.attendance_lead ?? ""}
+                disabled={pending}
+                onChange={(e) => setAttendance(a.email, (e.target.value || null) as AttendanceLead | null)}
+              >
+                <option value="">No attendance</option>
+                {ATTENDANCE_GROUPS.map((group) => (
+                  <option key={group} value={group}>{group} attendance</option>
+                ))}
+                <option value="all">All attendance</option>
+              </select>
               <select
                 className={`${control} w-28`}
                 aria-label={`Role for ${a.email}`}
