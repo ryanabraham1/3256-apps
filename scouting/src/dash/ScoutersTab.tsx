@@ -277,7 +277,7 @@ function MissedAssignmentsCard(props: {
                       key={`${m.matchKey}-${m.station}-${m.allianceColor}`}
                       title={
                         m.scoutedInstead.length
-                          ? `Scouted team ${m.scoutedInstead.join(', ')} instead`
+                          ? `Scouted team ${m.scoutedInstead.map(formatTeam).join(', ')} instead`
                           : 'No report filed'
                       }
                       className="rounded border border-destructive/40 bg-destructive/10 px-1.5 py-0.5 text-xs font-medium tabular-nums text-destructive"
@@ -329,7 +329,7 @@ function ScouterAssignments(props: { agg: ScouterAssignmentAgg | null }): JSX.El
               <span className="font-semibold text-destructive">{missedLabel(m)}</span>
               <span className="text-xs text-muted-foreground">
                 {m.scoutedInstead.length
-                  ? `scouted ${m.scoutedInstead.join(', ')} instead`
+                  ? `scouted ${m.scoutedInstead.map(formatTeam).join(', ')} instead`
                   : 'no report filed'}
               </span>
             </li>

@@ -309,8 +309,13 @@ export default function PlayoffPath(props: PlayoffPathProps): JSX.Element {
       const side = ourSide(last.row, teams);
       const wonLast = side && last.row.winner === side.color;
       if (last.isFinal) {
-        const ourWins = ourOrdered.filter((o) => o.isFinal && ourSide(o.row, teams)?.color === o.row.winner).length;
-        if (ourWins >= 2) {
+        const decided = ourOrdered.filter((o) => o.isFinal && o.row.winner != null);
+        const ourWins = decided.filter((o) => ourSide(o.row, teams)?.color === o.row.winner).length;
+        const oppWins = decided.length - ourWins;
+        if (ourWins < 2 && oppWins < 2) {
+          title = `Finals ${ourWins}–${oppWins} — the next game is being set.`;
+          tone = 'text-foreground';
+        } else if (ourWins >= 2) {
           title = 'Champions — you won the event!';
           tone = 'text-success';
           icon = <Trophy className="size-4 text-success" />;
@@ -322,6 +327,10 @@ export default function PlayoffPath(props: PlayoffPathProps): JSX.Element {
         // Only reachable when the bracket can't project (e.g. an unknown set).
         title = `Won ${last.row ? `M${sfSet(last.row)}` : 'your match'} — your next match is being set.`;
         tone = 'text-success';
+      } else if (last.row.winner == null) {
+        // A tied playoff match is replayed; the replay just isn't listed yet.
+        title = `Tied M${sfSet(last.row)} — the replay is being set.`;
+        tone = 'text-foreground';
       } else {
         title = 'Eliminated — your playoff run is over.';
         tone = 'text-destructive';

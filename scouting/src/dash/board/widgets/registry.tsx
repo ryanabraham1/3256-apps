@@ -232,7 +232,7 @@ function MatchCard({ m, focus }: { m: MatchRow; focus?: number | null }): JSX.El
   const red = redTeamsOf(m);
   const blue = blueTeamsOf(m);
   const played = isPlayed(m);
-  const pred = data.predict(red, blue);
+  const pred = data.predict(red, blue, m.comp_level);
   const redScore = played ? m.actual_red_score! : pred ? Math.round(pred.red.score) : null;
   const blueScore = played ? m.actual_blue_score! : pred ? Math.round(pred.blue.score) : null;
   const redWon = played && m.actual_red_score! > m.actual_blue_score!;
@@ -312,7 +312,7 @@ function ScheduleBody({ config }: { config: WidgetConfig }): JSX.Element {
         const ours = side === 'red' ? m.actual_red_score : m.actual_blue_score;
         const theirs = side === 'red' ? m.actual_blue_score : m.actual_red_score;
         const t = matchTimeMs(m);
-        const pred = !isPlayed(m) ? data.predict(redTeamsOf(m), blueTeamsOf(m)) : null;
+        const pred = !isPlayed(m) ? data.predict(redTeamsOf(m), blueTeamsOf(m), m.comp_level) : null;
         const win = pred ? (side === 'red' ? pred.redWinProb : 1 - pred.redWinProb) : null;
         return (
           <div key={m.match_key} className="contents">
@@ -426,7 +426,7 @@ function RankingsBody({ config }: { config: WidgetConfig }): JSX.Element {
         <div key={r.t} className="contents">
           <span className="text-muted-foreground">{i + 1}</span>
           <span className={cn('truncate', r.t === data.baseTeam && 'text-brand')}>
-            <WidgetLink kind="team" config={{ team: r.t }} label={`Pin team ${r.t}`}>{r.t} <span className="font-sans text-xs text-muted-foreground">{data.nickname(r.t)}</span></WidgetLink>
+            <WidgetLink kind="team" config={{ team: r.t }} label={`Pin team ${formatTeam(r.t)}`}>{formatTeam(r.t)} <span className="font-sans text-xs text-muted-foreground">{data.nickname(r.t)}</span></WidgetLink>
           </span>
           <span>{fmt(metric, r.v)}</span>
         </div>

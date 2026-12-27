@@ -61,6 +61,21 @@ export interface LocalEpaComponents {
   endgame: number;
 }
 
+/**
+ * Rescale a component split so it sums to `epa`. A weak team's stream can dip
+ * below zero; those are clipped first, or they would shrink the total and blow
+ * the other components up past the team's whole EPA.
+ */
+export function rescaleComponents(c: LocalEpaComponents, epa: number): LocalEpaComponents | null {
+  const auto = Math.max(0, c.auto);
+  const teleop = Math.max(0, c.teleop);
+  const endgame = Math.max(0, c.endgame);
+  const total = auto + teleop + endgame;
+  if (!(total > 0)) return null;
+  const k = epa / total;
+  return { auto: auto * k, teleop: teleop * k, endgame: endgame * k };
+}
+
 function isObject(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null;
 }

@@ -145,3 +145,24 @@ it.each(['red', 'blue'] as const)('shows the final event status after a %s sweep
     winner === 'red' ? 'Champions' : 'Event over — finalists',
   );
 });
+
+it('does not call us eliminated after a tied semifinal that will be replayed', () => {
+  const tied = m({ match_key: '2026evt_sf9m1', comp_level: 'sf', red1: 3256, blue1: 118, actual_red_score: 90, actual_blue_score: 90, winner: null });
+  const { getByTestId } = render(<PlayoffPath matches={[tied]} baseTeam={3256} />);
+  expect(getByTestId('playoff-path-status').textContent).not.toMatch(/Eliminated/i);
+  expect(getByTestId('playoff-path-status').textContent).toContain('Tied M9');
+});
+
+it('does not call the event over while the finals series is still level', () => {
+  const final = (game: number, winner: 'red' | 'blue' | null) => m({
+    match_key: `2026evt_f1m${game}`, comp_level: 'f', match_number: game, red1: 3256, blue1: 148,
+    actual_red_score: winner === 'red' ? 100 : 90, actual_blue_score: winner === 'blue' ? 100 : 90, winner,
+  });
+  // One win each and a tied F3: an overtime game decides it, and is not listed yet.
+  const { getByTestId } = render(
+    <PlayoffPath matches={[final(1, 'red'), final(2, 'blue'), final(3, null)]} baseTeam={3256} />,
+  );
+  const status = getByTestId('playoff-path-status').textContent;
+  expect(status).not.toContain('Event over');
+  expect(status).toContain('1–1');
+});

@@ -2,6 +2,7 @@
 // Tiny arithmetic parser for the stat tile: numbers, `team.metric` refs
 // (e.g. `1678.bsr`, `our.auto`), + - * /, unary minus and parentheses.
 // Pure and safe (no eval). Returns null for anything unresolvable.
+import { parseTeamKey } from '@/lib/teamKey';
 import { METRIC_KEYS, type MetricKey } from '@/dash/board/widgets/data';
 
 export type Resolve = (team: number | 'our', metric: MetricKey) => number | null;
@@ -10,7 +11,7 @@ type Tok = { t: 'num'; v: number } | { t: 'ref'; team: number | 'our'; metric: M
 
 function tokenize(src: string): Tok[] | null {
   const out: Tok[] = [];
-  const re = /\s*(?:(\d+|our|us)\.([a-z]+)|(\d+(?:\.\d+)?)|([-+*/()]))/iy;
+  const re = /\s*(?:(\d+[a-z]?|our|us)\.([a-z]+)|(\d+(?:\.\d+)?)|([-+*/()]))/iy;
   let i = 0;
   const s = src.trim();
   while (i < s.length) {
@@ -21,7 +22,7 @@ function tokenize(src: string): Tok[] | null {
     if (m[1]) {
       const metric = m[2].toLowerCase() === 'epa' ? 'bsr' : (m[2].toLowerCase() as MetricKey);
       if (!METRIC_KEYS.includes(metric)) return null;
-      const team = /^(our|us)$/i.test(m[1]) ? 'our' : Number(m[1]);
+      const team = /^(our|us)$/i.test(m[1]) ? 'our' : (parseTeamKey(m[1]) ?? Number(m[1]));
       out.push({ t: 'ref', team, metric });
     } else if (m[3]) out.push({ t: 'num', v: Number(m[3]) });
     else out.push({ t: 'op', v: m[4] });

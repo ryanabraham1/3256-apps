@@ -34,6 +34,19 @@ describe('validateAddTeam', () => {
     }
   });
 
+  it('accepts a lettered second robot and names it that way in errors', () => {
+    const event = new Set([254, 100254]);
+    expect(validateAddTeam('254b', EMPTY, event)).toEqual({ ok: true, teamNumber: 100254 });
+    expect(validateAddTeam('254B', new Set([100254]), event)).toEqual({
+      ok: false,
+      reason: 'Team 254B is already on this list.',
+    });
+    expect(validateAddTeam('1678B', EMPTY, event)).toEqual({
+      ok: false,
+      reason: 'Team 1678B is not competing at this event.',
+    });
+  });
+
   it('does not gate on membership when the event team list is empty (offline)', () => {
     // No team list loaded yet → still allow adding so the picklist stays usable.
     expect(validateAddTeam('99999', EMPTY, EMPTY)).toEqual({ ok: true, teamNumber: 99999 });

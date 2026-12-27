@@ -95,7 +95,8 @@ export interface BoardData {
   picklist: PicklistEntry[] | undefined;
   baseTeam: number;
   loading: boolean;
-  predict: (red: number[], blue: number[]) => MatchPrediction | null;
+  /** `compLevel` picks playoff noise for anything but 'qm'. */
+  predict: (red: number[], blue: number[], compLevel: string) => MatchPrediction | null;
   metric: (team: number, key: MetricKey) => number | null;
 }
 
@@ -270,9 +271,10 @@ export function BoardDataProvider({ eventKey, children }: { eventKey: string; ch
       picklist: picklistQ.data,
       baseTeam,
       loading: teamsQ.isLoading || matchesQ.isLoading,
-      predict: (red, blue) => {
+      predict: (red, blue, compLevel) => {
         if (!red.length || !blue.length) return null;
-        const key = `${red.join(',')}|${blue.join(',')}`;
+        const elim = compLevel !== 'qm';
+        const key = `${red.join(',')}|${blue.join(',')}|${elim}`;
         if (!predictCache.has(key)) {
           try {
             predictCache.set(
@@ -287,6 +289,7 @@ export function BoardDataProvider({ eventKey, children }: { eventKey: string; ch
                 fraction,
                 playedMatches: played.length,
                 bayes: epa,
+                elim,
               }),
             );
           } catch {

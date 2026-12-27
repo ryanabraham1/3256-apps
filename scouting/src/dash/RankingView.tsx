@@ -807,7 +807,7 @@ export default function RankingView(props: RankingViewProps): JSX.Element {
                         <input
                           type="checkbox"
                           data-testid={`cmp-${t}`}
-                          aria-label={`Compare team ${t}`}
+                          aria-label={`Compare team ${formatTeam(t)}`}
                           checked={checked}
                           disabled={atCap}
                           onChange={() => toggleSelect(t)}

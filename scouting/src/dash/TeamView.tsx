@@ -6,7 +6,7 @@
 // (with match13 only as a fallback), and the team's scouted
 // matches. Dark theme, shadcn primitives, 44px touch targets.
 
-import { formatTeam } from '@/lib/teamKey';
+import { baseTeamNumber, formatTeam } from '@/lib/teamKey';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Wrench,
@@ -296,7 +296,7 @@ function TeamTbaPanel(props: {
         </CardTitle>
         <a
           data-testid="team-tba-link"
-          href={`https://www.thebluealliance.com/team/${team}/${year}`}
+          href={`https://www.thebluealliance.com/team/${baseTeamNumber(team)}/${year}`}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 hover:text-zinc-200"
@@ -1682,7 +1682,7 @@ export default function TeamView(props: TeamViewProps): JSX.Element {
           .sort((a, b) => a.team_number - b.team_number)
           .filter(
             (t) =>
-              String(t.team_number).includes(teamSearchQ) ||
+              formatTeam(t.team_number).toLowerCase().includes(teamSearchQ) ||
               (t.nickname?.toLowerCase().includes(teamSearchQ) ?? false),
           );
   const selectedTeamRow =

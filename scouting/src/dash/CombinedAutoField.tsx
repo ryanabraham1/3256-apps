@@ -140,7 +140,7 @@ export function matchupTeamAutos(
 export function overlayForAutoOption(t: TeamAuto, idx: number): RoutineOverlay {
   const safe = Math.min(Math.max(0, idx), t.groups.length - 1);
   const rep = autoPathToFrame(t.groups[safe].representative, t.side);
-  return { color: t.color, startPosition: rep.start, path: rep.path, label: String(t.team) };
+  return { color: t.color, startPosition: rep.start, path: rep.path, label: formatTeam(t.team) };
 }
 
 export default function CombinedAutoField(props: CombinedAutoFieldProps): JSX.Element {
@@ -176,7 +176,7 @@ export default function CombinedAutoField(props: CombinedAutoFieldProps): JSX.El
     color: t.color,
     startPosition: rep.start,
     path: rep.path,
-    label: String(t.team),
+    label: formatTeam(t.team),
   }));
 
   const optBtn = (active: boolean): string =>

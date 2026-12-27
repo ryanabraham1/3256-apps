@@ -101,6 +101,14 @@ describe('AllianceSimulatorView', () => {
     expect(getByTestId('alliance-pick-100254')).not.toHaveTextContent('100254');
   });
 
+  it('filters to an offseason second robot by its printed number', () => {
+    useEventMatchesMock.mockReturnValue(dataResult<MatchRow[]>(schedule([100254, 22, 33, 44, 55, 66])));
+    const { getByTestId, queryByTestId } = render(<AllianceSimulatorView eventKey="2026casnv" />);
+    fireEvent.change(getByTestId('alliance-search'), { target: { value: '254b' } });
+    expect(getByTestId('alliance-pick-100254')).toBeTruthy();
+    expect(queryByTestId('alliance-pick-22')).toBeNull();
+  });
+
   it('selecting 3 teams shows the score; 4th unselected is disabled; clear resets', () => {
     const { getByTestId, queryByTestId } = render(<AllianceSimulatorView eventKey="2026casnv" />);
     fireEvent.click(getByTestId('alliance-pick-11'));

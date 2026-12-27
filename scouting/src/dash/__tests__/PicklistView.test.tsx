@@ -182,6 +182,14 @@ describe('PicklistView', () => {
     expect(getAllByTestId(/^pick-row-/).length).toBe(3);
   });
 
+  it('adds a lettered second robot by its printed number', async () => {
+    teamsFixture = [...teamsFixture, { team_number: 100254, nickname: 'Second robot' }];
+    const { getByTestId } = await renderLoaded();
+    fireEvent.change(getByTestId('pick-add-input'), { target: { value: '254B' } });
+    fireEvent.click(getByTestId('pick-add'));
+    await waitFor(() => expect(getByTestId('pick-row-100254')).toBeTruthy());
+  });
+
   it('rejects a team not competing at the event and surfaces a warning (BUG-11)', async () => {
     const { getByTestId, getAllByTestId, queryByTestId } = await renderLoaded();
     const input = getByTestId('pick-add-input') as HTMLInputElement;

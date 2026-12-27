@@ -279,6 +279,17 @@ describe('TeamView', () => {
     expect(getByTestId('team-picker-context').textContent).toContain('No team selected');
   });
 
+  it('finds a lettered second robot and links its TBA page by base number', () => {
+    useEventTeamsMock.mockReturnValue(
+      querySuccess([...teams, { team_number: 100254, nickname: 'Second robot' }]),
+    );
+    const { getByTestId, queryByTestId } = render(<TeamView eventKey="2026casnv" />);
+    fireEvent.change(getByTestId('team-search'), { target: { value: '254b' } });
+    expect(queryByTestId('team-search-result-254')).toBeNull();
+    fireEvent.click(getByTestId('team-search-result-100254'));
+    expect(getByTestId('team-tba-link').getAttribute('href')).toContain('/team/254/');
+  });
+
   // --- team-search live results above the <select> (TeamView change) ----------
   it('shows clickable search results by team number and selecting one picks it', () => {
     const { getByTestId, queryByTestId } = render(<TeamView eventKey="2026casnv" />);

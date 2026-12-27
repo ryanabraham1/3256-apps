@@ -54,7 +54,10 @@ interface TbaMatch {
 
 const STALE_TIME = 5 * 60_000;
 
-/** First youtube video key on a TBA match object, or null. */
+/**
+ * First youtube video key on a TBA match object, or null. May carry a start time
+ * ("<id>?t=5025") when the video is a cut of a longer stream.
+ */
 function firstYoutubeKey(match: TbaMatch | undefined): string | null {
   const videos = match?.videos;
   if (!Array.isArray(videos)) return null;
@@ -99,6 +102,7 @@ function PlayerFrame({
     typeof window !== 'undefined' && window.location ? window.location.origin : undefined;
   const wantsApi = !!onTimeMs || startSeconds != null || !!onLiveStreamStart;
   // enablejsapi=1 is required for the IFrame Player API to control/read the frame.
+  const [videoId, keyStart] = ytKey.split('?t=');
   const params = new URLSearchParams({ enablejsapi: '1' });
   if (origin) params.set('origin', origin);
   // `start` is honored by VOD embeds without the API; live embeds ignore it and
@@ -107,7 +111,8 @@ function PlayerFrame({
   // src and reloading the frame under the attached player.
   const [initialStart] = useState(startSeconds);
   if (initialStart != null) params.set('start', String(Math.max(0, Math.floor(initialStart))));
-  const src = `https://www.youtube.com/embed/${ytKey}?${params.toString()}`;
+  else if (keyStart) params.set('start', keyStart);
+  const src = `https://www.youtube.com/embed/${videoId}?${params.toString()}`;
 
   useYouTubePlayer({
     iframe,
@@ -273,7 +278,7 @@ export default function MatchVideo({
           />
           <a
             data-testid="match-video-yt-link"
-            href={`https://youtu.be/${encodeURIComponent(key)}`}
+            href={`https://youtu.be/${key}`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 self-end text-xs text-muted-foreground hover:text-foreground"

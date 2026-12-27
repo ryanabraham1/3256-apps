@@ -86,7 +86,12 @@ export function compactTbaMatch(raw: unknown): unknown {
     const alliances: Record<string, unknown> = {};
     for (const color of ['red', 'blue'] as const) {
       const a = raw.alliances[color];
-      if (isObj(a)) alliances[color] = pick(a, ALLIANCE_KEYS);
+      if (!isObj(a)) continue;
+      const kept = pick(a, ALLIANCE_KEYS);
+      // Almost always empty; the W-L-T record must skip surrogate appearances.
+      const surrogates = a.surrogate_team_keys;
+      if (Array.isArray(surrogates) && surrogates.length > 0) kept.surrogate_team_keys = surrogates;
+      alliances[color] = kept;
     }
     out.alliances = alliances;
   }

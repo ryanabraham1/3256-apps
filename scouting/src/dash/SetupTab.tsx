@@ -19,6 +19,7 @@ import { isUnplayed } from '@/dash/matchOrder';
 import { validateMatchVsTba } from '@/dash/validateVsTba';
 import { formatMatchKeyRaw } from '@/lib/formatMatch';
 import { MatchPlanner } from '@/admin/MatchPlanner';
+import { formatTeam, parseTeamKey } from '@/lib/teamKey';
 import type { AssignMatch, AssignScout, AssignTeam } from '@/admin/types';
 import { useActiveEvent } from '@/dash/useActiveEvent';
 import { setActiveEvent } from '@/dash/setActiveEvent';
@@ -138,12 +139,12 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
   // Base team: the team the whole dashboard pivots on (next match, live data,
   // rankings). Defaults to 3256; configurable here so a lead can point the app at
   // any team's event for testing. Stored locally; takes effect on next render.
-  const [baseTeamInput, setBaseTeamInput] = useState(() => String(getStoredBaseTeam()));
+  const [baseTeamInput, setBaseTeamInput] = useState(() => formatTeam(getStoredBaseTeam()));
   const [baseTeam, setBaseTeam] = useState(() => getStoredBaseTeam());
 
   const saveBaseTeam = useCallback(() => {
-    const n = Number(baseTeamInput.trim());
-    if (!Number.isInteger(n) || n <= 0) {
+    const n = parseTeamKey(baseTeamInput);
+    if (n == null) {
       setError('Base team must be a positive team number.');
       return;
     }
@@ -363,7 +364,7 @@ export default function SetupTab({ onLock }: { onLock?: () => void } = {}): JSX.
           <Input
             data-testid="setup-base-team-input"
             className="max-w-[8rem] font-mono"
-            inputMode="numeric"
+            autoCapitalize="characters"
             placeholder="3256"
             value={baseTeamInput}
             onChange={(e) => setBaseTeamInput(e.target.value)}

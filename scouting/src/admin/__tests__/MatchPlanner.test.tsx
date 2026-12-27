@@ -7,6 +7,7 @@ const getSchedule = vi.fn();
 const getCachedMatches = vi.fn();
 const getCachedPits = vi.fn();
 const createDownload = vi.fn();
+const seedScouts = vi.fn();
 
 vi.mock('../AssignmentBoard', () => ({ AssignmentBoard: () => <div>match board</div> }));
 vi.mock('../PitAssignmentBoard', () => ({ PitAssignmentBoard: () => <div>pit board</div> }));
@@ -22,6 +23,9 @@ vi.mock('@/db/preloadClient', () => ({
   getCachedMatches: (...args: unknown[]) => getSchedule(...args),
   getCachedPitAssignmentsForEvent: (...args: unknown[]) => getCachedPits(...args),
 }));
+vi.mock('../ensureEventScoutsClient', () => ({
+  ensureEventScoutsFromRoster: (...args: unknown[]) => seedScouts(...args),
+}));
 vi.mock('../assignmentExport', () => ({
   assignmentWorkbookDownload: (...args: unknown[]) => createDownload(...args),
 }));
@@ -34,6 +38,7 @@ describe('MatchPlanner assignment export', () => {
     loadMatches.mockResolvedValue({ state: {}, assignments: [] });
     loadPits.mockResolvedValue({ state: {}, assignments: [] });
     getSchedule.mockResolvedValue([]);
+    seedScouts.mockResolvedValue([]);
     getCachedMatches.mockResolvedValue([]);
     getCachedPits.mockResolvedValue([]);
     createDownload.mockResolvedValue({
@@ -48,6 +53,24 @@ describe('MatchPlanner assignment export', () => {
   });
 
   afterEach(() => vi.restoreAllMocks());
+
+  it('names scouters the boards added from the roster after this page loaded', async () => {
+    seedScouts.mockResolvedValue([{ id: 'scout-b', displayName: 'Blair' }]);
+    render(
+      <MatchPlanner
+        eventKey="2026test"
+        matches={[]}
+        scouts={[{ id: 'scout-a', displayName: 'Alex' }]}
+        teams={[]}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('export-assignment-workbook'));
+    await waitFor(() => expect(createDownload).toHaveBeenCalledTimes(1));
+    expect(createDownload.mock.calls[0][0].scouts).toEqual([
+      { id: 'scout-a', displayName: 'Alex' },
+      { id: 'scout-b', displayName: 'Blair' },
+    ]);
+  });
 
   it('downloads one workbook from the latest published match and pit snapshots', async () => {
     render(

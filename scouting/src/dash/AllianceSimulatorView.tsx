@@ -8,7 +8,7 @@
 import { useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import { formatTeam } from '@/lib/teamKey';
+import { formatTeam, isLetterTeam } from '@/lib/teamKey';
 import { TeamLink } from '@/components/ui/TeamLink';
 import { aggregateEvent, type TeamAgg, type ComponentFraction } from '@/dash/aggregate';
 import {
@@ -402,9 +402,9 @@ export default function AllianceSimulatorView(props: AllianceSimulatorViewProps)
   }
 
   const filtered = useMemo(() => {
-    const q = filter.trim();
+    const q = filter.trim().toUpperCase();
     if (!q) return pickableTeams;
-    return pickableTeams.filter((t) => String(t).includes(q));
+    return pickableTeams.filter((t) => formatTeam(t).includes(q));
   }, [pickableTeams, filter]);
 
   // --- render states ---------------------------------------------------------
@@ -488,7 +488,7 @@ export default function AllianceSimulatorView(props: AllianceSimulatorViewProps)
             <input
               data-testid="alliance-search"
               type="text"
-              inputMode="numeric"
+              inputMode={pickableTeams.some(isLetterTeam) ? 'text' : 'numeric'}
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Filter teams…"
@@ -811,10 +811,10 @@ function VersusPicker(props: {
   const { side, label, picks, other, pickableTeams, agg, accent, toggleVersus, clearSide } = props;
   const [filter, setFilter] = useState('');
   const filtered = useMemo(() => {
-    const q = filter.trim();
+    const q = filter.trim().toUpperCase();
     const base = pickableTeams.filter((t) => !other.includes(t));
     if (!q) return base;
-    return base.filter((t) => String(t).includes(q));
+    return base.filter((t) => formatTeam(t).includes(q));
   }, [pickableTeams, other, filter]);
 
   return (
@@ -827,7 +827,7 @@ function VersusPicker(props: {
           <input
             data-testid={`alliance-vs-search-${side}`}
             type="text"
-            inputMode="numeric"
+            inputMode={pickableTeams.some(isLetterTeam) ? 'text' : 'numeric'}
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter teams…"

@@ -353,7 +353,7 @@ export function AutoPathBody({ config }: { config: WidgetConfig }): JSX.Element 
   return (
     <div className="flex h-full flex-col gap-2 p-2.5">
       <div className="min-h-0 flex-1 overflow-hidden rounded-lg">
-        <FieldDiagram mode="view" startPosition={start} path={path} mirror={report?.alliance_color === 'blue'} />
+        <FieldDiagram mode="view" startPosition={start} path={path} />
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         {report ? <MatchChip match={report.match_key} team={team} /> : <Tag>Pit preference</Tag>}
