@@ -213,7 +213,18 @@ export async function preloadEventData(opts: {
       db.cachedPitAssignments,
       db.preloadMeta,
       async () => {
-        if (assignmentRows != null) {
+        // Rows for this event but none for this scout, who had some: their row may have been given a new
+        // id, which only ScoutHome can confirm (select_scouter). It then replaces these; until it does
+        // they are what the scout still sees offline.
+        const keepOld =
+          !!assignmentRows?.length &&
+          !assignmentRows.some((row) => row.scout_id === scoutId) &&
+          (await db.cachedAssignments
+            .where('event_key')
+            .equals(eventKey)
+            .filter((row) => row.scout_id === scoutId)
+            .count()) > 0;
+        if (assignmentRows != null && !keepOld) {
           await db.cachedAssignments.where('event_key').equals(eventKey).delete();
           if (assignmentRows.length) await db.cachedAssignments.bulkPut(assignmentRows);
         }

@@ -111,7 +111,8 @@ function isNetworkMessage(message: string): boolean {
   // "AbortError: …" / "TimeoutError: …" is the client-side request timeout
   // (`db.timeout` in lib/supabase.ts) firing on a stalled link — a transport
   // gap with no server verdict, same as a thrown fetch TypeError.
-  return /failed to fetch|network|load failed|fetch|abort|timed? ?out/i.test(message);
+  // `\b` keeps Safari's "Load failed" from matching our own "Photo upload failed".
+  return /failed to fetch|network|\bload failed|fetch|abort|timed? ?out/i.test(message);
 }
 
 /**

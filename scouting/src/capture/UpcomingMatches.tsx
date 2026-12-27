@@ -67,12 +67,19 @@ const COMP_LEVEL_LABEL: Record<string, string> = {
 // qm < qf < sf < f for tie-break ordering.
 const COMP_LEVEL_ORDER: Record<string, number> = { qm: 0, qf: 1, sf: 2, f: 3 };
 
-/** Parse the trailing "qm73"/"sf1" segment out of a match key like "2026casnv_qm73". */
-function parseMatchKeyParts(key: string): { comp: string; num: number } | null {
+/**
+ * Parse the trailing "qm73"/"sf3m1" segment out of a match key like
+ * "2026casnv_qm73". `label` is the number people use: the set for playoffs
+ * ("sf3m1" → "3", a replay "sf3m2" → "3-2") and the game for finals ("f1m2" → "2").
+ */
+function parseMatchKeyParts(key: string): { comp: string; num: number; label: string } | null {
   const tail = key.split('_').pop() ?? key;
-  const m = /^([a-z]+)(\d+)$/i.exec(tail);
+  const m = /^([a-z]+)(\d+)(?:m(\d+))?$/i.exec(tail);
   if (!m) return null;
-  return { comp: m[1].toLowerCase(), num: Number(m[2]) };
+  const comp = m[1].toLowerCase();
+  const game = m[3] ? Number(m[3]) : 1;
+  const num = comp === 'f' && m[3] ? game : Number(m[2]);
+  return { comp, num, label: comp !== 'f' && game > 1 ? `${num}-${game}` : String(num) };
 }
 
 export function matchLabel(m: Pick<UpcomingMatchRow, 'comp_level' | 'match_number'>): string {
@@ -88,7 +95,7 @@ export function matchLabelFromKey(key: string): string {
   const parts = parseMatchKeyParts(key);
   if (!parts) return key;
   const name = COMP_LEVEL_LABEL[parts.comp] ?? parts.comp.toUpperCase();
-  return `${name} ${parts.num}`;
+  return `${name} ${parts.label}`;
 }
 
 const COMP_LEVEL_SHORT: Record<string, string> = { qm: 'Qual', qf: 'Quarter', sf: 'Semi', f: 'Final' };
@@ -97,14 +104,14 @@ const COMP_LEVEL_SHORT: Record<string, string> = { qm: 'Qual', qf: 'Quarter', sf
 export function shortMatchLabelFromKey(key: string): string {
   const parts = parseMatchKeyParts(key);
   if (!parts) return key;
-  return `${COMP_LEVEL_SHORT[parts.comp] ?? parts.comp.toUpperCase()} ${parts.num}`;
+  return `${COMP_LEVEL_SHORT[parts.comp] ?? parts.comp.toUpperCase()} ${parts.label}`;
 }
 
 /** Tiny badge text — "2026casnv_qm31" → "Q31", "..._sf2" → "SF2". */
 function matchBadgeFromKey(key: string): string {
   const parts = parseMatchKeyParts(key);
   if (!parts) return '#';
-  return `${parts.comp === 'qm' ? 'Q' : parts.comp.toUpperCase()}${parts.num}`;
+  return `${parts.comp === 'qm' ? 'Q' : parts.comp.toUpperCase()}${parts.label}`;
 }
 
 /** Field-display station code — red 2 → "R2". */
@@ -297,7 +304,8 @@ export function UpcomingMatches({
       // Offline-first: show the cached schedule immediately so a reload with no
       // wifi renders matches instead of spinning on "Loading matches…" forever.
       // CachedMatch is structurally identical to UpcomingMatchRow.
-      const cached = await getCachedMatches(eventKey);
+      // An unreadable cache (IndexedDB blocked) must still reach the network read.
+      const cached = await getCachedMatches(eventKey).catch((): CachedMatch[] => []);
       if (cancelled) return;
       if (cached.length > 0) {
         hasResolvedMatches = true;

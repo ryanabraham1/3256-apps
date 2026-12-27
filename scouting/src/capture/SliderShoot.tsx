@@ -116,6 +116,9 @@ export function SliderShoot(props: SliderShootProps): JSX.Element {
 
   const trackRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef(false);
+  // The finger that owns the hold. Any other one (a palm, a second thumb) is
+  // ignored: restarting would drop the balls counted so far.
+  const pointerRef = useRef<number | null>(null);
   const rateRef = useRef(0);
   const [rate, setRate] = useState(0);
   const [active, setActive] = useState(false);
@@ -140,7 +143,8 @@ export function SliderShoot(props: SliderShootProps): JSX.Element {
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (disabled) return;
+      if (disabled || activeRef.current) return;
+      pointerRef.current = e.pointerId;
       // setPointerCapture throws InvalidStateError for an inactive pointer id
       // (e.g. synthetic events); capture is a nice-to-have, never block the gesture.
       try {
@@ -163,7 +167,7 @@ export function SliderShoot(props: SliderShootProps): JSX.Element {
 
   const onPointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!activeRef.current) return;
+      if (!activeRef.current || e.pointerId !== pointerRef.current) return;
       setFromPointer(e.clientX);
     },
     [setFromPointer],
@@ -172,6 +176,7 @@ export function SliderShoot(props: SliderShootProps): JSX.Element {
   const end = useCallback(() => {
     if (!activeRef.current) return;
     activeRef.current = false;
+    pointerRef.current = null;
     const finalRate = rateRef.current;
     setActive(false);
     rateRef.current = 0;
@@ -179,6 +184,13 @@ export function SliderShoot(props: SliderShootProps): JSX.Element {
     onShootRate?.(0);
     onShootEnd(finalRate);
   }, [onShootEnd, onShootRate]);
+
+  const onPointerEnd = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerId === pointerRef.current) end();
+    },
+    [end],
+  );
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -262,9 +274,9 @@ export function SliderShoot(props: SliderShootProps): JSX.Element {
       onBlur={end}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={end}
-      onPointerCancel={end}
-      onLostPointerCapture={end}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+      onLostPointerCapture={onPointerEnd}
       className={`relative flex w-full select-none items-center overflow-hidden rounded-2xl border-2 transition-colors ${
         active ? `${toneCls.activeBorder} ${toneCls.activeBg}` : 'border-border bg-muted/40'
       } ${disabled ? 'opacity-50' : ''} ${props.className ?? ''}`}

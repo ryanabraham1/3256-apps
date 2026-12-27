@@ -94,7 +94,8 @@ const initialDeferred: DeferredState = {
  * report keeps the invariant "Σ intervals == duration" (when intervals exist).
  * The correction is absorbed at the END — mirroring undo's pop-the-last
  * semantics — so the earlier intervals' true timeline positions survive:
- *   - increase → the last interval's end extends by the delta;
+ *   - increase → the last interval's end extends by the delta (growing backwards
+ *     once it reaches the end of its phase, where save() would clamp it);
  *   - decrease → intervals shrink (and drop when emptied) from the end.
  * An empty list stays empty: a scalar entered in Review for a match with no
  * live-captured intervals has no known timeline placement, and fabricating one
@@ -111,9 +112,11 @@ export function adjustIntervalsTotal(
   if (delta === 0) return intervals;
   const out = intervals.map((iv) => ({ ...iv }));
   if (delta > 0) {
+    const last = out[out.length - 1];
+    const durationMs = Math.max(0, last.endMs - last.startMs) + delta;
     out[out.length - 1] = {
-      ...out[out.length - 1],
-      endMs: out[out.length - 1].endMs + delta,
+      ...last,
+      ...fitToPhase(last.phase, last.startMs + durationMs, durationMs),
     };
     return out;
   }

@@ -99,6 +99,15 @@ describe('adjustFuelTotal', () => {
     expect(out[0].endMs - out[0].startMs).toBe(4000);
   });
 
+  it('spills an increase that will not fit in one window into the others', () => {
+    const start: FuelBurst[] = [{ startMs: 1000, endMs: 3000, rate: 5, window: 'transition' }];
+    for (const target of [310, 311, 350, 1000, groupFuelMax(TELEOP)]) {
+      const out = adjustFuelTotal(start, TELEOP, target);
+      expect(groupFuelTotal(out, TELEOP), `target ${target}`).toBe(target);
+      expect(out.every((b) => b.rate <= 30 && b.startMs >= 0 && b.endMs > b.startMs)).toBe(true);
+    }
+  });
+
   it('clamps to the physical ceiling of the group', () => {
     const max = groupFuelMax(FUEL_GROUP_WINDOWS.auto);
     expect(max).toBe(600);

@@ -172,6 +172,19 @@ describe('preloadEventData — event-scoped assignment caches', () => {
     expect(await db.cachedAssignments.where('event_key').equals('2026other').count()).toBe(1);
   });
 
+  it("keeps a scout's cached assignments when the event's rows name none for them", async () => {
+    await db.cachedAssignments.bulkPut([assignmentRow('scout-old', '2026event_qm1')]);
+    tableResults['assignment'] = { data: [assignmentRow('scout-canonical', '2026event_qm1')], error: null };
+
+    await preloadEventData({ eventKey: '2026event', scoutId: 'scout-old' });
+    expect((await getCachedAssignments('scout-old')).map((a) => a.match_key)).toEqual(['2026event_qm1']);
+
+    // Anyone else's preload stores what the server has.
+    await preloadEventData({ eventKey: '2026event', scoutId: 'scout-canonical' });
+    expect(await getCachedAssignments('scout-old')).toEqual([]);
+    expect(await getCachedAssignments('scout-canonical')).toHaveLength(1);
+  });
+
   it('keeps cached assignments when the server query errors', async () => {
     await db.cachedAssignments.bulkPut([assignmentRow('scout1', '2026event_qm1')]);
 

@@ -105,6 +105,29 @@ describe('SliderShoot gesture', () => {
     expect(order[0]).toBe('start');
   });
 
+  it('ignores a second finger while a hold is running', () => {
+    const onShootStart = vi.fn();
+    const onShootEnd = vi.fn();
+    render(<SliderShoot data-testid="ss" onShootStart={onShootStart} onShootEnd={onShootEnd} />);
+    const el = screen.getByTestId('ss');
+    const pointer = (type: string, pointerId: number, clientX: number) =>
+      fireEvent(el, Object.assign(new Event(type, { bubbles: true }), { pointerId, clientX }));
+
+    pointer('pointerdown', 1, 100);
+    expect(el.getAttribute('data-rate')).toBe('30');
+    // A palm or second thumb lands, slides and lifts: the first hold is untouched.
+    pointer('pointerdown', 2, 0);
+    pointer('pointermove', 2, 10);
+    pointer('pointerup', 2, 10);
+    expect(onShootStart).toHaveBeenCalledTimes(1);
+    expect(onShootEnd).not.toHaveBeenCalled();
+    expect(el.getAttribute('data-rate')).toBe('30');
+
+    pointer('pointerup', 1, 100);
+    expect(onShootEnd).toHaveBeenCalledTimes(1);
+    expect(onShootEnd).toHaveBeenCalledWith(30);
+  });
+
   it('supports keyboard rate adjustment and commits on key release', () => {
     const onShootStart = vi.fn();
     const onShootRate = vi.fn();
