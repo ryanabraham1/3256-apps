@@ -26,9 +26,14 @@ projects, so they hand the sign-in across with a short-lived signed token.
    back to the cached identity offline), and reports save locally and sync later.
 
 `select_scouter` refuses any name other than the one the device signed in as. The Lead
-Dashboard opens only when the sign-in says `lead: true`. "Sign out" (scout menu or dashboard)
+Dashboard opens only when the sign-in says `lead: true`. The account button at the top right of
+every main screen (`src/components/AccountMenu.tsx`) shows who is signed in and their role; its "Sign out"
 clears the device's sign-in so the next person signs in with their own account; signing in
 again needs the internet, so it asks first when offline.
+
+An app update reloads open pages. If that cancels a trip to 3256 Tools that just started,
+`resumeToolsSignIn` carries on with it after the reload, and updates wait while `/auth/tools`
+is finishing a sign-in.
 
 Lead access is checked when someone signs in. After an admin turns **Scouting lead** on or off,
 that person signs in again ("Sign in again" on the dashboard) for it to take effect.

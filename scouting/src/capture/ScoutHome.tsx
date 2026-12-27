@@ -33,7 +33,8 @@ import { exportUnsyncedToFile } from '@/export/exportReports';
 import { SyncIndicator } from '@/sync/SyncIndicator';
 import { InstallPrompt } from '@/pwa/InstallPrompt';
 import { useActiveEvent } from '@/dash/useActiveEvent';
-import { clearToolsAccess, confirmSignOut, signOutDevice, useToolsAccess } from '@/auth/toolsSignIn';
+import { AccountMenu } from '@/components/AccountMenu';
+import { clearToolsAccess, useToolsAccess } from '@/auth/toolsSignIn';
 import { ToolsSignInButton } from '@/auth/ToolsSignInScreen';
 import {
   selectScouter,
@@ -751,7 +752,7 @@ export default function ScoutHome() {
                 className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-border px-3 text-sm font-medium hover:bg-accent"
               >
                 <GraduationCap className="size-5 shrink-0" />
-                <span>Tutorial</span>
+                <span className="hidden sm:inline">Tutorial</span>
               </Link>
               <Link
                 key="home"
@@ -763,6 +764,7 @@ export default function ScoutHome() {
                 <Home className="size-5 shrink-0" />
                 <span className="hidden sm:inline">Home</span>
               </Link>
+              <AccountMenu />
             </nav>
           </div>
         </header>
@@ -886,13 +888,6 @@ export default function ScoutHome() {
     a.download = desc.filename;
     a.click();
     URL.revokeObjectURL(desc.blobUrl);
-  };
-
-  const logOut = () => {
-    if (!confirmSignOut()) return;
-    signOutDevice();
-    setPicked(null);
-    setLoggedOut(true);
   };
 
   // Home and pit get the wide two-column desktop layout; the Matches tab keeps
@@ -1093,7 +1088,7 @@ export default function ScoutHome() {
       data-testid="scout-home"
       className="flex min-h-dvh flex-col bg-background text-foreground"
     >
-      <ScoutHeader active={view} scoutName={effective.display_name} eventKey={eventKey} onChangeScouter={logOut} />
+      <ScoutHeader active={view} scoutName={effective.display_name} eventKey={eventKey} />
 
       <main
         className={cn(

@@ -9,13 +9,13 @@ import {
   Settings,
   UserCheck,
   Gavel,
-  Lock,
   ShieldCheck,
   LayoutDashboard,
   Shapes,
 } from 'lucide-react';
 import { BottomTabBar, BOTTOM_BAR_CLEARANCE, type BottomTab } from '@/components/BottomTabBar';
 import { IconTabs } from '@/components/ui/IconTabs';
+import { AccountMenu } from '@/components/AccountMenu';
 import { StationMenu } from '@/components/StationMenu';
 import { BackLink } from '@/components/ui/BackLink';
 import { useActiveEvent } from '@/dash/useActiveEvent';
@@ -90,8 +90,9 @@ function LeadGate({ children }: { children: (signOut: () => void) => ReactNode }
       data-testid="lead-dashboard-lock"
       className="flex min-h-screen flex-col bg-background px-safe py-safe text-foreground"
     >
-      <div className="flex items-center">
+      <div className="flex items-center justify-between">
         <BackLink to="/" label="Home" icon="home" />
+        <AccountMenu />
       </div>
       <div className="flex flex-1 items-center justify-center py-8">
         <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl sm:p-8">
@@ -166,17 +167,8 @@ function LeadDashboard({ lockDashboard }: { lockDashboard: () => void }): JSX.El
           title="Lead dashboard"
           subtitle={eventKey ?? undefined}
           avatar={<LayoutDashboard aria-hidden="true" />}
-        >
-          <button
-            type="button"
-            aria-label="Sign out"
-            onClick={lockDashboard}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-3 text-sm font-medium hover:bg-accent"
-          >
-            <Lock className="size-4" aria-hidden />
-            Sign out
-          </button>
-        </StationMenu>
+        />
+        <AccountMenu />
       </header>
 
       <IconTabs<Tab>

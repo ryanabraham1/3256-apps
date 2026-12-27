@@ -11,10 +11,12 @@ import {
   confirmSignOut,
   finishToolsSignIn,
   getToolsAccess,
+  resumeToolsSignIn,
   safeNextPath,
   signOutDevice,
   toolsSignInUrl,
 } from '@/auth/toolsSignIn';
+import { getPwaUpdateState } from '@/pwa/registerPwa';
 
 const STATE = 'state_1234567890abcdef';
 
@@ -77,6 +79,48 @@ describe('toolsSignIn', () => {
     reply(409, { error: 'This sign-in was already used. Try again.' });
     await expect(finishToolsSignIn(`#token=t.k&state=${STATE}`)).rejects.toThrow(/already used/);
     expect(getToolsAccess()).toBeNull();
+  });
+
+  describe('a reload just after tapping Sign in', () => {
+    const assign = vi.fn();
+    const load = (type: string, pathname = '/scout') => {
+      vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type }] as never);
+      vi.stubGlobal('location', { pathname, origin: 'https://scout.example.com', assign });
+    };
+    beforeEach(() => assign.mockClear());
+
+    it('carries on to 3256 Tools, once', () => {
+      pending();
+      load('reload');
+      expect(resumeToolsSignIn()).toBe(true);
+      expect(new URL(assign.mock.calls[0][0] as string).searchParams.get('state')).toBe(STATE);
+      expect(resumeToolsSignIn()).toBe(false);
+      expect(assign).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['no sign-in was started', 'reload', '/scout', null],
+      ['it started a while ago', 'reload', '/scout', 60_000],
+      ['the person came back themselves', 'back_forward', '/scout', 0],
+      ['3256 Tools already sent them back', 'reload', '/auth/tools', 0],
+    ])('stays put when %s', (_why, type, path, age) => {
+      if (age !== null) pending(STATE, '/scout', Date.now() - age);
+      load(type, path);
+      expect(resumeToolsSignIn()).toBe(false);
+      expect(assign).not.toHaveBeenCalled();
+    });
+  });
+
+  it('holds app updates back until the sign-in is finished', async () => {
+    pending();
+    let blockedDuring = false;
+    vi.stubGlobal('fetch', vi.fn(() => {
+      blockedDuring = getPwaUpdateState().blocked;
+      return Promise.resolve(new Response(JSON.stringify({ name: 'Ada', state: STATE })));
+    }));
+    await finishToolsSignIn(`#token=t.k&state=${STATE}`);
+    expect(blockedDuring).toBe(true);
+    expect(getPwaUpdateState().blocked).toBe(false);
   });
 
   it('signs the device out', () => {

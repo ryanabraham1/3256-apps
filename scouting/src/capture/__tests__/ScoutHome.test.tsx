@@ -823,18 +823,19 @@ describe('ScoutHome early To Review', () => {
 describe('ScoutHome logout', () => {
   it('shows a clearly labeled logout control with the scout name', async () => {
     renderHome();
-    fireEvent.click(await screen.findByLabelText('Open menu'));
-    const logout = await screen.findByTestId('scout-logout');
+    await screen.findByTestId('scout-header');
+    fireEvent.click(screen.getByTestId('account-menu-trigger'));
+    const logout = await screen.findByTestId('sign-out');
     // The control should be a labeled button (text), not just an icon.
     expect(logout.textContent).toMatch(/sign out/i);
   });
 
   it('signs the device out and shows sign-in in place on logout', async () => {
     renderHome();
-    fireEvent.click(await screen.findByLabelText('Open menu'));
-    const logout = await screen.findByTestId('scout-logout');
+    await screen.findByTestId('scout-header');
+    fireEvent.click(screen.getByTestId('account-menu-trigger'));
+    const logout = await screen.findByTestId('sign-out');
     fireEvent.click(logout);
-    expect(screen.queryByTestId('scout-logout-confirm')).toBeNull();
     // forgetScouterName must have been called so reload doesn't auto-skip sign-in.
     await waitFor(() => {
       expect(forgetScouterName).toHaveBeenCalled();

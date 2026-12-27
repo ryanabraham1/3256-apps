@@ -10,6 +10,7 @@ import { ensureAnonSession } from './auth/ensureAnonSession';
 import { supabase } from './lib/supabase';
 import { clearPickerAccounts } from './auth/clearPickerAccounts';
 import { watchServerSignIn } from './auth/serverSignIn';
+import { resumeToolsSignIn } from './auth/toolsSignIn';
 import { initAnalytics } from './analytics';
 import './index.css';
 
@@ -17,6 +18,9 @@ initAnalytics();
 
 // Forget name-picker identities from before 3256 Tools sign-in (once per device).
 clearPickerAccounts();
+
+// Carry on with a sign-in that an app update's reload just cancelled.
+resumeToolsSignIn();
 
 // Ask for a sign-in again if the server says this device doesn't have one.
 watchServerSignIn();

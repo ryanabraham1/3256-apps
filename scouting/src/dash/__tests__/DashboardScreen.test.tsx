@@ -76,9 +76,9 @@ describe('DashboardScreen', () => {
     expect(await screen.findByTestId('settings-tab')).toBeInTheDocument();
   });
 
-  it('signs the device out from the station menu', async () => {
+  it('signs the device out from the account menu', async () => {
     renderDashboard();
-    fireEvent.click(screen.getByLabelText('Open menu'));
+    fireEvent.click(screen.getByTestId('account-menu-trigger'));
     fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(screen.getByTestId('lead-dashboard-lock')).toBeInTheDocument();
     expect(localStorage.getItem('tools_sign_in')).toBeNull();

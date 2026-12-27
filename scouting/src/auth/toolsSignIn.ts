@@ -15,6 +15,7 @@ import { env } from '@/lib/env';
 import { timeoutFetch } from '@/lib/timeoutFetch';
 import { ensureAnonSession } from '@/auth/ensureAnonSession';
 import { clearCachedScout } from '@/auth/useSession';
+import { beginPwaUpdateBlock } from '@/pwa/registerPwa';
 import { forgetScouterName, markScouterLoggedOut } from '@/roster/selectScouter';
 
 export const TOOLS_URL: string =
@@ -26,6 +27,8 @@ export const TOOLS_CALLBACK_PATH = '/auth/tools';
 const ACCESS_KEY = 'tools_sign_in';
 const PENDING_KEY = 'tools_sign_in_pending';
 const PENDING_TTL_MS = 15 * 60_000;
+/** How soon after leaving for 3256 Tools a reload counts as having cancelled the trip. */
+const RESUME_WINDOW_MS = 10_000;
 
 export interface ToolsAccess {
   /** The scouting roster name this device signed in as. */
@@ -38,6 +41,8 @@ interface Pending {
   state: string;
   next: string;
   at: number;
+  /** Already sent on its way again once (resumeToolsSignIn). */
+  resumed?: boolean;
 }
 
 function read<T>(key: string): T | null {
@@ -125,10 +130,35 @@ export function beginToolsSignIn(next: string): void {
 }
 
 /**
+ * Applying an app update reloads the page, which cancels a trip to 3256 Tools that
+ * had just started: tapping "Sign in" then only seems to refresh the page. Called at
+ * startup to carry on with that trip. Tries once per tap, so it can't loop.
+ */
+export function resumeToolsSignIn(): boolean {
+  const pending = read<Pending>(PENDING_KEY);
+  if (!pending || pending.resumed || window.location.pathname === TOOLS_CALLBACK_PATH) return false;
+  const [navigation] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+  if (navigation?.type !== 'reload' || Date.now() - pending.at > RESUME_WINDOW_MS) return false;
+  write(PENDING_KEY, { ...pending, resumed: true } satisfies Pending);
+  window.location.assign(toolsSignInUrl(pending.state));
+  return true;
+}
+
+/**
  * Finish a sign-in from the /auth/tools URL fragment. Returns where to go next.
  * Throws a message fit to show the person when the sign-in can't be finished.
  */
 export async function finishToolsSignIn(hash: string): Promise<{ access: ToolsAccess; next: string }> {
+  // The token works once, so an app update must not reload the page part-way.
+  const allowUpdates = beginPwaUpdateBlock();
+  try {
+    return await finish(hash);
+  } finally {
+    allowUpdates();
+  }
+}
+
+async function finish(hash: string): Promise<{ access: ToolsAccess; next: string }> {
   const params = new URLSearchParams(hash.replace(/^#/, ''));
   const pending = read<Pending>(PENDING_KEY);
   write(PENDING_KEY, null);

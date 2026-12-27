@@ -11,6 +11,7 @@ import RankingView from '@/dash/RankingView';
 import AllianceSimulatorView from '@/dash/AllianceSimulatorView';
 import { BottomTabBar, BOTTOM_BAR_CLEARANCE, type BottomTab } from '@/components/BottomTabBar';
 import { IconTabs } from '@/components/ui/IconTabs';
+import { AccountMenu } from '@/components/AccountMenu';
 import { StationMenu } from '@/components/StationMenu';
 
 type Tab = 'next' | 'team' | 'match' | 'ranking' | 'alliance';
@@ -109,6 +110,7 @@ export default function AnalysisScreen(): JSX.Element {
           subtitle={eventKey ?? undefined}
           avatar={<ChartNoAxesColumn aria-hidden="true" />}
         />
+        <AccountMenu />
       </header>
 
       <IconTabs<Tab>
