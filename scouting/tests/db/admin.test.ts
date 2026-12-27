@@ -51,7 +51,7 @@ let memberClient: SupabaseClient; // authenticated event member (from select_sco
 
 beforeAll(async () => {
   admin = adminClient();
-  publicClient = (await signedInClient()).client;
+  publicClient = (await signedInClient('Test Lead', true)).client;
 
   // Two events with rosters + schedule via the import definer RPC (never active).
   await seedEvent(admin, {

@@ -34,7 +34,7 @@ let scoutB = '';
 
 beforeAll(async () => {
   admin = adminClient();
-  publicClient = (await signedInClient()).client;
+  publicClient = (await signedInClient('Test Lead', true)).client;
 
   await seedEvent(admin, {
     eventKey: EVENT,

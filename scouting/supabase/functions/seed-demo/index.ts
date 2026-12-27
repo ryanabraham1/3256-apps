@@ -18,7 +18,7 @@
 //
 // The demo event is inserted with is_active=false; the client activates it.
 import { corsHeaders } from "../_shared/cors.ts";
-import { requireSignIn } from "../_shared/requireSignIn.ts";
+import { requireLead } from "../_shared/requireSignIn.ts";
 import {
   canonicalDemoFuelBursts,
   DEMO_SHIFT_BOUNDS as SHIFT_BOUNDS,
@@ -133,7 +133,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
-  const refused = await requireSignIn(req);
+  const refused = await requireLead(req);
   if (refused) return refused;
   if (req.method !== "POST") {
     return json({ error: "method not allowed" }, 405);

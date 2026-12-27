@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type RequireSignIn = (req: Request) => Promise<Response | null>;
 let requireSignIn: RequireSignIn;
+let requireLead: RequireSignIn;
 let database: ReturnType<typeof vi.fn>;
 
 const request = (auth?: string) =>
@@ -17,9 +18,9 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', database);
   vi.stubGlobal('Deno', { env: { get: (key: string) => `https://${key}.invalid` } });
   vi.resetModules();
-  ({ requireSignIn } = (await import(
+  ({ requireSignIn, requireLead } = (await import(
     /* @vite-ignore */ resolve('supabase/functions/_shared/requireSignIn.ts')
-  )) as { requireSignIn: RequireSignIn });
+  )) as { requireSignIn: RequireSignIn; requireLead: RequireSignIn });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -60,8 +61,67 @@ describe('requireSignIn', () => {
     const names = readdirSync('supabase/functions').filter((n) => n !== '_shared' && !n.includes('.'));
     const open = names.filter(
       (n) =>
-        !readFileSync(`supabase/functions/${n}/index.ts`, 'utf8').includes('await requireSignIn(req)'),
+        !/await require(SignIn|Lead)\(req\)/.test(
+          readFileSync(`supabase/functions/${n}/index.ts`, 'utf8'),
+        ),
     );
     expect(open.sort()).toEqual(own);
+  });
+});
+
+describe('requireLead', () => {
+  const leadDatabase = (signedIn: boolean, lead: unknown, status = 200) =>
+    database.mockImplementation(async (url: string) =>
+      String(url).endsWith('/is_signed_in')
+        ? new Response(JSON.stringify(signedIn))
+        : new Response(JSON.stringify(lead), { status }),
+    );
+
+  it('lets a lead through', async () => {
+    leadDatabase(true, true);
+    expect(await requireLead(request('Bearer lead'))).toBeNull();
+  });
+
+  it('refuses a signed-in scout', async () => {
+    leadDatabase(true, false);
+    const res = await requireLead(request('Bearer scout'));
+    expect(res?.status).toBe(403);
+    expect(await res?.json()).toMatchObject({ code: 'PT403', details: 'not_lead' });
+  });
+
+  it('asks a signed-out device to sign in first', async () => {
+    leadDatabase(false, true);
+    expect((await requireLead(request('Bearer out')))?.status).toBe(401);
+  });
+
+  it('fails closed when the lead check fails', async () => {
+    leadDatabase(true, { message: 'down' }, 500);
+    expect((await requireLead(request('Bearer oops')))?.status).toBe(503);
+  });
+
+  it.each(['import-event', 'seed-demo', 'discord-post'])('guards %s', (name) => {
+    expect(readFileSync(`supabase/functions/${name}/index.ts`, 'utf8')).toContain(
+      'await requireLead(req)',
+    );
+  });
+
+  it('is kept by every later migration that replaces a lead-only function', () => {
+    const dir = 'supabase/migrations';
+    const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+    const lock = files.findIndex((f) => f.endsWith('_require_scouting_lead.sql'));
+    const names = [
+      ...(readFileSync(`${dir}/${files[lock]}`, 'utf8')
+        .match(/v_names constant text\[\] := array\[([^\]]+)\]/)?.[1] ?? '')
+        .matchAll(/'(\w+)'/g),
+    ].map((m) => m[1]);
+    expect(names).toContain('delete_event');
+    for (const file of files.slice(lock + 1)) {
+      const sql = readFileSync(`${dir}/${file}`, 'utf8');
+      for (const [definition, name] of sql.matchAll(
+        /create or replace function public\.(\w+)[\s\S]*?\$(\w*)\$[\s\S]*?\$\2\$/gi,
+      )) {
+        if (names.includes(name)) expect(definition, `${name} in ${file}`).toContain('require_lead()');
+      }
+    }
   });
 });

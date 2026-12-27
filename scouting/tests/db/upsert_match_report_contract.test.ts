@@ -113,14 +113,14 @@ function buildReport(inputs: RawInputs): LocalMatchReport {
 }
 
 beforeAll(async () => {
-  // (1) Ensure the event + schedule exist. import-event is open (login-less) and
+  // (1) Ensure the event + schedule exist. import-event needs a scouting lead and
   //     idempotent; it also creates the join code + teams + qm matches.
   const res = await fetch(IMPORT_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       apikey: ANON,
-      Authorization: `Bearer ${(await signedInClient()).token}`,
+      Authorization: `Bearer ${(await signedInClient('Test Lead', true)).token}`,
     },
     body: JSON.stringify({ event_key: EVENT_KEY }),
   });

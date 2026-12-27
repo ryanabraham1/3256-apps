@@ -61,7 +61,6 @@ it('board images have no public URL', async () => {
 
 it.each([
   ['device', 'CHANNEL_ERROR'],
-  ['signedIn', 'SUBSCRIBED'],
 ])('board channel for %s: %s', async (who, expected) => {
   const channel = callers[who].channel(`board:_signintest_${who}`, { config: { private: true } });
   const status = await new Promise((done) => channel.subscribe((s) => done(s)));

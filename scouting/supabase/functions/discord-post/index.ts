@@ -13,7 +13,7 @@
 // Like the read proxies, an unconfigured secret degrades to
 // `{ available: false }` (200) rather than throwing so the UI can explain.
 import { corsHeaders } from "../_shared/cors.ts";
-import { requireSignIn } from "../_shared/requireSignIn.ts";
+import { requireLead } from "../_shared/requireSignIn.ts";
 
 const WEBHOOK_URL = Deno.env.get("DISCORD_WEBHOOK_URL") ?? "";
 const MAX_FILES = 5;
@@ -43,7 +43,7 @@ function isDiscordWebhookUrl(url: string): boolean {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  const refused = await requireSignIn(req);
+  const refused = await requireLead(req);
   if (refused) return refused;
   if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
 

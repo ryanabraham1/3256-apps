@@ -17,6 +17,28 @@ function reply(body: unknown, status: number): Response {
   });
 }
 
+/** Ask the database a yes/no question about the caller, using the caller's session. */
+async function ask(rpc: string, auth: string): Promise<{ status: number; body: unknown } | null> {
+  try {
+    const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/${rpc}`, {
+      method: "POST",
+      headers: {
+        apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "",
+        Authorization: auth,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+      signal: AbortSignal.timeout(8_000),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) as unknown };
+  } catch {
+    return null;
+  }
+}
+
+const cantCheck = () =>
+  reply({ error: "Couldn't check your sign-in. Try again in a moment." }, 503);
+
 /** null when the caller is signed in; otherwise the response to send back. */
 export async function requireSignIn(req: Request): Promise<Response | null> {
   const refused = (details: string) =>
@@ -32,31 +54,34 @@ export async function requireSignIn(req: Request): Promise<Response | null> {
   if (!/^Bearer\s+\S/i.test(auth)) return refused("no_session");
   if ((signedInUntil.get(auth) ?? 0) > Date.now()) return null;
 
-  const url = Deno.env.get("SUPABASE_URL") ?? "";
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-  if (!url || !anonKey) return reply({ error: "function not configured" }, 500);
-
-  try {
-    const res = await fetch(`${url}/rest/v1/rpc/is_signed_in`, {
-      method: "POST",
-      headers: { apikey: anonKey, Authorization: auth, "Content-Type": "application/json" },
-      body: "{}",
-      signal: AbortSignal.timeout(8_000),
-    });
-    const body = await res.json().catch(() => null) as unknown;
-    if (res.ok && body === true) {
-      if (signedInUntil.size >= MAX_CACHED) signedInUntil.clear();
-      signedInUntil.set(auth, Date.now() + CACHE_MS);
-      return null;
-    }
-    if (res.ok && body === false) return refused("not_signed_in");
-    if (res.status === 401 || res.status === 403) {
-      // An expired or foreign token isn't proof that the device is signed out.
-      const details = (body as { details?: unknown } | null)?.details;
-      return refused(details === "not_signed_in" ? "not_signed_in" : "no_session");
-    }
-  } catch {
-    // Fall through: the database couldn't be asked.
+  if (!Deno.env.get("SUPABASE_URL") || !Deno.env.get("SUPABASE_ANON_KEY")) {
+    return reply({ error: "function not configured" }, 500);
   }
-  return reply({ error: "Couldn't check your sign-in. Try again in a moment." }, 503);
+
+  const answer = await ask("is_signed_in", auth);
+  if (answer?.status === 200 && answer.body === true) {
+    if (signedInUntil.size >= MAX_CACHED) signedInUntil.clear();
+    signedInUntil.set(auth, Date.now() + CACHE_MS);
+    return null;
+  }
+  if (answer?.status === 200 && answer.body === false) return refused("not_signed_in");
+  if (answer?.status === 401 || answer?.status === 403) {
+    // An expired or foreign token isn't proof that the device is signed out.
+    const details = (answer.body as { details?: unknown } | null)?.details;
+    return refused(details === "not_signed_in" ? "not_signed_in" : "no_session");
+  }
+  return cantCheck();
+}
+
+/** Like requireSignIn, but only scouting leads get through. */
+export async function requireLead(req: Request): Promise<Response | null> {
+  const refused = await requireSignIn(req);
+  if (refused) return refused;
+  const answer = await ask("is_lead", req.headers.get("Authorization") ?? "");
+  if (answer?.status !== 200) return cantCheck();
+  if (answer.body === true) return null;
+  const message = "Only scouting leads can do this. An admin can turn on Scouting lead " +
+    "for you in 3256 Tools, then sign in again.";
+  // Same shape as require_lead's refusal from the Data API.
+  return reply({ code: "PT403", details: "not_lead", message, error: message }, 403);
 }

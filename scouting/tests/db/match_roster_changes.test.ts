@@ -10,6 +10,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   adminClient,
   dropEvent,
+  allowScoutName,
   provisionScouts,
   seedEvent,
   uniqueEventKey,
@@ -77,6 +78,8 @@ beforeAll(async () => {
     matches: QM.map((match_key, i) => ({ match_key, match_number: i + 1, ...LINEUP })),
   });
   ({ client: device, scouts } = await provisionScouts(EVENT, ['Ana', 'Ben']));
+  // These tests also assign scouts and queue Auto-Scout commands: lead-only.
+  await allowScoutName(device, 'Ben', true);
 }, 90_000);
 
 afterAll(async () => {
