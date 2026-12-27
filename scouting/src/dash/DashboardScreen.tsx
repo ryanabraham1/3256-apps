@@ -23,7 +23,7 @@ import { useEventLiveSync } from '@/dash/useEventData';
 import './leadDashboard.css';
 import { useLocation } from 'react-router-dom';
 import { confirmSignOut, signOutDevice, useToolsAccess } from '@/auth/toolsSignIn';
-import { ToolsSignInButton } from '@/auth/ToolsSignIn';
+import { ToolsSignInButton } from '@/auth/ToolsSignInScreen';
 import StrategyView from '@/dash/strategy/StrategyView';
 
 // Strategy is the default tab and ships in this chunk; the other tabs are

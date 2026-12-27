@@ -4,7 +4,7 @@
 import { Outlet, useLocation } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import { useToolsAccess } from '@/auth/toolsSignIn';
-import { ToolsSignInButton } from '@/auth/ToolsSignIn';
+import { ToolsSignInButton } from '@/auth/ToolsSignInScreen';
 
 export function SignInPage(props: { next: string }): JSX.Element {
   return (
