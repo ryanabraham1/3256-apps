@@ -76,6 +76,23 @@ test("a full 152 s, 481-signal, 50 Hz match log (about 3.9M samples) is analyzed
   });
 });
 
+test("structs whose schema only NetworkTables published are decoded", () => {
+  // Entry ids 1 (the schema) and 2 (the struct), one record each.
+  const text = new TextEncoder();
+  const u32 = (n) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, n >>> 24];
+  const str = (s) => [...u32(text.encode(s).length), ...text.encode(s)];
+  const record = (id, payload) => [0x7f, ...u32(id), ...u32(payload.length), ...u32(0), ...u32(0), ...payload];
+  const start = (id, name, type) => record(0, [0, ...u32(id), ...str(name), ...str(type), ...u32(0)]);
+  const bytes = new Uint8Array([
+    ...text.encode("WPILOG"), 0, 1, ...u32(0),
+    ...start(1, "NT:/.schema/struct:Target", "structschema"), ...record(1, [...text.encode("double yaw;double pitch")]),
+    ...start(2, "NT:/Vision/Target", "struct:Target"), ...record(2, [...new Uint8Array(new Float64Array([12, -3]).buffer)]),
+  ]);
+  const { channels } = parseWPILog(bytes.buffer, "nt.wpilog");
+  assert.equal(channels.find((c) => c.name === "NT:/Vision/Target/yaw")?.samples[0].value, 12);
+  assert.equal(channels.find((c) => c.name === "NT:/Vision/Target/pitch")?.samples[0].value, -3);
+});
+
 test("shared summaries from another analysis version, or malformed ones, are refused", () => {
   const recording = parseWPILog(matchLog(4, 20).buffer, "tiny.wpilog");
   const analysis = analyze(recording);
