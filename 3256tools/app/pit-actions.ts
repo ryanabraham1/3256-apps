@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase";
 import { requireWorkUser } from "@/lib/work-auth";
 import { notifyRobotIssue } from "@/lib/discord-notify";
+import { withoutBullet } from "@/lib/pit-import";
 import { isPhase, PROBLEM_STATUSES, runItems, SEVERITIES, type CheckStatus, type PitItem, type PitRun, type ProblemStatus, type Severity } from "@/lib/pit";
 
 export type PitResult<T = void> = { ok: true; data?: T } | { ok: false; error: string };
@@ -112,7 +113,7 @@ export async function addPitItems(fd: FormData) {
     if (!isPhase(phase)) throw new Error("Pick when this check happens");
     const titles = str(fd, "titles", 50_000)
       .split("\n")
-      .map((t) => t.replace(/^\s*(?:[-*•]|\[[ x]?\]|\d+[.)])\s*/i, "").trim().slice(0, 200))
+      .map((t) => withoutBullet(t).trim().slice(0, 200))
       .filter(Boolean);
     must(titles[0], "Say what to check");
     if (titles.length > 500) throw new Error("That's more than 500 checks — use Import from doc");

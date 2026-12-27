@@ -127,7 +127,8 @@ export async function GET(req: Request) {
   }
 
   const csv = toCsv(rows, [...BATTERY_COLUMNS, ...EVENT_COLUMNS]);
-  const suffix = batteryId ? `-${batteries[0]?.name ?? batteryId}` : "";
+  // headers only take plain characters, and a quote would end the file name early
+  const suffix = batteryId ? `-${(batteries[0]?.name ?? "battery").replace(/[^\x20-\x7e]|["\\/]/gu, "_")}` : "";
   return new Response(csv, {
     headers: {
       "content-type": "text/csv; charset=utf-8",

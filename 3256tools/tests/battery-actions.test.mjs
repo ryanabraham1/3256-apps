@@ -192,8 +192,8 @@ test('Discord /battery moves as before, and a failed save is answered with an er
 });
 
 /** The offline provider with a queue, whose actions answer with `answers` in turn. */
-function offline(queue, answers) {
-  let stored = JSON.stringify(queue);
+function offline(queue, answers, browser = {}) {
+  const storage = (browser.storage ??= { queue: JSON.stringify(queue) });
   const effects = [];
   const sent = [];
   const state = new Map();
@@ -209,9 +209,9 @@ function offline(queue, answers) {
     react, 'react/jsx-runtime': { jsx: (_type, props) => { context = props.value; return null; } },
     'next/navigation': { useRouter: () => ({ refresh() {} }) },
     '@/lib/offline-actions': { ACTIONS: { addNote: action }, fromFields: (fields) => form(Object.fromEntries(fields)), toFields: (fd) => [...fd.entries()] },
-  }, { localStorage: { getItem: () => stored, setItem: (_key, value) => { stored = value; } }, navigator: { onLine: true }, setInterval: () => 0, clearInterval() {} });
+  }, { localStorage: { getItem: () => storage.queue, setItem: (_key, value) => { storage.queue = value; } }, navigator: { onLine: true, locks: browser.locks }, setInterval: () => 0, clearInterval() {} });
   OfflineProvider({ children: null });
-  return { context, sent, drain: async () => { effects[1](); await new Promise((r) => setTimeout(r, 5)); }, left: () => JSON.parse(stored).map((e) => e.id), messages: () => [...state.values()].filter((v) => typeof v === 'string') };
+  return { context, sent, drain: async () => { effects[1](); await new Promise((r) => setTimeout(r, 5)); }, left: () => JSON.parse(storage.queue).map((e) => e.id), messages: () => [...state.values()].filter((v) => typeof v === 'string') };
 }
 const entry = (id, minutes = 0) => ({ id, name: 'addNote', batteryId: 'b', fields: [['text', id]], queuedAt: ago(minutes) });
 
@@ -221,6 +221,19 @@ test('the queue says how old each change is', async () => {
   assert.equal(q.sent[0].text, 'one');
   assert.ok(Math.abs(Number(q.sent[0].queued_ms_ago) - 90 * MIN) < 5000);
   assert.deepEqual(q.left(), []);
+});
+
+test('two tabs open on one queue send each change once', async () => {
+  let last = Promise.resolve();
+  // like the browser's: one holder at a time, across tabs
+  const locks = { request: (_name, hold) => (last = last.then(hold)) };
+  const browser = { locks };
+  const slow = () => new Promise((r) => setTimeout(r, 2, { ok: true }));
+  const tabs = [0, 1].map(() => offline([entry('one'), entry('two')], [slow(), slow()], browser));
+  await Promise.all(tabs.map((tab) => tab.drain()));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(tabs.flatMap((tab) => tab.sent.map((s) => s.text)), ['one', 'two']);
+  assert.deepEqual(tabs[0].left(), []);
 });
 
 test('the queue keeps changes through a sign-out or a server problem, and drops only a refused one', async () => {

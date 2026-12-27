@@ -13,7 +13,7 @@ function load(file, imports = {}) {
   return mod.exports;
 }
 const units = load('lib/units.ts');
-const { changedFields, matchMaterial, moreNeeded, planLeft, typedThickness, typedWall } = load('lib/parts.ts', { './units': units });
+const { changedFields, matchMaterial, moreNeeded, planLeft, sizesFromText, typedThickness, typedWall } = load('lib/parts.ts', { './units': units });
 const { summarize } = load('lib/fab.ts', { './units': units });
 
 const IN = 25.4;
@@ -45,6 +45,12 @@ test('sizes typed in Stock / dims are read in their own units', () => {
   assert.equal(typedWall('2" diam round tube'), null);
   const birch = [{ id: 'birch', material: 'Birch plywood', shape: 'sheet', wall_mm: 3, archived: false }];
   assert.equal(matchMaterial({ kind: 'plate', material_text: 'Birch', stock_dims: '3mm thick', size_l_mm: 100, size_w_mm: 100, size_t_mm: null }, birch)?.id, 'birch');
+});
+
+test('stock sizes read with the curly inch mark a phone types', () => {
+  assert.equal(typedThickness('1/8” thick'), 3.175);
+  assert.equal(typedWall('1/8” wall'), 3.175);
+  assert.equal(sizesFromText('Rod', '1/2” diam shaft', '').w, 12.7);
 });
 
 test('a finished part that needs more copies goes back for just the extra ones', () => {

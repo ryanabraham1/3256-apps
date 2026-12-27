@@ -87,6 +87,41 @@ test('replacing the pit checklist keeps the old one when the import fails', asyn
   assert.deepEqual(worked.active, ['New 1', 'New 2']);
 });
 
+test('checks added to the pit list lose their bullet, not their voltage', async () => {
+  const db = fakeDb({ pit_items: [] });
+  const { addPitItems } = load('app/pit-actions.ts', db, { '@/lib/discord-notify': {} });
+  const titles = ['12.5V or more on the battery', '1. Bumpers on', '2)Radio lit', '- [ ] Chain tension', '[x] Main breaker', '• Bolts'];
+  const r = await addPitItems(form({ phase: 'pre_match', titles: titles.join('\n') }));
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(db.tables.pit_items.map((i) => i.title), ['12.5V or more on the battery', 'Bumpers on', 'Radio lit', 'Chain tension', 'Main breaker', 'Bolts']);
+  const { parseChecklist } = loadApp('lib/pit-import.ts');
+  assert.deepEqual(Array.from(parseChecklist('Pre-match:\n- [ ] Chain tension\n- [x] Main breaker'), (i) => i.title), ['Chain tension', 'Main breaker']);
+});
+
+test('renaming subsystems onto each other\'s names keeps their parts apart', async () => {
+  const part = (id, subsystem) => ({ id, subsystem });
+  const rename = async (list, renames) => {
+    const db = fakeDb({ fab_settings: [{ id: 1, subsystems: [] }], fab_parts: [part('i1', 'Intake'), part('i2', 'intake'), part('s', 'Shooter'), part('d', 'Drive_1')] });
+    const r = await load('app/parts-actions.ts', db, { '@/lib/fab-data': {}, '@/app/fab-actions': {}, '@/lib/onshape-keys': {} }).saveSubsystems(list, renames);
+    assert.equal(r.ok, true, r.error);
+    return Object.fromEntries(db.tables.fab_parts.map((p) => [p.id, p.subsystem]));
+  };
+  assert.deepEqual(await rename(['Shooter', 'Launcher', 'Drive_1'], [['Intake', 'Shooter'], ['Shooter', 'Launcher']]), { i1: 'Shooter', i2: 'Shooter', s: 'Launcher', d: 'Drive_1' });
+  assert.deepEqual(await rename(['Shooter', 'Intake', 'Drivetrain'], [['Intake', 'Shooter'], ['Shooter', 'Intake'], ['Drive_1', 'Drivetrain']]), { i1: 'Shooter', i2: 'Shooter', s: 'Intake', d: 'Drivetrain' });
+});
+
+test('one battery\'s history downloads whatever the battery is called', async () => {
+  for (const [name, file] of [['⚡ Zeus', '_ Zeus'], ['The "good" one', 'The _good_ one'], ['A7', 'A7']]) {
+    const { GET } = load('app/api/export/full/route.ts', fakeDb({}), {
+      '@/lib/auth': { isAuthed: async () => true }, '@/components/event-row': { describeEvent: () => '' },
+      '@/lib/data': { getBatteries: async () => [{ id: 'b', name }], getAllEvents: async () => [] },
+    });
+    const res = await GET(new Request('https://tools.example/api/export/full?battery=b'));
+    assert.match(res.headers.get('content-disposition'), new RegExp(`^attachment; filename="battery-full-history-${file}-[\\d-]+\\.csv"$`));
+    assert.match(await res.text(), /Zeus|good|A7/);
+  }
+});
+
 test('marking a repeating task blocked from Discord keeps its date', async () => {
   const id = '11111111-1111-4111-8111-111111111111';
   const sent = [];

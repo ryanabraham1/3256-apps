@@ -283,6 +283,7 @@ interface BodyDetails {
 const sub = (a: V3, b: V3): V3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const dot = (a: V3, b: V3) => a.x * b.x + a.y * b.y + a.z * b.z;
 const crossV = (a: V3, b: V3): V3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+const scale = (a: V3, k: number): V3 => ({ x: a.x * k, y: a.y * k, z: a.z * k });
 const len3 = (a: V3) => Math.hypot(a.x, a.y, a.z);
 const norm = (a: V3): V3 => {
   const l = len3(a) || 1;
@@ -365,11 +366,19 @@ function bodyShape(b: Body): BodyShape | null {
     // circles only give a few sample points; widen by their radius off-axis
     for (const e of b.edges ?? []) {
       if (e.curve?.type === "CIRCLE" && e.curve.origin && e.curve.radius && e.curve.normal) {
-        const cn = norm(e.curve.normal);
-        const off = e.curve.radius * Math.sqrt(Math.max(0, 1 - dot(cn, axis) ** 2));
-        const d = dot(sub(e.curve.origin, O), axis);
-        lo = Math.min(lo, d - off);
-        hi = Math.max(hi, d + off);
+        const c = e.curve.origin;
+        const across = sub(axis, scale(norm(e.curve.normal), dot(norm(e.curve.normal), axis)));
+        const off = e.curve.radius * len3(across);
+        const d = dot(sub(c, O), axis);
+        // an arc only gets there if that side of its circle is part of it
+        const { startPoint: s, midPoint: m, endPoint: t } = e.geometry ?? {};
+        const reaches = (dir: number) => {
+          if (!s || !m || !t || len3(sub(s, t)) < 1e-9) return true;
+          const mid = norm(sub(m, c));
+          return dir * dot(norm(across), mid) >= dot(norm(sub(s, c)), mid) - 1e-9;
+        };
+        if (reaches(-1)) lo = Math.min(lo, d - off);
+        if (reaches(1)) hi = Math.max(hi, d + off);
       }
     }
     return (hi - lo) * 1000;

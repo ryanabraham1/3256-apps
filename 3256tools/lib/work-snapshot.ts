@@ -49,5 +49,6 @@ export function mergeWorkDelta(have: WorkSnapshot, next: WorkSnapshot): WorkSnap
     .slice(0, 2000);
   const { delta: _delta, ...rest } = next;
   void _delta;
-  return { ...rest, items, events };
+  // Robot issues are left out when they could not be read.
+  return { problems: have.problems, pitEvents: have.pitEvents, ...rest, items, events };
 }

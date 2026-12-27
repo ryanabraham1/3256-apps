@@ -720,11 +720,11 @@ export function kindFromMaterial(material: string, tracker: Tracker = "machining
 
 /** The thickness in a Stock / dims cell ('1/8" thick' → 3.175), or null when it doesn't give one. */
 export function typedThickness(stockDims: string): number | null {
-  return typedSize(/([\d./\s-]+)\s*("|in|mm)?\s*(?:thick|thk)/i.exec(stockDims));
+  return typedSize(/([\d./\s-]+)\s*(["”]|in|mm)?\s*(?:thick|thk)/i.exec(stockDims));
 }
 /** A tube's wall in a Stock / dims cell ('1/8" wall', '2x1 1/8 wall' → 3.175). Just the last number: the profile can come before it. */
 export function typedWall(stockDims: string): number | null {
-  return typedSize(/(\d+\s*\/\s*\d+|\d*\.?\d+)\s*("|in|mm)?\s*wall/i.exec(stockDims));
+  return typedSize(/(\d+\s*\/\s*\d+|\d*\.?\d+)\s*(["”]|in|mm)?\s*wall/i.exec(stockDims));
 }
 const typedSize = (m: RegExpExecArray | null) => (m ? parseLength(m[1].trim(), m[2]?.toLowerCase() === "mm" ? "mm" : "in") : null);
 
@@ -748,7 +748,7 @@ export function sizesFromText(material: string, stockDims: string, lengthText: s
   let w: number | null = null;
   let t = typedThickness(stockDims);
   const thick = t !== null;
-  const dia = /([\d./\s-]+)\s*(?:"|in)?\s*(?:diam|dia|od)\b/i.exec(stockDims);
+  const dia = /([\d./\s-]+)\s*(?:["”]|in)?\s*(?:diam|dia|od)\b/i.exec(stockDims);
   if (dia) w = t = inch(dia[1]);
   const prof = /(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)/i.exec(material) ?? /(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)/i.exec(stockDims);
   if (prof && !thick) {

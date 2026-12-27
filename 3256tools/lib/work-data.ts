@@ -1,6 +1,7 @@
 import "server-only";
 import { getWorkUser, type WorkUser } from "./work-auth";
 import { supabaseAdmin } from "./supabase";
+import { allRows } from "./paged";
 import type { PitProblem } from "./pit";
 import type { WorkSnapshot } from "./work";
 import { compactWorkSnapshot } from "./work-snapshot";
@@ -39,17 +40,24 @@ async function workSource(): Promise<{ items: string; events: string }> {
   }
   return lite.ok ? { items: "work_items_lite", events: "work_events_lite" } : { items: "work_items", events: "work_events" };
 }
-/** The pit problem log, shared with Work as "Robot issues". A missing table leaves the page empty rather than failing Work. */
+/**
+ * The pit problem log, shared with Work as "Robot issues". A missing table leaves the page empty rather
+ * than failing Work, and any other failure leaves them out, so a refresh keeps the ones on screen.
+ */
 async function robotIssues(): Promise<Pick<WorkSnapshot, "problems" | "pitEvents">> {
   const db = supabaseAdmin();
-  const [problems, events] = await Promise.all([
-    db.from("pit_problems").select("*").order("occurred_at", { ascending: false }).limit(2000),
-    db.from("pit_events").select("id,name,active").order("starts_on", { ascending: false, nullsFirst: false }),
-  ]);
-  return {
-    problems: (problems.data ?? []) as PitProblem[],
-    pitEvents: (events.data ?? []) as WorkSnapshot["pitEvents"],
-  };
+  try {
+    const [problems, events] = await Promise.all([
+      allRows<PitProblem>((from, to) => db.from("pit_problems").select("*").order("occurred_at", { ascending: false }).order("id").range(from, to)),
+      db.from("pit_events").select("id,name,active").order("starts_on", { ascending: false, nullsFirst: false }),
+    ]);
+    if (events.error) throw events.error;
+    return { problems, pitEvents: events.data as WorkSnapshot["pitEvents"] };
+  } catch (e) {
+    if (["42P01", "PGRST205"].includes((e as { code?: string }).code ?? "")) return { problems: [], pitEvents: [] };
+    console.error("[work] robot issues not read", e);
+    return {};
+  }
 }
 /**
  * Reads overlap the last one by this much, so a save whose transaction started before the

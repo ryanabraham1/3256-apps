@@ -150,3 +150,10 @@ test("a kept page is re-read only when a table it shows changed after it was rea
   assert.equal(arriveAt("/admin", 500 * s), false);
   assert.equal(arriveAt("/admin", 501 * s), true);
 });
+
+test("a refresh that could not read the robot issues keeps the ones on screen", () => {
+  const have = { now: "2026-11-22T10:00:00.000Z", items: [], events: [], receipts: [], problems: [{ id: "p" }], pitEvents: [] };
+  const next = { now: "2026-11-22T10:01:00.000Z", items: [], events: [], receipts: [], delta: { since: have.now, inactive: [] } };
+  assert.deepEqual(mergeWorkDelta(have, next).problems, have.problems);
+  assert.deepEqual(mergeWorkDelta(have, { ...next, problems: [] }).problems, []);
+});

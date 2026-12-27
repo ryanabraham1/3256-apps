@@ -3,6 +3,7 @@
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { addPitItems, archivePitItem, deletePitEvent, movePitItem, patchPitItem, savePitEvent, savePitItem, setActivePitEvent } from "@/app/pit-actions";
 import { PHASES, PHASE_LABEL, type Phase, type PitEvent, type PitItem } from "@/lib/pit";
+import { withoutBullet } from "@/lib/pit-import";
 import { fmtDate } from "@/lib/format";
 import { ConfirmButton } from "./confirm-button";
 import { ErrorText, Field, noConnection, SubmitButton, useFabAction } from "./fab-ui";
@@ -252,7 +253,7 @@ function QuickAdd({ phase, sections, onAdd }: { phase: Phase; sections: string[]
           const text = e.clipboardData.getData("text");
           if (!text.includes("\n")) return;
           e.preventDefault();
-          onAdd(text.split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*•]|\[[ x]?\]|\d+[.)])\s*/i, "")), section.trim());
+          onAdd(text.split(/\r?\n/).map(withoutBullet), section.trim());
         }}
         placeholder={`Add a ${PHASE_LABEL[phase].toLowerCase()} check — Enter to add, paste a list for many`}
         aria-label="New check"

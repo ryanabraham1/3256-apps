@@ -98,6 +98,18 @@ export function bboxOf(pts: Pt[]): BBox {
   return b;
 }
 
+/** The furthest an arc reaches left, right, up and down, where it passes those points. */
+function arcReach(s: Seg): Pt[] {
+  const arc = arcInfo(s);
+  if (!arc) return [];
+  const turn = 2 * Math.PI;
+  return ([[1, 0], [0, 1], [-1, 0], [0, -1]] as Pt[]).flatMap(([x, y], i): Pt[] => {
+    const from = (arc.start - (i * Math.PI) / 2) * Math.sign(arc.sweep);
+    const until = ((-from % turn) + turn) % turn;
+    return until <= Math.abs(arc.sweep) ? [[arc.c[0] + arc.r * x, arc.c[1] + arc.r * y]] : [];
+  });
+}
+
 /** Is this loop a plain circle? Returns its centre + diameter. */
 export function asCircle(l: Loop): { c: Pt; d: number } | null {
   if (!l.segs.length || l.segs.some((s) => !s.bulge)) return null;
@@ -146,7 +158,7 @@ export function outline(g: Geometry): Outline | null {
   let outer = sorted[0];
   if (loopArea(outer) < 0) outer = reverseLoop(outer);
   const outerPts = loopPoints(outer, 0.5);
-  const bbox = bboxOf(outerPts);
+  const bbox = bboxOf(outer.segs.flatMap((s) => [s.a, ...arcReach(s)]));
   const holes: Loop[] = [];
   const stray: Loop[] = [];
   for (const l of sorted.slice(1)) {
@@ -294,22 +306,15 @@ export function readDxf(text: string): DxfRead {
         let sweep = a1 - a0;
         while (sweep <= 0) sweep += Math.PI * 2;
         const mx = flip(e);
-        segs.push({
-          a: [mx * (c[0] + r * Math.cos(a0)), c[1] + r * Math.sin(a0)],
-          b: [mx * (c[0] + r * Math.cos(a1)), c[1] + r * Math.sin(a1)],
-          bulge: mx * bulgeOf(sweep),
-        });
+        const a: Pt = [mx * (c[0] + r * Math.cos(a0)), c[1] + r * Math.sin(a0)];
+        const b: Pt = [mx * (c[0] + r * Math.cos(a1)), c[1] + r * Math.sin(a1)];
+        // all the way round: a bulge can't say that between two ends in the same place
+        if (sweep > Math.PI && dist(a, b) <= EPS) pushCircle([mx * c[0], c[1]], r);
+        else segs.push({ a, b, bulge: mx * bulgeOf(sweep) });
         break;
       }
       case "CIRCLE": {
-        const c: Pt = [flip(e) * num(e, 10), num(e, 20)];
-        const r = num(e, 40);
-        closed.push({
-          segs: [
-            { a: [c[0] + r, c[1]], b: [c[0] - r, c[1]], bulge: 1 },
-            { a: [c[0] - r, c[1]], b: [c[0] + r, c[1]], bulge: 1 },
-          ],
-        });
+        pushCircle([flip(e) * num(e, 10), num(e, 20)], num(e, 40));
         break;
       }
       case "LWPOLYLINE": {
@@ -390,6 +395,15 @@ export function readDxf(text: string): DxfRead {
     }
   }
 
+  function pushCircle(c: Pt, r: number) {
+    closed.push({
+      segs: [
+        { a: [c[0] + r, c[1]], b: [c[0] - r, c[1]], bulge: 1 },
+        { a: [c[0] - r, c[1]], b: [c[0] + r, c[1]], bulge: 1 },
+      ],
+    });
+  }
+
   function pushPoly(verts: { p: Pt; bulge: number }[], isClosed: boolean) {
     const out: Seg[] = [];
     for (let j = 0; j < verts.length - 1; j++) {
@@ -453,30 +467,38 @@ export function splinePoints(ctrl: Pt[], knots: number[], weights: number[], deg
   return out.length > 1 && out.every((p) => p.every(Number.isFinite)) ? out : null;
 }
 
-/** Join loose segments end-to-end into closed loops. */
+/**
+ * Join loose segments end-to-end into closed loops. A small curve comes in
+ * pieces shorter than EPS, so the nearest end is the next piece (not just any
+ * within EPS), and a run only counts as closed once it has gone further than that.
+ */
 export function chain(segs: Seg[]): { loops: Loop[]; open: number } {
   const left = [...segs];
   const loops: Loop[] = [];
   let open = 0;
   while (left.length) {
     const cur: Seg[] = [left.pop()!];
-    let grew = true;
-    while (grew && dist(cur[0].a, cur.at(-1)!.b) > EPS) {
-      grew = false;
+    let run = dist(cur[0].a, cur[0].b);
+    /** how far the end is from the start, once it could have come back to it */
+    const gap = () => (run > 2 * EPS ? dist(cur[0].a, cur.at(-1)!.b) : Infinity);
+    while (gap() > 0) {
       const end = cur.at(-1)!.b;
+      let next = -1;
+      let near = Math.min(EPS, gap());
       for (let j = 0; j < left.length; j++) {
-        const s = left[j];
-        if (dist(s.a, end) <= EPS) {
-          cur.push(s);
-        } else if (dist(s.b, end) <= EPS) {
-          cur.push({ a: s.b, b: s.a, bulge: -s.bulge });
-        } else continue;
-        left.splice(j, 1);
-        grew = true;
-        break;
+        const d = Math.min(dist(left[j].a, end), dist(left[j].b, end));
+        if (d < near) {
+          next = j;
+          near = d;
+          if (!d) break;
+        }
       }
+      if (next < 0) break;
+      const [s] = left.splice(next, 1);
+      cur.push(dist(s.a, end) <= dist(s.b, end) ? s : { a: s.b, b: s.a, bulge: -s.bulge });
+      run += dist(s.a, s.b);
     }
-    if (cur.length && dist(cur[0].a, cur.at(-1)!.b) <= EPS && (cur.length > 1 || cur[0].bulge)) {
+    if (gap() <= EPS) {
       // snap the tiny closing gap
       cur.at(-1)!.b = cur[0].a;
       loops.push({ segs: cur });

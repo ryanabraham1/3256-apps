@@ -61,3 +61,16 @@ test('capacity fade compares CBA tests run the same way', () => {
   assert.equal(fade.firstAt, ago(200));
   assert.equal(Math.round(soh(legacy(200, 200), legacy(5, 150)).pct), 75);
 });
+
+test('the voltage shown after a charge is the one read coming off the charger', () => {
+  const at = (hours) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+  const charge = { id: 'c', type: 'charge', occurred_at: at(5), data: { started_at: at(5), ended_at: at(1), resting_voltage_after: 13.1 } };
+  // the post-match check that put it on the charger is saved with the same time
+  const used = { id: 'u', type: 'usage', occurred_at: at(5), data: { voltage_after: 11.9 } };
+  const midCharge = { id: 'm', type: 'beak_test', occurred_at: at(3), data: { voltage: 12.4 } };
+  const last = (...events) => computeHealth(battery('B'), events, settings, now).lastVoltage;
+  assert.deepEqual({ ...last(used, charge) }, { v: 13.1, at: at(1), source: 'charge' });
+  assert.equal(last(charge, used, midCharge).v, 13.1);
+  // a check after the charge still wins
+  assert.equal(last(charge, { ...midCharge, occurred_at: at(0.5) }).v, 12.4);
+});
