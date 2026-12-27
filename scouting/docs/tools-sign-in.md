@@ -16,7 +16,7 @@ projects, so they hand the sign-in across with a short-lived signed token.
    person is (their 3256 Tools member name) and whether they're a scouting lead, works for
    2 minutes, and is in the URL fragment so it never reaches a server log. It only ever
    returns to `/auth/tools` on an origin listed in `SCOUTING_APP_URL`.
-3. `/auth/tools` (`src/auth/ToolsSignIn.tsx`) checks the `state` matches and posts the token,
+3. `/auth/tools` (`src/auth/ToolsSignInScreen.tsx`) checks the `state` matches and posts the token,
    with the device's anonymous session, to the `tools-sign-in` Edge Function. That checks the
    signature (`supabase/functions/_shared/toolsSignInToken.ts`) and calls
    `complete_tools_sign_in`, which uses the token up (`tools_sign_in_token`), adds the name to

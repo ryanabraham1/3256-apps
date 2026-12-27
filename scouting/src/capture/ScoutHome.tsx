@@ -34,7 +34,7 @@ import { SyncIndicator } from '@/sync/SyncIndicator';
 import { InstallPrompt } from '@/pwa/InstallPrompt';
 import { useActiveEvent } from '@/dash/useActiveEvent';
 import { clearToolsAccess, confirmSignOut, signOutDevice, useToolsAccess } from '@/auth/toolsSignIn';
-import { ToolsSignInButton } from '@/auth/ToolsSignIn';
+import { ToolsSignInButton } from '@/auth/ToolsSignInScreen';
 import {
   selectScouter,
   reconcileScouterIdentity,

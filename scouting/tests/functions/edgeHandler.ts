@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { vi } from 'vitest';
 
 type Handler = (req: Request) => Promise<Response>;
@@ -16,7 +17,7 @@ export async function loadEdgeHandler(name: string, env: Record<string, string>)
     },
   });
   vi.resetModules();
-  await import(/* @vite-ignore */ new URL(`../../supabase/functions/${name}/index.ts`, import.meta.url).pathname);
+  await import(/* @vite-ignore */ resolve(`supabase/functions/${name}/index.ts`));
   if (!handler) throw new Error(`${name} never called Deno.serve`);
   return handler;
 }

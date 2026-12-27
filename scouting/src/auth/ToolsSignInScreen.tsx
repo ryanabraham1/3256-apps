@@ -1,4 +1,4 @@
-// src/auth/ToolsSignIn.tsx — the "Sign in with 3256 Tools" button, and the
+// src/auth/ToolsSignInScreen.tsx — the "Sign in with 3256 Tools" button, and the
 // /auth/tools page 3256 Tools sends people back to.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';

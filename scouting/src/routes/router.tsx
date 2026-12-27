@@ -197,7 +197,7 @@ export const routes: RouteObject[] = [
   // so it sits outside the sign-in wall.
   withBoundary({
     path: '/auth/tools',
-    lazy: async () => ({ Component: (await import('../auth/ToolsSignIn')).default }),
+    lazy: async () => ({ Component: (await import('../auth/ToolsSignInScreen')).default }),
   }),
   // Everything else needs a 3256 Tools sign-in on this device.
   { element: <SignInWall />, errorElement: <RouteError />, children: rawRoutes.map(withBoundary) },
