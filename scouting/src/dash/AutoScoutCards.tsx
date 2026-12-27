@@ -2,6 +2,7 @@
 // its status and a Run button) and the Team page's scoring section. Team cards render nothing
 // until there is data, so events that never run Auto-Scout look exactly as before.
 import { Bot, Play } from 'lucide-react';
+import { useToolsAccess } from '@/auth/toolsSignIn';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { StatTile } from '@/components/ui/StatTile';
@@ -131,6 +132,7 @@ export function AutoScoutMatchCard({
   const { data: results } = useAutoScoutResults(eventKey);
   const { data: jobs } = useAutoScoutJobs(eventKey);
   const enqueue = useEnqueueAutoScout();
+  const isLead = useToolsAccess()?.lead === true;
   const row = results?.find((r) => r.match_key === matchKey);
 
   if (row?.teams) {
@@ -164,7 +166,7 @@ export function AutoScoutMatchCard({
           {item.phase === 'processing' && item.pct != null ? ` · ${Math.round(item.pct)}%` : ''}
         </span>
       </span>
-      {canRun && (
+      {canRun && isLead && (
         <Button
           type="button"
           size="sm"

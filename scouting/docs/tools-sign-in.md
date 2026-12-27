@@ -56,7 +56,22 @@ shows the sign-in wall again once nobody is mid-match or mid-pit (`src/auth/serv
 Reports stay queued on the device and send after the sign-in. `details: no_session` means the
 request had no session, usually bad wifi, and is just retried.
 
-To undo the Data API check in an emergency:
+## What only leads can do
+
+`20261227220000_require_scouting_lead.sql` makes the server check `scout_sign_in.is_lead` for
+everything the Lead Dashboard changes, answering HTTP 403 with code `PT403`:
+
+- **RPCs:** events, assignments, roster, team notes, strategy whiteboards, Ryan's Board and
+  Auto-Scout jobs start with `require_lead`.
+- **Tables:** picklist writes and roster deletes have restrictive `require_lead_*` policies.
+- **Realtime and Storage:** Ryan's Board channels, and uploading board images.
+- **Edge Functions:** `import-event`, `seed-demo` and `discord-post` use `requireLead`.
+
+Scouts can still read all of it, and match reports, pit reports, photos and QR transfer need only
+a sign-in. If a lead's edits were still waiting to send when a scout signed in on the same device,
+they stay on the device and send the next time a lead signs in.
+
+To undo the Data API sign-in check in an emergency:
 `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`
 (the RLS policies still apply).
 

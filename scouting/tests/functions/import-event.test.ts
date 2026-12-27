@@ -28,7 +28,7 @@ let token: string;
 
 describe("import-event (deployed)", () => {
   beforeAll(async () => {
-    token = (await signedInClient()).token;
+    token = (await signedInClient("Test Lead", true)).token;
   }, 30000);
 
   it("imports 2026casnv for any signed-in device → 200 with 37 teams; summary counts only qm", async () => {

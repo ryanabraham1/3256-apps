@@ -111,8 +111,11 @@ which refuses other devices with HTTP 401 / `PT401`; restrictive `require_tools_
 policies cover Realtime and Storage; and every browser-facing Edge Function starts with
 `requireSignIn` (`supabase/functions/_shared/`). A new public table needs its own
 `require_tools_sign_in` policy, and a new Edge Function needs `requireSignIn` or its own secret.
-Any signed-in device can read and write shared data; the lead gate is only in the app. Don't
-treat that as a bug unless the user asks to restrict it too. Continue to protect server-only secrets (including `TOOLS_SIGN_IN_SECRET`)
+Any signed-in device can read everything and send scouting reports. What the Lead Dashboard
+changes (events, assignments, roster, picklist, strategy, board, Auto-Scout jobs) is lead-only on
+the server too: `require_lead` refuses others with HTTP 403 / `PT403`. A new lead-only RPC starts
+with `perform public.require_lead();`, a new lead-only Edge Function uses `requireLead`, and a
+migration that replaces an existing one keeps the check. Continue to protect server-only secrets (including `TOOLS_SIGN_IN_SECRET`)
 and flag any accidental exposure of service-role credentials.
 
 ## Architecture

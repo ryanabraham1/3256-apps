@@ -123,13 +123,17 @@ export async function dropEvent(admin: SupabaseClient, eventKey: string): Promis
  * Record a 3256 Tools sign-in for this client's anonymous user, as the
  * tools-sign-in Edge Function does, so select_scouter accepts `name`.
  */
-export async function allowScoutName(client: SupabaseClient, name: string): Promise<void> {
+export async function allowScoutName(
+  client: SupabaseClient,
+  name: string,
+  lead = false,
+): Promise<void> {
   const { data, error: userErr } = await client.auth.getUser();
   if (userErr || !data.user) throw new Error(`allowScoutName: no session (${userErr?.message})`);
   const { error } = await adminClient().rpc('complete_tools_sign_in', {
     p_auth_uid: data.user.id,
     p_name: name,
-    p_is_lead: false,
+    p_is_lead: lead,
     p_jti: `test_${crypto.randomUUID().replace(/-/g, '')}`,
     p_expires_at: new Date(Date.now() + 120_000).toISOString(),
   });
@@ -139,10 +143,11 @@ export async function allowScoutName(client: SupabaseClient, name: string): Prom
 /** A client whose device is signed in with 3256 Tools, plus its access token. */
 export async function signedInClient(
   name = 'Test Device',
+  lead = false,
 ): Promise<{ client: SupabaseClient; token: string }> {
   const client = anonClient();
   await signInAnon(client);
-  await allowScoutName(client, name);
+  await allowScoutName(client, name, lead);
   const { data } = await client.auth.getSession();
   if (!data.session) throw new Error('signedInClient: no session');
   return { client, token: data.session.access_token };
