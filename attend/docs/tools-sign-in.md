@@ -27,8 +27,10 @@ or the next person signs in as you.
 
 ## Making someone a lead
 
-3256 Tools → Account menu → Admin (People & access). Next to the person, choose one subteam
-("Fab attendance"), "All attendance" for the whole team, or "No attendance". 3256 Tools admins
+3256 Tools → Account menu → Admin (People & access). Next to the person, choose the
+roster that opens first for them: a subteam ("Fab attendance") or "All attendance". Every lead can
+switch to any roster; "All attendance" leads can also delete past meetings and move members between
+subteams. "No attendance" means they aren't a lead. 3256 Tools admins
 aren't attendance leads automatically; they choose it for themselves too.
 
 ## Setup

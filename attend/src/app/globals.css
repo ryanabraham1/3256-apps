@@ -72,6 +72,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .page-header { margin-bottom: 2rem; }
 .page-header h1 { margin: 0; font-size: clamp(2.2rem, 4vw, 3.8rem); line-height: 1; letter-spacing: -.055em; }
 .page-header > p:last-child, .page-header > div > p:last-child { margin: .75rem 0 0; color: var(--muted); line-height: 1.5; }
+.roster-switcher { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1.4rem; }
+.roster-switcher a { min-height: 2.75rem; padding: 0 .95rem; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: .65rem; background: #fff; color: var(--muted); font-size: .84rem; font-weight: 650; }
+.roster-switcher a:hover { color: var(--purple); border-color: var(--purple); }
+.roster-switcher a[aria-current] { background: var(--purple); border-color: var(--purple); color: #fff; }
 .split-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; }
 .panel { background: #fff; border: 1px solid var(--line); border-radius: .9rem; padding: 1.4rem; box-shadow: 0 8px 30px rgba(31, 24, 46, .04); }
 .panel-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }

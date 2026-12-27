@@ -2,19 +2,22 @@ import Link from "next/link";
 import { ArrowRight, CalendarPlus, CheckCircle2, ClipboardCheck, TriangleAlert, UserX, Users } from "lucide-react";
 import { addPractice } from "@/app/actions";
 import { SubmitButton } from "@/components/submit-button";
-import { requireLead, scopedGroup } from "@/lib/auth";
+import { RosterSwitcher } from "@/components/roster-switcher";
+import { requireLead } from "@/lib/auth";
 import { getDashboardData } from "@/lib/db";
 import { formatPracticeDate } from "@/lib/format";
+import { rosterParam, rosterShown } from "@/lib/roster";
 
 export const metadata = { title: "Overview" };
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const session = await requireLead();
-  const group = scopedGroup(session);
+  const group = rosterShown((await searchParams).group, session.group);
   const data = await getDashboardData(group);
   const latest = data.recentPractices[0];
   return <div className="page-wrap">
-    <header className="page-header split-header"><div><p className="eyebrow">{group ? `${group} lead view` : "Lead overview"}</p><h1>Who needs a follow-up?</h1><p>{group ? `Only ${group} members are shown and editable.` : "Attendance exceptions first. Team-wide numbers second."}</p></div><form action={addPractice}><SubmitButton pendingText="Starting…"><CalendarPlus size={17} />Start practice</SubmitButton></form></header>
+    <header className="page-header split-header"><div><p className="eyebrow">{group ? `${group} lead view` : "Lead overview"}</p><h1>Who needs a follow-up?</h1><p>{group ? `Showing ${group} members.` : "Attendance exceptions first. Team-wide numbers second."}</p></div><form action={addPractice}><input type="hidden" name="group" value={rosterParam(group)} /><SubmitButton pendingText="Starting…"><CalendarPlus size={17} />Start practice</SubmitButton></form></header>
+    <RosterSwitcher path="/dashboard" group={group} />
 
     {data.counts.active_members === 0 ? <section className="empty-callout"><Users size={28} /><div><h2>Build your roster first</h2><p>Add team members, then create a practice and start checking people in.</p></div><Link href="/members" className="button button-secondary">Add members<ArrowRight size={16} /></Link></section> : <section className="stat-strip" aria-label="Team attendance summary">
       <div className="stat-primary"><span className="stat-value">{data.counts.team_rate}%</span><span><strong>{group ? `${group} attendance` : "team attendance"}</strong><small>Excused absences excluded</small></span></div>

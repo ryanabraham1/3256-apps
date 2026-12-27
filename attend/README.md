@@ -1,6 +1,6 @@
 # Attendance
 
-Attendance is the lead-operated attendance app for WarriorBorgs Team 3256. Leads sign in with their 3256 Tools account ([how it works](docs/tools-sign-in.md)). A 3256 Tools admin makes someone a lead of one subteam, who only sees that roster, or of the whole team. Members being marked do not need accounts.
+Attendance is the lead-operated attendance app for WarriorBorgs Team 3256. Leads sign in with their 3256 Tools account ([how it works](docs/tools-sign-in.md)). A 3256 Tools admin chooses who is a lead and which roster opens first for them: their subteam or the whole team. Any lead can switch to the other rosters. Members being marked do not need accounts.
 
 ## What it tracks
 

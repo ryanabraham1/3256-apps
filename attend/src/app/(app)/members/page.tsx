@@ -2,15 +2,17 @@ import { ArrowRightLeft, CalendarCheck2, Settings2, UserMinus, UserPlus, Users }
 import { addMember, changeMemberGroup, changeMemberStatus } from "@/app/actions";
 import { AttendanceBoard } from "@/components/attendance-board";
 import { SubmitButton } from "@/components/submit-button";
-import { requireLead, scopedGroup } from "@/lib/auth";
+import { RosterSwitcher } from "@/components/roster-switcher";
+import { requireLead } from "@/lib/auth";
 import { getAttendanceForPractice, getTodayPractice, listMembers } from "@/lib/db";
+import { rosterShown } from "@/lib/roster";
 import { ROSTER_GROUPS } from "@/lib/types";
 
 export const metadata = { title: "Check in" };
 
-export default async function MembersPage() {
+export default async function MembersPage({ searchParams }: PageProps<"/members">) {
   const session = await requireLead();
-  const group = scopedGroup(session);
+  const group = rosterShown((await searchParams).group, session.group);
   const [members, today] = await Promise.all([
     listMembers(true, group),
     getTodayPractice(),
@@ -31,7 +33,11 @@ export default async function MembersPage() {
       </div>
     </header>
 
+    <RosterSwitcher path="/members" group={group} />
+
     {activeMembers.length ? <AttendanceBoard
+      key={group}
+      group={group}
       practiceId={today?.id}
       members={activeMembers}
       existing={existing}
@@ -45,7 +51,7 @@ export default async function MembersPage() {
           <div className="panel-head"><div><p className="eyebrow"><UserPlus size={14} /> New member</p><h2>Add someone</h2></div></div>
           <form action={addMember} className="stack-form">
             <label>Full name<input name="name" required minLength={2} maxLength={80} placeholder="Jordan Lee" autoComplete="off" /></label>
-            {group ? <><input type="hidden" name="group" value={group} /><label>Group<input value={group} readOnly /></label></> : <label>Group<select name="group" required defaultValue="Unassigned">{ROSTER_GROUPS.map((groupName) => <option key={groupName} value={groupName}>{groupName}</option>)}</select></label>}
+            <label>Group<select key={group} name="group" required defaultValue={group ?? "Unassigned"}>{ROSTER_GROUPS.map((groupName) => <option key={groupName} value={groupName}>{groupName}</option>)}</select></label>
             <label>Role<input name="role" required minLength={2} maxLength={60} placeholder="Member, lead, mentor…" /></label>
             <SubmitButton pendingText="Adding…"><UserPlus size={17} />Add member</SubmitButton>
           </form>

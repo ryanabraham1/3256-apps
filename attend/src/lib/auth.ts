@@ -91,10 +91,6 @@ export async function requireLead(): Promise<LeadSession> {
   return session;
 }
 
-export function scopedGroup(session: LeadSession) {
-  return session.role === "subteam" ? session.group : undefined;
-}
-
 export async function deleteLeadSession() {
   (await cookies()).delete(SESSION_COOKIE);
 }

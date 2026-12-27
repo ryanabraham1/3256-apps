@@ -8,7 +8,10 @@ export type LeadSession =
   | { role: "admin"; group: null }
   | { role: "subteam"; group: LeadGroup };
 
-/** What someone 3256 Tools calls a lead of `lead` may see: "all", or one subteam. */
+/**
+ * The session for `lead`, the roster 3256 Tools says this person opens to: "all" or one subteam.
+ * Every lead can switch to any roster; only "all" leads delete meetings and move members.
+ */
 export function leadSession(lead: unknown): LeadSession | null {
   if (lead === "all") return { role: "admin", group: null };
   const group = LEAD_GROUPS.find((name) => name === lead);

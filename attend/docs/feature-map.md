@@ -18,17 +18,22 @@ text, aria-label and role.
   yet…", `?error=failed` "Sign-in didn't finish…".
 - Who is a lead is set in 3256 Tools, People & access (`/admin`). **Agents don't sign in**: check
   gated pages only as far as the redirect to `/login`, unless the user gives you a way in.
-- Session: httpOnly cookie `attendance_session` (12 hours). Subteam leads see only their group;
-  "All attendance" leads are admin.
+- Session: httpOnly cookie `attendance_session` (12 hours). Pages open on the lead's own
+  subteam; every lead can switch to any other or "All team". Only "All attendance" leads (admin) can
+  delete past meetings and move members between subteams.
 
 ## Navigation (`src/components/app-shell.tsx`)
 
 `nav[aria-label="Main navigation"]` (and `"Mobile navigation"` on phones): "Check in" →
-`/members`, "History" → `/practices`, "Reports" → `/reports`. Footer: role label and "Sign out".
+`/members`, "History" → `/practices`, "Reports" → `/reports`. Footer: role label (e.g. "Fab lead") and "Sign out".
 `/dashboard` has no nav link.
 
 Tapping a link shows a grey outline of a page (`role="status"`, "Loading", from
 `src/app/(app)/loading.tsx`) until the real page arrives.
+
+`nav[aria-label="Subteam"]` on Check in, a meeting's sheet, Reports and Dashboard switches the roster
+(`?group=Fab`, `?group=all`; the open one has `aria-current`). The first tap of the day marks the rest
+of the open roster absent, not other subteams. "Export Excel" exports the open roster.
 
 ## Pages (all need sign-in)
 
