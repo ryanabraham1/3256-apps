@@ -76,7 +76,25 @@ function routeChunkPreload(): Plugin {
   };
 }
 
+/**
+ * The 3D match replay with three.js: only for someone who opens a replay online, so it gets a folder
+ * of its own that the service worker doesn't download onto every scout's phone (globIgnores). Once
+ * opened, the /assets/ runtime rule keeps it for offline use.
+ */
+const REPLAY_ASSETS = 'assets/replay3d';
+const isReplayModule = (id: string) => /[\\/](src[\\/]replay3d|node_modules[\\/]three)[\\/]/.test(id);
+
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        chunkFileNames: (chunk) =>
+          `${chunk.moduleIds.some(isReplayModule) ? REPLAY_ASSETS : 'assets'}/[name]-[hash].js`,
+      },
+    },
+  },
+  // The replay's ball simulation is the app's only worker.
+  worker: { rollupOptions: { output: { entryFileNames: `${REPLAY_ASSETS}/[name]-[hash].js` } } },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // PostHog analytics go through /ingest (src/analytics.ts); vercel.json does the same in production.
   server: {
@@ -104,6 +122,7 @@ export default defineConfig({
         // installed-then-offline device silently falls back to system mono
         // (the /assets/ runtime rule only caches it after a first online render).
         globPatterns: ['**/*.{js,css,html,png,webp,svg,webmanifest,woff2}'],
+        globIgnores: [`${REPLAY_ASSETS}/**`],
         navigateFallback: '/index.html',
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [

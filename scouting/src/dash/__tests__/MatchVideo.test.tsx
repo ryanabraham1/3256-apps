@@ -87,6 +87,43 @@ describe('MatchVideo', () => {
     expect(onTimeMs).not.toHaveBeenCalled();
   });
 
+  it('hands over the player once it can be controlled, and takes it back', async () => {
+    tbaGetOptionalMock.mockResolvedValue({ videos: [{ type: 'youtube', key: 'dQw4w9WgXcQ?t=60' }] });
+    const player = {
+      getCurrentTime: vi.fn(() => 61.5),
+      getPlayerState: vi.fn(() => 1),
+      getPlaybackRate: vi.fn(() => 2),
+      setPlaybackRate: vi.fn(),
+      playVideo: vi.fn(() => {
+        throw new Error('torn down');
+      }),
+      pauseVideo: vi.fn(),
+      destroy: vi.fn(),
+    };
+    window.YT = {
+      Player: function (_el: unknown, opts: { events?: { onReady?: (e: { target: object }) => void } }) {
+        setTimeout(() => opts.events?.onReady?.({ target: player }));
+        return player;
+      } as never,
+    };
+    const onPlayer = vi.fn();
+    const view = renderWithClient(<MatchVideo matchKey="2026casnv_qm1" onTimeMs={vi.fn()} onPlayer={onPlayer} />);
+    await waitFor(() => expect(onPlayer).toHaveBeenCalled());
+    const { videoId, ctl } = onPlayer.mock.calls[0][0];
+    expect(videoId).toBe('dQw4w9WgXcQ');
+    expect(ctl.read()).toEqual({ seconds: 61.5, playing: true, rate: 2 });
+    ctl.pause();
+    ctl.setRate(1.5);
+    expect(player.pauseVideo).toHaveBeenCalled();
+    expect(player.setPlaybackRate).toHaveBeenCalledWith(1.5);
+    expect(() => ctl.play()).not.toThrow();
+    player.getCurrentTime.mockReturnValue(NaN);
+    expect(ctl.read()).toBeNull();
+    view.unmount();
+    expect(onPlayer).toHaveBeenLastCalledWith(null);
+    delete window.YT;
+  });
+
   it('gives each match its own player frame', async () => {
     // The YouTube player stays bound to the video its iframe first loaded, so a
     // reused iframe would keep reporting (and seeking) the previous match.

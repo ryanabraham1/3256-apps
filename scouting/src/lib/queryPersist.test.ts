@@ -118,6 +118,14 @@ describe('query persistence policy', () => {
 
     expect(active && shouldPersistQuery(active)).toBe(false);
     expect(teams && shouldPersistQuery(teams)).toBe(true);
+
+    // One per match and large: kept in memory only.
+    client.setQueryData(['autoscout', 'replay', '2026casnv_qm1', 'v1'], {});
+    client.setQueryData(['autoscout', 'paths', 'match', '2026casnv_qm1', 'v1'], {});
+    const replay = client.getQueryCache().find({ queryKey: ['autoscout', 'replay'], exact: false });
+    const paths = client.getQueryCache().find({ queryKey: ['autoscout', 'paths'], exact: false });
+    expect(replay && shouldPersistQuery(replay)).toBe(false);
+    expect(paths && shouldPersistQuery(paths)).toBe(true);
   });
 
   it('atomically merges disjoint hashes and refuses a stale local overwrite', async () => {

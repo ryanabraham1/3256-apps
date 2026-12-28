@@ -20,12 +20,22 @@ interface YTPlayer {
   getDuration?: () => number;
   seekTo?: (seconds: number, allowSeekAhead?: boolean) => void;
   playVideo?: () => void;
+  pauseVideo?: () => void;
+  getPlayerState?: () => number;
+  getPlaybackRate?: () => number;
+  setPlaybackRate?: (rate: number) => void;
   destroy?: () => void;
 }
 
 /** The subset of player control we hand back to callers once the API is ready. */
 export interface YouTubeController {
   seekTo: (seconds: number) => void;
+  play: () => void;
+  pause: () => void;
+  /** YouTube ignores a rate it doesn't offer: read() tells what it did. */
+  setRate: (rate: number) => void;
+  /** The player right now, or null while it can't say. */
+  read: () => { seconds: number; playing: boolean; rate: number } | null;
 }
 interface YTPlayerCtorOptions {
   events?: {
@@ -47,6 +57,7 @@ declare global {
 
 const SCRIPT_SRC = 'https://www.youtube.com/iframe_api';
 const POLL_MS = 250;
+const PLAYING = 1; // YT.PlayerState.PLAYING
 // Live-stream detection: a live video's getDuration() grows with wall time; a
 // VOD's is constant. Sample at least this far apart and require growth that
 // tracks the wall clock (0.5x–1.5x) so a buffering VOD can never look live.
@@ -173,13 +184,27 @@ export function useYouTubePlayer({
       startPolling();
       const p = player;
       if (!p || !onReadyRef.current) return;
+      // Any call can throw before the player is usable or after it is torn down.
+      const attempt = <T,>(call: () => T): T | undefined => {
+        try {
+          return call();
+        } catch {
+          return undefined;
+        }
+      };
       onReadyRef.current({
-        seekTo: (seconds) => {
-          try {
-            p.seekTo?.(Math.max(0, seconds), true);
-          } catch {
-            /* seek before the player is usable — ignore */
-          }
+        seekTo: (seconds) => void attempt(() => p.seekTo?.(Math.max(0, seconds), true)),
+        play: () => void attempt(() => p.playVideo?.()),
+        pause: () => void attempt(() => p.pauseVideo?.()),
+        setRate: (rate) => void attempt(() => p.setPlaybackRate?.(rate)),
+        read: () => {
+          const seconds = attempt(() => p.getCurrentTime?.());
+          if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return null;
+          return {
+            seconds,
+            playing: attempt(() => p.getPlayerState?.()) === PLAYING,
+            rate: attempt(() => p.getPlaybackRate?.()) || 1,
+          };
         },
       });
     };
