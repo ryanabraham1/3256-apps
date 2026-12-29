@@ -27,7 +27,7 @@ describe('App', () => {
   });
 
   it('renders without crashing and shows the landing chooser once signed in', async () => {
-    localStorage.setItem('tools_sign_in', JSON.stringify({ name: 'Casey', lead: false }));
+    localStorage.setItem('tools_sign_in', JSON.stringify({ name: 'Casey', lead: true }));
     render(<App />);
     expect(await screen.findByTestId('home-screen')).toBeInTheDocument();
     expect(screen.getByTestId('home-go-scout')).toBeInTheDocument();

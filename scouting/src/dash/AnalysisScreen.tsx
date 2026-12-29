@@ -10,9 +10,7 @@ import MatchView from '@/dash/MatchView';
 import RankingView from '@/dash/RankingView';
 import AllianceSimulatorView from '@/dash/AllianceSimulatorView';
 import { BottomTabBar, BOTTOM_BAR_CLEARANCE, type BottomTab } from '@/components/BottomTabBar';
-import { IconTabs } from '@/components/ui/IconTabs';
-import { AccountMenu } from '@/components/AccountMenu';
-import { StationMenu } from '@/components/StationMenu';
+import { StationHeader } from '@/components/StationHeader';
 
 type Tab = 'next' | 'team' | 'match' | 'ranking' | 'alliance';
 
@@ -103,22 +101,15 @@ export default function AnalysisScreen(): JSX.Element {
       data-testid="analysis"
       className={`flex min-h-screen min-w-0 flex-col gap-3 overflow-x-clip bg-background px-safe py-safe text-foreground sm:gap-4 ${BOTTOM_BAR_CLEARANCE}`}
     >
-      <header className="flex min-w-0 items-center justify-between gap-3">
-        <StationMenu
-          current="analysis"
-          title="Analysis"
-          subtitle={eventKey ?? undefined}
-          avatar={<ChartNoAxesColumn aria-hidden="true" />}
-        />
-        <AccountMenu />
-      </header>
-
-      <IconTabs<Tab>
-        ariaLabel="Analysis sections"
-        value={tab}
-        onChange={(next) => writeLocation(next)}
+      <StationHeader<Tab>
+        current="analysis"
+        title="Analysis"
+        subtitle={eventKey ?? undefined}
+        avatar={<ChartNoAxesColumn aria-hidden="true" />}
+        tabsLabel="Analysis sections"
+        tab={tab}
+        onTab={(next) => writeLocation(next)}
         tabs={DESKTOP_TABS}
-        className="hidden md:grid"
       />
 
       {loading ? (

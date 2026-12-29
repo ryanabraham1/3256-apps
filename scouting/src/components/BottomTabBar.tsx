@@ -16,7 +16,8 @@ export interface BottomTab<T extends string> {
 
 export interface BottomTabBarProps<T extends string> {
   tabs: readonly BottomTab<T>[];
-  active: T;
+  /** null when none of the tabs is the current page. */
+  active: T | null;
   onSelect?: (id: T) => void;
   ariaLabel: string;
   testId: string;

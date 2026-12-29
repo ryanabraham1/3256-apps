@@ -10,6 +10,7 @@ import { openAppSearch } from '@/search/openAppSearch';
 import type { LucideIcon } from 'lucide-react';
 import { Sheet } from '@/components/ui/Sheet';
 import { cn } from '@/lib/utils';
+import { useToolsAccess } from '@/auth/toolsSignIn';
 
 export type Station = 'scout' | 'analysis' | 'lead';
 
@@ -23,11 +24,17 @@ const STATION_DOT: Record<Station, string> = {
   lead: 'bg-energy',
 };
 
-export const STATIONS: { id: Station; label: string; blurb: string; href: string; icon: LucideIcon }[] = [
+const STATIONS: { id: Station; label: string; blurb: string; href: string; icon: LucideIcon }[] = [
   { id: 'scout', label: 'Scout', blurb: 'Capture matches and pits', href: '/scout', icon: ClipboardList },
   { id: 'analysis', label: 'Analysis', blurb: 'Teams, matches, rankings', href: '/analysis', icon: ChartNoAxesColumn },
   { id: 'lead', label: 'Lead dashboard', blurb: 'Strategy, picklist, settings', href: '/dashboard', icon: LayoutDashboard },
 ];
+
+/** The stations this person can open: the lead dashboard only shows for leads. */
+function useStations(): typeof STATIONS {
+  const lead = useToolsAccess()?.lead === true;
+  return lead ? STATIONS : STATIONS.filter((s) => s.id !== 'lead');
+}
 
 export function StationMenu({
   current,
@@ -44,6 +51,7 @@ export function StationMenu({
   children?: React.ReactNode;
 }): JSX.Element {
   const [open, setOpen] = useState(false);
+  const stations = useStations();
 
   useEffect(() => {
     try {
@@ -54,14 +62,15 @@ export function StationMenu({
   }, [current]);
 
   return (
-    <div className="flex min-w-0 items-center gap-4">
+    <div className="flex min-w-0 flex-1 items-center gap-1 md:flex-none md:gap-4">
       <button
         type="button"
         aria-label="Open menu"
         aria-haspopup="dialog"
         data-testid="station-menu-trigger"
         onClick={() => setOpen(true)}
-        className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-left"
+        // Fixed width from `md` up: the title differs per station and must not push the switch around.
+        className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-left md:w-44 md:flex-none lg:w-48"
       >
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand/15 text-[13px] font-medium text-brand [&_svg]:size-[18px]">
           {avatar}
@@ -82,7 +91,7 @@ export function StationMenu({
         data-testid="station-switch"
         className="hidden shrink-0 items-center gap-0.5 rounded-[10px] bg-muted p-[3px] md:inline-flex"
       >
-        {STATIONS.map((s) => {
+        {stations.map((s) => {
           const here = s.id === current;
           return (
             <Link
@@ -124,7 +133,7 @@ export function StationMenu({
         data-testid="station-sheet"
       >
         <ul>
-          {STATIONS.map((s) => {
+          {stations.map((s) => {
             const Icon = s.icon;
             const here = s.id === current;
             return (

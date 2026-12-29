@@ -7,6 +7,7 @@
 // Plan: docs/plans/ryans-board/README.md §9.
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
+import { getToolsAccess } from '@/auth/toolsSignIn';
 import {
   COLORS,
   HIGHLIGHTER_SCALE,
@@ -25,7 +26,6 @@ const SEND_MS = 50;
 const CURSOR_IDLE_MS = 4000;
 const STROKE_TTL_MS = 8000;
 const LASER_TTL_MS = 1200;
-const NAME_KEY = 'ryans-board-name';
 
 export const PEER_COLORS: readonly ColorName[] = ['blue', 'green', 'violet', 'pink', 'orange', 'teal'];
 
@@ -33,22 +33,6 @@ export function peerColor(clientId: string): ColorName {
   let h = 0;
   for (let i = 0; i < clientId.length; i += 1) h = (h * 31 + clientId.charCodeAt(i)) >>> 0;
   return PEER_COLORS[h % PEER_COLORS.length];
-}
-
-export function loadDisplayName(): string {
-  try {
-    return localStorage.getItem(NAME_KEY)?.trim() || 'Guest';
-  } catch {
-    return 'Guest';
-  }
-}
-
-export function saveDisplayName(name: string): void {
-  try {
-    localStorage.setItem(NAME_KEY, name.trim().slice(0, 32));
-  } catch {
-    // per-device convenience only
-  }
 }
 
 export interface Peer {
@@ -91,14 +75,15 @@ export class BoardLive {
   private sentLaserT = 0;
   private lastDragKey = '';
   private connected = false;
-  name: string;
+  /** The 3256 Tools name this device signed in as. */
+  readonly name: string;
   readonly color: ColorName;
 
   constructor(
     private readonly editor: BoardEditor,
     private readonly boardKey: string,
   ) {
-    this.name = loadDisplayName();
+    this.name = getToolsAccess()?.name ?? 'Guest';
     this.color = peerColor(editor.clientId);
   }
 
@@ -283,13 +268,6 @@ export class BoardLive {
     this.following = clientId && this.peers.has(clientId) ? clientId : null;
     const view = this.following ? this.peers.get(this.following)?.view : null;
     if (view) this.mirrorView(view);
-    this.emit();
-  }
-
-  setName(name: string): void {
-    this.name = name.trim().slice(0, 32) || 'Guest';
-    saveDisplayName(this.name);
-    if (this.connected) void this.channel?.track({ name: this.name, color: this.color });
     this.emit();
   }
 

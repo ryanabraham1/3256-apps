@@ -33,10 +33,9 @@ export const PAGES: readonly Page[] = [
   { title: 'Scout a match', subtitle: 'Scout', to: '/scout', keywords: 'scout match capture record stands' },
   { title: 'Pit scouting', subtitle: 'Scout', to: '/scout?mode=pit', keywords: 'pit scouting robot photo dimensions' },
   { title: 'Scouting tutorial', subtitle: 'Scout', to: '/scout/tutorial', keywords: 'tutorial practice learn training' },
-  { title: 'My data', subtitle: 'Scout', to: '/my-data', keywords: 'my data reports submitted history' },
+  { title: 'My data & sync', subtitle: 'Reports, sync status, transfer', to: '/my-data', keywords: 'my data reports submitted history sync status upload pending outbox failed offline transfer' },
   { title: 'Send reports by QR', subtitle: 'Offline transfer', to: '/qr/send', keywords: 'qr send transfer offline share code' },
   { title: 'Receive reports by QR', subtitle: 'Offline transfer', to: '/qr/receive', keywords: 'qr receive scan import offline camera' },
-  { title: 'Sync status', subtitle: 'Offline transfer', to: '/sync', keywords: 'sync status upload pending outbox failed offline' },
   { title: 'Pit display', subtitle: 'Analysis', to: '/analysis?tab=next', keywords: 'pit display next match on field now live' },
   { title: 'Team lookup', subtitle: 'Analysis', to: '/analysis?tab=team', keywords: 'team lookup profile stats' },
   { title: 'Match lookup', subtitle: 'Analysis', to: '/analysis?tab=match', keywords: 'match lookup breakdown prediction' },
@@ -134,10 +133,16 @@ function destination(r: SearchResult, ctx: SearchContext): Omit<AppResult, 'scor
   return null;
 }
 
-export function appSearch(query: string, ctx: SearchContext | null, limit = 10): AppResult[] {
+/** Only leads can open the lead dashboard, so nobody else is sent there. */
+function canOpen(to: string, lead: boolean): boolean {
+  return lead || !to.startsWith('/dashboard');
+}
+
+export function appSearch(query: string, ctx: SearchContext | null, lead: boolean, limit = 10): AppResult[] {
   const tokens = tokenize(normalizeQuery(query));
   const out = new Map<string, AppResult>();
   const add = (r: AppResult): void => {
+    if (!canOpen(r.to, lead)) return;
     const prev = out.get(r.key);
     if (!prev || r.score > prev.score) out.set(r.key, r);
   };
@@ -159,14 +164,17 @@ export function appSearch(query: string, ctx: SearchContext | null, limit = 10):
 }
 
 /** Shown before anything is typed. */
-export function appSuggestions(ctx: SearchContext | null): AppResult[] {
+export function appSuggestions(ctx: SearchContext | null, lead: boolean): AppResult[] {
   const out: AppResult[] = [];
   const next = ctx ? resolveMatch('our-next', ctx) : null;
   if (next) {
     out.push({ key: `match:${next.match_key}`, title: `${isPlayed(next) ? 'Our last match' : 'Our next match'} · ${next.match_key.slice(next.match_key.lastIndexOf('_') + 1)}`, subtitle: 'Match breakdown', to: `/analysis?tab=match&match=${encodeURIComponent(next.match_key)}`, group: 'matches', score: 1 });
   }
   if (ctx?.baseTeam) out.push({ key: `team:${ctx.baseTeam}`, title: `${ctx.baseTeam} · our team`, subtitle: 'Team profile', to: `/analysis?tab=team&team=${ctx.baseTeam}`, group: 'teams', score: 0.9 });
-  for (const to of ['/analysis?tab=ranking', '/dashboard?tab=picklist', '/dashboard?tab=draft', '/dashboard?tab=settings#assignments']) {
+  const pages = lead
+    ? ['/analysis?tab=ranking', '/dashboard?tab=picklist', '/dashboard?tab=draft', '/dashboard?tab=settings#assignments']
+    : ['/analysis?tab=ranking', '/scout/picklist', '/scout?mode=pit', '/my-data'];
+  for (const to of pages) {
     const p = PAGES.find((x) => x.to === to)!;
     out.push({ key: `page:${p.to}`, title: p.title, subtitle: p.subtitle, to: p.to, group: 'pages', score: 0.5 });
   }
