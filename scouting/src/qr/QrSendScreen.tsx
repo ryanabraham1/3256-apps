@@ -115,7 +115,7 @@ export default function QrSendScreen() {
       className="flex min-h-dvh flex-col bg-background text-foreground"
     >
       <ScoutHeader active={null} />
-      <main className={`mx-auto flex w-full max-w-[1440px] flex-1 flex-col items-center gap-5 px-safe pt-2 ${BOTTOM_BAR_CLEARANCE}`}>
+      <main className={`mx-auto flex w-full flex-1 flex-col items-center gap-5 px-safe pt-2 ${BOTTOM_BAR_CLEARANCE}`}>
       <header className="flex w-full max-w-md flex-col gap-3">
         <h1 className="text-xl font-medium">Transfer by QR</h1>
         <QrModeTabs active="send" />

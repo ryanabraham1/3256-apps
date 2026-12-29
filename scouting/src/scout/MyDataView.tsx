@@ -118,11 +118,11 @@ export default function MyDataView(): JSX.Element {
       className="flex min-h-dvh flex-col bg-background pb-24 text-foreground md:pb-6"
     >
       <ScoutHeader active={null} />
-      <header className="mx-auto w-full max-w-[1440px] px-safe pt-2 pb-2">
+      <header className="mx-auto w-full px-safe pt-2 pb-2">
         <h1 className="text-xl font-medium">My data</h1>
       </header>
 
-      <main className="flex flex-1 flex-col gap-3 px-safe pb-safe pt-2 mx-auto w-full max-w-[1440px]">
+      <main className="flex flex-1 flex-col gap-3 px-safe pb-safe pt-2 mx-auto w-full">
         {showUpdated && (
           <div
             data-testid="my-data-updated-toast"

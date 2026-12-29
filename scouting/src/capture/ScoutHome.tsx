@@ -892,7 +892,7 @@ export default function ScoutHome() {
 
   // Home and pit get the wide two-column desktop layout; the Matches tab keeps
   // its single reading column. Phones are max-w-2xl either way.
-  const pageWidth = view === 'matches' ? 'max-w-2xl' : 'max-w-2xl md:max-w-[1440px]';
+  const pageWidth = view === 'matches' ? 'max-w-2xl' : 'max-w-2xl md:max-w-none';
   const draftsSection =
     drafts.length > 0 ? (
       <section>
