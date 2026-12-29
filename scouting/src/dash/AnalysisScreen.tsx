@@ -1,8 +1,7 @@
 // src/dash/AnalysisScreen.tsx — unlocked match intelligence and team analysis.
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { MonitorPlay, UserSearch, ListOrdered, Grid3x3, Users, ChartNoAxesColumn, Film } from 'lucide-react';
-import VideoAnalysis from './VideoAnalysis';
+import { MonitorPlay, UserSearch, ListOrdered, Grid3x3, Users, ChartNoAxesColumn } from 'lucide-react';
 import { useActiveEvent } from '@/dash/useActiveEvent';
 import { useEventLiveSync } from '@/dash/useEventData';
 import NextMatchView from '@/dash/NextMatchView';
@@ -15,7 +14,7 @@ import { IconTabs } from '@/components/ui/IconTabs';
 import { AccountMenu } from '@/components/AccountMenu';
 import { StationMenu } from '@/components/StationMenu';
 
-type Tab = 'next' | 'team' | 'match' | 'ranking' | 'alliance' | 'video';
+type Tab = 'next' | 'team' | 'match' | 'ranking' | 'alliance';
 
 // Hidden for now, not removed: drop an id from here to bring its tab back.
 const HIDDEN_TABS: ReadonlySet<Tab> = new Set<Tab>(['alliance']);
@@ -25,7 +24,6 @@ const TABS: readonly BottomTab<Tab>[] = (
     { id: 'team', label: 'Team', icon: UserSearch },
     { id: 'match', label: 'Match', icon: Grid3x3 },
     { id: 'ranking', label: 'Ranking', icon: ListOrdered },
-    { id: 'video', label: 'Video', icon: Film },
     { id: 'alliance', label: 'Alliance', icon: Users },
     { id: 'next', label: 'Pit', icon: MonitorPlay },
   ] satisfies BottomTab<Tab>[]
@@ -43,7 +41,7 @@ const DESKTOP_TABS = [...TABS.filter((t) => t.id === 'next'), ...TABS.filter((t)
 function readLocation(search: string): { tab: Tab; team: number | null; match: string | null } {
   try {
     const params = new URLSearchParams(search);
-    const requested = params.get('tab');
+    const requested = params.get('tab') === 'video' ? 'ranking' : params.get('tab');
     const tab = requested && TABS.some((item) => item.id === requested) ? requested as Tab : 'next';
     const teamValue = Number(params.get('team'));
     return {
@@ -74,13 +72,15 @@ export default function AnalysisScreen(): JSX.Element {
   const selectedTeam = teamSelection.eventKey === eventKey ? teamSelection.value : null;
   const selectedMatchKey = matchSelection.eventKey === eventKey ? matchSelection.value : null;
 
-  function writeLocation(next: Tab, extras?: { team?: number; match?: string }): void {
+  function writeLocation(next: Tab, extras?: { team?: number; match?: string; mode?: string }): void {
     setTab(next);
     const params = new URLSearchParams(location.search);
     params.set('tab', next);
     params.delete('team');
     params.delete('match');
     params.delete('part');
+    params.delete('mode');
+    if (extras?.mode) params.set('mode', extras.mode);
     if (extras?.team) params.set('team', String(extras.team));
     if (extras?.match) params.set('match', extras.match);
     navigate({ search: `?${params.toString()}` });
@@ -149,8 +149,11 @@ export default function AnalysisScreen(): JSX.Element {
               onSelectMatch={(match) => setMatchSelection({ eventKey, value: match })}
             />
           )}
-          {tab === 'ranking' && <RankingView eventKey={eventKey} />}
-          {tab === 'video' && <VideoAnalysis key={eventKey} eventKey={eventKey} />}
+          {tab === 'ranking' && <RankingView
+            eventKey={eventKey}
+            matchByMatch={new URLSearchParams(location.search).get('mode') === 'matches'}
+            onModeChange={(mode) => writeLocation('ranking', { mode })}
+          />}
           {tab === 'alliance' && <AllianceSimulatorView eventKey={eventKey} />}
         </section>
       )}

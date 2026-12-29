@@ -73,7 +73,7 @@ export function useVideoStats(index: IndexRow[]) {
   const client = useQueryClient();
   const queries = useQueries({
     queries: index.map((row) => ({
-      queryKey: ['autoscout', 'video-stats-v1', row.match_key, row.imported_at],
+      queryKey: ['autoscout', 'video-stats-v2', row.match_key, row.imported_at],
       staleTime: Infinity,
       retry: false,
       networkMode: 'online' as const,

@@ -32,6 +32,12 @@ function num(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+// A negative count is an invalid estimate. Keep it out of averages instead of assuming zero.
+function fuelCount(value: unknown): number | null {
+  const n = num(value);
+  return n != null && n >= 0 ? n : null;
+}
+
 function tower(value: unknown): string | null {
   return typeof value === 'string' && value && value !== 'None' ? value : null;
 }
@@ -51,10 +57,10 @@ export function toTeamMatch(row: AutoScoutResultRow, team: AutoScoutTeam): AutoS
   return {
     matchKey: row.match_key,
     alliance: typeof team.alliance === 'string' ? team.alliance : null,
-    fuel: num(team.fuel_scored),
-    fuelAuto: num(team.fuel_scored_auto),
-    fuelTeleop: num(team.fuel_scored_teleop),
-    fed: num(team.fuel_fed),
+    fuel: fuelCount(team.fuel_scored),
+    fuelAuto: fuelCount(team.fuel_scored_auto),
+    fuelTeleop: fuelCount(team.fuel_scored_teleop),
+    fed: fuelCount(team.fuel_fed),
     points: num(team.points_contributed),
     autoTower: tower(team.auto_tower),
     endgameTower: tower(team.endgame_tower),

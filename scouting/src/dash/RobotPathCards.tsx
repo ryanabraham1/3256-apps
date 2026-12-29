@@ -10,6 +10,7 @@ import { toTeamMatch } from '@/dash/autoScoutStats';
 import { Field, PathLayer, RobotPathViewer } from '@/dash/RobotPathViewer';
 import { groupAutos, videoGame, videoRows } from './videoStats';
 import { MatchMeasures, TeamVideo } from './VideoMeasures';
+import { AutoScoutTeamCard } from './AutoScoutCards';
 import { VideoReleases } from './VideoReleases';
 import { matchTraces, teamTraces, useMatchPaths, useTeamPaths } from '@/dash/robotPaths';
 
@@ -84,7 +85,7 @@ export function MatchPathsCard({
       </div>
       {paths && match && rows.length > 0 && (
         <>
-          <MatchMeasures rows={rows} paths={paths} />
+          <MatchMeasures rows={rows} />
           {has2026Field(eventKey) && (
             <VideoReleases key={matchKey} rows={rows} paths={paths} version={match.imported_at} />
           )}
@@ -134,16 +135,18 @@ function TeamPaths({
       ),
     [rows, trusted],
   );
-  if (!traces.length) return null;
+  if (!traces.length) return rows ? <AutoScoutTeamCard eventKey={eventKey} teamNumber={teamNumber} /> : null;
   const { groups, usual, known } = groupAutos(traces);
   return (
-    <Shell note="All matches turned to the blue side" testid="team-paths">
+    <Shell note="Video estimates · own wall on the right" testid="team-paths">
+      <p className="mb-3 text-sm text-muted-foreground">See where this robot spent time and how it started each match.</p>
       <RobotPathViewer
         key={`${eventKey}-${teamNumber}`}
         traces={traces}
         picture={has2026Field(eventKey)}
-        initialView="paths"
-        initialPeriod="auto"
+        teamView
+        initialView="heatmap"
+        initialPeriod="full"
       />
       {groups.size > 0 && (
         <div className="my-5 space-y-4 text-sm">

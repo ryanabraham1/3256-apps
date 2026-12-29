@@ -38,7 +38,7 @@ import {
 } from 'lucide-react';
 import TeamQuickAccess from '@/dash/TeamQuickAccess';
 import TeamSectionNav, { type TeamSection } from '@/dash/TeamSectionNav';
-import { AutoScoutTeamCard } from '@/dash/AutoScoutCards';
+import { useAutoScoutResults } from '@/dash/autoScoutClient';
 import { TeamPathsCard } from '@/dash/RobotPathCards';
 import { readPreference, writePreference } from '@/dash/analysisPreferences';
 import { FieldDiagram } from '@/components/FieldDiagram';
@@ -1071,6 +1071,7 @@ function TeamDetail(props: {
     { id: 'team-sec-epa', label: 'BSR' },
     ...(props.lastMatchNode ? [{ id: 'team-sec-last-match', label: 'Last match' }] : []),
     { id: 'team-sec-scoring', label: 'Scoring' },
+    ...(props.autoScoutNode ? [{id:'team-sec-video',label:'Video'}]:[]),
     { id: 'team-sec-defense', label: 'Defense' },
     { id: 'team-sec-auto', label: 'Auto' },
     { id: 'team-sec-pit', label: 'Pit' },
@@ -1645,12 +1646,12 @@ export default function TeamView(props: TeamViewProps): JSX.Element {
       <TeamTbaPanel team={selected} eventKey={eventKey} matches={matchesQuery.data ?? []} />
     ) : null;
   // Beside the TBA card, not in its two-column row: the estimates table needs the full width.
+  const videoResults = useAutoScoutResults(eventKey);
   const autoScoutNode =
-    selected != null ? (
-      <>
-        <AutoScoutTeamCard eventKey={eventKey} teamNumber={selected} />
+    selected != null && videoResults.data?.some(row=>row.teams?.[selected]) ? (
+      <section id="team-sec-video" className={SECTION}>
         <TeamPathsCard eventKey={eventKey} teamNumber={selected} />
-      </>
+      </section>
     ) : null;
   // The MatchRow backing the last scouted match — feeds the alliances/score
   // panel beside the video. Null when the schedule isn't loaded for that key.

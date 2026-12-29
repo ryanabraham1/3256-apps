@@ -56,7 +56,7 @@ export function AutoScoutTeamCard({ eventKey, teamNumber }: { eventKey: string |
           <StatTile label="Fuel / match" value={value(summary.avgFuel, 1)} tone="energy" sub={`${summary.matches.length} match${summary.matches.length === 1 ? '' : 'es'}`} />
           <StatTile label="Auto fuel" value={value(summary.avgFuelAuto, 1)} />
           <StatTile label="Teleop fuel" value={value(summary.avgFuelTeleop, 1)} />
-          <StatTile label="Fed" value={value(summary.avgFed, 1)} />
+          <StatTile label="Fuel passed" value={value(summary.avgFed, 1)} />
         </div>
         <ul className="flex flex-col gap-1.5">
           {summary.matches.map((m) => (
@@ -101,7 +101,7 @@ function AllianceShare({ rows }: { rows: { team: string; m: AutoScoutTeamMatch }
           </span>
           <span className="text-right font-mono tabular-nums">{value(m.fuel)}</span>
           <span className="col-span-3 -mt-1 pl-[4rem] text-xs text-muted-foreground">
-            Auto {value(m.fuelAuto)} · Teleop {value(m.fuelTeleop)} · Fed {value(m.fed)}
+            Auto {value(m.fuelAuto)} · Teleop {value(m.fuelTeleop)} · Passed {value(m.fed)}
             {towers(m) !== '—' ? ` · ${towers(m)}` : ''}
           </span>
         </div>

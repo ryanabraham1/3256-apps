@@ -63,18 +63,16 @@ Phone test ids are `analysis-tab-<id>`.
 | `team` | Team | `dash-team` |
 | `match` | Match | `dash-match` |
 | `ranking` | Ranking | `dash-ranking` |
-| `video` | Video | `video-analysis` |
 
-**Video** opens match distributions for the active event. Change the measure and sort, then open
-a robot row for the individual matches. **Field** shows zone shares and close defense in 2026.
-**Trends** compares tracked quals and the results-based rating. **Compare** takes three robots
-per side. Choose the season in the scope menu when more events have video. CSV and JSON export
-the measured rows once loading finishes.
+**Ranking** has two views: **Rankings** (the table) and **Match by match** (`&mode=matches`,
+`match-rankings`), which draws one dot per match for every robot from the video estimates. Choose the
+measure and the sort (average, median, best, most consistent, most improved), tap a row for its
+matches or a team number for that team. The season choice and the CSV are there too. Old `?tab=video`
+links open Ranking.
 
-On **Team**, find **Robot paths** for the auto gallery and **Compare video estimates with the
-event** for the linked summary and ranks. Each mini field opens `?tab=match&part=auto&match=…`.
-On **Match**, scroll below the path viewer for robot comparisons, CSV and JSON, observed paths
-and the expandable 2026 release maps.
+On **Team**, the **Video** section (`team-sec-video`) has the heatmap, autos by start, and the robot's
+own matches with its event rank. Each mini field opens `?tab=match&part=auto&match=…`. On **Match**,
+scroll below the path viewer for the six-robot table and the 2026 shot and pass map.
 
 Match tab, for a 2025 or 2026 match Auto-Scout processed: `match-replay-open` ("Watch in 3D") opens
 `match-replay` beside the video (below it on a phone). `match-replay-note` says "Follows the video" or

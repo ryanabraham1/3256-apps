@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   byTeam,
   distribution,
-  fuelChange,
+  changeInQuals,
+  rankVideo,
   groupAutos,
-  pathCsv,
   releases,
   startGroup,
   videoCsv,
@@ -41,7 +41,7 @@ function paths(x: number, moving = true): MatchPaths {
 }
 
 describe('observed paths', () => {
-  it('projects timed releases and exports only eligible robots in playing time', () => {
+  it('projects timed releases for eligible robots in playing time', () => {
     const p = paths(200);
     const rows = videoRows(result, p).slice(0, 1);
     const shot = { team: 1, kind: 'shot', t: 16, robot_xy: [2, 1] };
@@ -56,13 +56,10 @@ describe('observed paths', () => {
       { team: 1, time: 1, x: 14, y: 1, fed: true },
       { team: 1, time: 4, x: 14, y: 1, fed: false },
     ]);
-    const csv = pathCsv(p, rows);
-    expect(csv.split('\r\n')).toHaveLength(126);
-    expect(csv).not.toContain(',blue,');
   });
   it('counts both alliances from their own wall, excluding the break and neutral contact', () => {
     const [a, b] = videoRows(result, paths(200));
-    expect(a).toMatchObject({ opponent: 25, own: 0, neutral: 0, seen: 100, speed: 0.1, distance: 2.46 });
+    expect(a).toMatchObject({ opponent: 25, own: 0, neutral: 0, seen: 100 });
     expect(b).toMatchObject({ own: 25, opponent: 0 });
     expect(videoRows(result, paths(730))[0]).toMatchObject({ neutral: 25, defense: 0, defended: 0 });
     expect(videoRows(result, paths(1250))[0]).toMatchObject({ own: 25, defended: 20 });
@@ -70,7 +67,7 @@ describe('observed paths', () => {
   it('counts a pair only once per tick, excluding stationary defenders', () => {
     const [a, b, c] = videoRows(result, paths(200));
     expect([a.defense, b.defended, c.defended]).toEqual([20, 20, 20]);
-    expect(videoRows(result, paths(200, false))[0]).toMatchObject({ defense: 0, stopped: 25 });
+    expect(videoRows(result, paths(200, false))[0]).toMatchObject({ defense: 0 });
   });
   it('never bridges a jump or uses partial evidence as zero defense', () => {
     const p = paths(200);
@@ -79,7 +76,7 @@ describe('observed paths', () => {
       [110, Array(25).fill([1300, 100]).flat()],
     ];
     const [a, b] = videoRows(result, p);
-    expect(a).toMatchObject({ speed: 0, top: 0, stopped: 10, distance: 0, seen: 40 });
+    expect(a.seen).toBe(40);
     expect(a.auto).toBeUndefined();
     expect(a.defense).toBeUndefined();
     expect(b.defended).toBeUndefined();
@@ -89,7 +86,7 @@ describe('observed paths', () => {
     p.robots.frc2.runs = [[0, [1, 1, 1, 1]]];
     expect(videoRows({ ...result, identity_conf: { red0: 0.59 } }, p).map((r) => r.team)).toEqual([3]);
     const [r] = videoRows({ ...result, match_key: '2025test_qm2' }, p);
-    expect(r.distance).toBeGreaterThan(0);
+    expect(r.seen).toBe(100);
     expect([r.fuel, r.own, r.defense]).toEqual([undefined, undefined, undefined]);
     expect(videoRows(result, null)).toEqual([]);
   });
@@ -115,9 +112,9 @@ it('keeps missing values out of bands, skips the middle qual, excludes playoffs 
     alliance: 'blue',
     fuel: i,
   }));
-  expect(fuelChange(rows.slice(1, 6))).toBeNull();
+  expect(changeInQuals(rows.slice(1, 6),'fuel')).toBeNull();
   rows.push({ ...rows[0], match: 'test_f1m1', fuel: 120 });
-  expect(fuelChange(rows)).toEqual({ early: 2, late: 9, delta: 7, n: 3 });
+  expect(changeInQuals(rows,'fuel')).toEqual({ early: 2, late: 9, delta: 7, n: 3 });
   const sorted = byTeam(rows).get(1)!;
   expect(distribution(sorted.slice(0, 4), 'fuel')).toMatchObject({
     lower: 1.75,
@@ -128,4 +125,18 @@ it('keeps missing values out of bands, skips the middle qual, excludes playoffs 
   });
   expect(distribution(rows, 'auto')).toBeNull();
   expect(videoCsv(sorted)).toContain('test_qm1,1,blue,1,,');
+});
+
+it('sorts teams by average, spread and improvement, leaving out teams with too few matches', () => {
+  const row = (team: number, n: number, fuel: number) => ({ team, match: 'test_qm' + n, alliance: 'red', fuel });
+  const groups = byTeam([
+    ...[10, 10, 10, 20, 20, 20].map((f, i) => row(1, i + 1, f)), // improves
+    ...[30, 31, 30, 31, 30, 31].map((f, i) => row(2, i + 1, f)), // steady and best
+    ...[90, 0].map((f, i) => row(3, i + 1, f)), // two matches only
+  ]);
+  const order = (o: 'average' | 'high' | 'spread' | 'change') => rankVideo(groups, 'fuel', o).map((r) => r.team);
+  expect(order('average')).toEqual([3, 2, 1]);
+  expect(order('high')).toEqual([3, 2, 1]);
+  expect(order('spread')).toEqual([2, 1]);
+  expect(order('change')).toEqual([1, 2]);
 });

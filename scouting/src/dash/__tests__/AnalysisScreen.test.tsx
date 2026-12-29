@@ -64,7 +64,12 @@ describe('AnalysisScreen', () => {
     const bar = screen.getByTestId('analysis-bottom-nav');
     expect(
       Array.from(bar.querySelectorAll('button')).map((tab) => tab.textContent?.trim()),
-    ).toEqual(['Team', 'Match', 'Ranking', 'Video', 'Pit']);
+    ).toEqual(['Team', 'Match', 'Ranking', 'Pit']);
+  });
+
+  it('opens Ranking for old video links', () => {
+    renderAnalysis('/analysis?tab=video');
+    expect(screen.getByTestId('view-ranking')).toBeInTheDocument();
   });
 
   it('hides the Alliance tab, and a stale ?tab=alliance link falls back to Pit Display', () => {

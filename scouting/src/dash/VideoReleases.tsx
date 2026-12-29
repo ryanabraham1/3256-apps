@@ -17,7 +17,7 @@ export function VideoReleases(props: Props) {
   const [open, setOpen] = useState(false);
   return (
     <details onToggle={(e) => setOpen(e.currentTarget.open)} className="space-y-3 text-sm">
-      <summary className="cursor-pointer py-2 font-semibold">Where robots attempted to score or feed</summary>
+      <summary className="cursor-pointer py-2 font-semibold">Shot and pass map</summary>
       {open && <ReleaseMaps {...props} />}
     </details>
   );
@@ -59,7 +59,7 @@ function ReleaseMaps({ paths, rows, version }: Props) {
         ]}
       />
       <p className="text-xs text-muted-foreground">
-        <span className="text-yellow-300">● Attempt</span> · <span className="text-sky-300">● Feed</span> ·
+        <span className="text-yellow-300">● Shot</span> · <span className="text-sky-300">● Pass</span> ·
         estimated release positions, including inactive shots. Times are seconds from period start. Some releases
         are missed.
       </p>
@@ -102,7 +102,7 @@ function ReleaseMaps({ paths, rows, version }: Props) {
                     ];
                     return times.length ? (
                       <span key={String(fed)} className={fed ? 'text-sky-300' : 'text-yellow-300'}>
-                        {fed ? 'Feed' : 'Attempt'} · {times.join(', ')} s
+                        {fed ? 'Pass' : 'Shot'} · {times.join(', ')} s
                       </span>
                     ) : null;
                   })}

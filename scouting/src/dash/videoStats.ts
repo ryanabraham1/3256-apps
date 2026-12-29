@@ -23,22 +23,19 @@ export const measures = {
   fuel: 'Fuel',
   auto: 'Auto fuel',
   teleop: 'Teleop fuel',
-  fed: 'Fuel fed',
-  attempts: 'Fuel attempts',
+  fed: 'Fuel passed',
+  attempts: 'Shots taken',
   points: 'Points',
-  distance: 'Distance · m',
-  speed: 'Avg speed · m/s',
-  top: 'Top speed · m/s',
-  stopped: 'Still · s',
-  own: 'Own · s',
-  neutral: 'Middle · s',
-  opponent: 'Opponent · s',
-  defense: 'Close defense · s',
-  defended: 'Defended · s',
+  defense: 'Time defending',
+  defended: 'Time being defended',
+  own: 'Time in own zone',
+  neutral: 'Time in middle',
+  opponent: 'Time in opponent zone',
   seen: 'Seen · %',
 };
 export type Measure = keyof typeof measures;
 export const keys = Object.keys(measures) as Measure[];
+export const tableKeys: Measure[] = keys.filter(k => !['own','neutral','opponent','seen'].includes(k));
 export type VideoRow = { team: number; match: string; alliance: string } & Partial<Record<Measure, number>>;
 
 export function startGroup(trace: Trace) {
@@ -52,11 +49,14 @@ export function startGroup(trace: Trace) {
   return y < 1 / 3 ? 'Right' : y > 2 / 3 ? 'Left' : 'Center';
 }
 
-export function enoughCoverage(trace: Trace, period: 'auto' | 'teleop') {
+export function enoughCoverage(trace: Pick<Trace,'timing'|'runs'>, period: 'auto' | 'teleop' | 'full') {
   const { auto_s, teleop_s, end_s, hz } = trace.timing;
-  const [start, end] = period === 'auto' ? [0, auto_s] : [teleop_s, end_s];
-  const seen = trace.runs.flat().filter((s) => s.t >= start && s.t < end).length;
-  return end > start && seen >= MIN_SEEN * (end - start) * hz;
+  const expected = (period==='auto'?0:end_s-teleop_s)+(period==='teleop'?0:auto_s);
+  const seen=trace.runs.flat().filter(s=>
+    (period!=='teleop' && s.t>=0 && s.t<auto_s) ||
+    (period!=='auto' && s.t>=teleop_s && s.t<end_s)
+  ).length;
+  return expected>0 && seen >= MIN_SEEN * expected * hz;
 }
 
 export function groupAutos(traces: Trace[]) {
@@ -74,6 +74,24 @@ export function groupAutos(traces: Trace[]) {
 
 const gap = (a: Sample, b: Sample) => Math.hypot(a.x - b.x, a.y - b.y);
 const round = (n: number) => Math.round(n * 100) / 100;
+
+/** Drop an impossible step without connecting across the resulting gap. */
+export function observedRuns(paths: MatchPaths, id: string, fromBlue = false) {
+  const clean: Sample[][] = [];
+  for (const run of toSamples(paths.robots[id], paths, fromBlue)) {
+    let current: Sample[] = [];
+    for (const sample of run) {
+      const prev = current[current.length - 1];
+      if (prev && gap(prev,sample) * paths.hz > 6.5) {
+        current = [];
+        continue;
+      }
+      if (!current.length) clean.push(current);
+      current.push(sample);
+    }
+  }
+  return clean;
+}
 
 // Mark the union of windows whose bounding box fits inside one foot.
 // Windows never cross a missing sample, even when the two ends coincide.
@@ -105,18 +123,12 @@ function track(paths: MatchPaths, id: string, row: VideoRow, game: NonNullable<R
     teleop_s,
     end_s,
   } = paths;
-  const runs = toSamples(paths.robots[id], paths);
+  const runs = observedRuns(paths, id);
   const tele = new Map<number, Sample>();
   const parked = new Set<number>();
   const fromWall = (s: Sample) => (row.alliance === 'red' ? s.x : length - s.x);
   const tick = (s: Sample) => Math.round(s.t * hz);
-  let own = 0,
-    opponent = 0,
-    stopped = 0,
-    count = 0,
-    intervals = 0,
-    distance = 0,
-    top = 0;
+  let own = 0, opponent = 0, count = 0;
   let autoCount = 0;
   for (const stretch of runs) {
     const auto = stretch.filter((s) => s.t >= 0 && s.t < auto_s);
@@ -126,17 +138,10 @@ function track(paths: MatchPaths, id: string, row: VideoRow, game: NonNullable<R
     for (const i of still(driver, Math.ceil(15 * hz))) parked.add(tick(driver[i]));
     for (const run of [auto, driver]) {
       count += run.length;
-      stopped += still(run, Math.ceil(3 * hz)).size;
-      for (const [i, s] of run.entries()) {
+      for (const s of run) {
         const x = fromWall(s);
         if (game.zone != null && x <= game.zone) own++;
         if (game.zone != null && x >= length - game.zone) opponent++;
-        if (!i) continue;
-        const d = gap(s, run[i - 1]);
-        if (d * hz > 6.5) continue; // impossible tracker jumps
-        distance += d;
-        intervals++;
-        top = Math.max(top, d * hz);
       }
     }
   }
@@ -145,12 +150,6 @@ function track(paths: MatchPaths, id: string, row: VideoRow, game: NonNullable<R
   row.seen = Math.min(100, round((100 * count) / expected));
   if (autoCount < MIN_SEEN * auto_s * hz) delete row.auto;
   if (tele.size < MIN_SEEN * (end_s - teleop_s) * hz) delete row.teleop;
-  if (intervals >= expected * MIN_SEEN - 1 && intervals > 0) {
-    row.distance = round(distance);
-    row.speed = round((distance * hz) / intervals);
-    row.top = round(top);
-  }
-  row.stopped = round(stopped / hz);
   if (game.zone != null) {
     row.own = round(own / hz);
     row.opponent = round(opponent / hz);
@@ -239,6 +238,7 @@ export function distribution(rows: VideoRow[], key: Measure) {
   return {
     matches,
     average,
+    median: quantile(0.5),
     low: values[0],
     high: values[values.length - 1],
     lower: quantile(0.25),
@@ -246,15 +246,32 @@ export function distribution(rows: VideoRow[], key: Measure) {
   };
 }
 
-export function fuelChange(rows: VideoRow[]) {
+export function changeInQuals(rows: VideoRow[], key: Measure) {
   const quals = rows
-    .filter((m) => isQualMatchKey(m.match) && m.fuel != null)
+    .filter((m) => isQualMatchKey(m.match) && m[key] != null)
     .sort((a, b) => compareMatchKeys(a.match, b.match));
   if (quals.length < 6) return null;
   const n = Math.floor(quals.length / 2);
-  const early = distribution(quals.slice(0, n), 'fuel')!.average;
-  const late = distribution(quals.slice(-n), 'fuel')!.average;
+  const early = distribution(quals.slice(0, n), key)!.average;
+  const late = distribution(quals.slice(-n), key)!.average;
   return { early, late, delta: late - early, n };
+}
+
+export const chartKeys: Measure[] = keys.filter(k=>k!=='seen');
+export const orders = { average:'Average', median:'Median', high:'Best', spread:'Most consistent', change:'Most improved' };
+export type Order = keyof typeof orders;
+
+export function rankVideo(groups: ReturnType<typeof byTeam>, key: Measure, order: Order) {
+  const ranked = [...groups].flatMap(([team,list])=>{
+    const d=distribution(list,key);
+    if (!d) return [];
+    const change=changeInQuals(list,key);
+    const spread=d.upper-d.lower;
+    if (order==='change' && !change || order==='spread' && d.matches.length<3) return [];
+    const value=order==='change' ? change!.delta : order==='spread' ? spread : d[order];
+    return [{team,...d,change,spread,value}];
+  });
+  return ranked.sort((a,b)=>(order==='spread' ? a.value-b.value : b.value-a.value) || b.average-a.average || a.team-b.team);
 }
 
 export function videoCsv(rows: VideoRow[]) {
@@ -290,18 +307,4 @@ export function releases(events: Launch[], start: number, paths: MatchPaths, row
       return [{ team, time, x: length - x, y, fed }];
     })
     .sort((a, b) => a.time - b.time);
-}
-
-export function pathCsv(paths: MatchPaths, rows: VideoRow[]) {
-  const lines = ['match,team,alliance,run,seconds,x_m_from_blue,y_m_from_blue_right'];
-  for (const row of rows) {
-    paths.robots['frc' + row.team].runs.forEach(([first, xy], run) => {
-      for (let i = 0; i + 1 < xy.length; i += 2) {
-        const t = (first + i / 2) / paths.hz;
-        if (t < 0 || t >= paths.end_s || (t >= paths.auto_s && t < paths.teleop_s)) continue;
-        lines.push(csvRow([row.match, row.team, row.alliance, run, t, xy[i] / 100, xy[i + 1] / 100]));
-      }
-    });
-  }
-  return lines.join('\r\n');
 }
