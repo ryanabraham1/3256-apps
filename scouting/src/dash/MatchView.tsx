@@ -41,7 +41,8 @@ import { relativeTime } from '@/dash/relativeTime';
 import { msrReportIdentity, type MatchScoutCoverage } from '@/dash/types';
 import ReportDetail from '@/dash/ReportDetail';
 import TeamTimeline, { TimelineAxis, TimelineLegend } from '@/dash/TeamTimeline';
-import MatchVideo, { type MatchVideoStreamProps } from '@/dash/MatchVideo';
+import MatchVideo, { type MatchPlayer, type MatchVideoStreamProps } from '@/dash/MatchVideo';
+import { MatchReplayCard, useHasReplay } from '@/dash/MatchReplayCard';
 import { winnerText } from '@/dash/MatchScorePanel';
 import { AutoScoutMatchCard } from '@/dash/AutoScoutCards';
 import { MatchPathsCard } from '@/dash/RobotPathCards';
@@ -163,6 +164,7 @@ function MatchVideoCard(props: {
   /** Livestream fallback (see matchStream.ts) when TBA has no match video. */
   stream?: MatchVideoStreamProps | null;
   onStreamActive?: (active: boolean) => void;
+  onPlayer?: (player: MatchPlayer | null) => void;
 }): JSX.Element {
   const {
     matchKey,
@@ -173,6 +175,7 @@ function MatchVideoCard(props: {
     onResetSync,
     stream,
     onStreamActive,
+    onPlayer,
   } = props;
   const hasTime = videoSeconds != null && Number.isFinite(videoSeconds);
   const matchSecs = hasTime ? Math.max(0, (videoSeconds as number) - offsetSeconds) : null;
@@ -189,6 +192,7 @@ function MatchVideoCard(props: {
             onTimeMs={onTimeMs}
             stream={stream}
             onStreamActive={onStreamActive}
+            onPlayer={onPlayer}
           />
         </div>
         <div
@@ -672,6 +676,10 @@ export default function MatchView(props: MatchViewProps): JSX.Element {
   // whenever the selected match changes (handled in selectMatch).
   const [videoSeconds, setVideoSeconds] = useState<number | null>(null);
   const [offsetSeconds, setOffsetSeconds] = useState(0);
+  const [player, setPlayer] = useState<MatchPlayer | null>(null);
+  // Stays open from match to match, so a lead can flick through replays.
+  const [replayOpen, setReplayOpen] = useState(false);
+  const besideVideo = useHasReplay(eventKey, selected) && replayOpen;
 
   // Detail pane ref so selecting a match on mobile (where the list stacks ABOVE
   // the detail) scrolls the video/reports into view instead of leaving them
@@ -1029,20 +1037,32 @@ export default function MatchView(props: MatchViewProps): JSX.Element {
                     <MatchResultsCard match={selectedMatch} reports={selectedReports} />
                   ) : null}
                   {/* Big video, then activity timelines, then reports. */}
-                  <MatchVideoCard
-                    matchKey={selected}
-                    videoSeconds={videoSeconds}
-                    offsetSeconds={offsetSeconds}
-                    onTimeMs={(ms) => setVideoSeconds(ms / 1000)}
-                    stream={matchStream.streamProps}
-                    onStreamActive={matchStream.onStreamActive}
-                    onSyncNow={() => {
-                      if (videoSeconds == null) return;
-                      setOffsetSeconds(videoSeconds);
-                      matchStream.syncNow(videoSeconds);
-                    }}
-                    onResetSync={() => setOffsetSeconds(0)}
-                  />
+                  <div className={cn('grid grid-cols-1 items-start gap-4', besideVideo && 'xl:grid-cols-2')}>
+                    <MatchVideoCard
+                      matchKey={selected}
+                      videoSeconds={videoSeconds}
+                      offsetSeconds={offsetSeconds}
+                      onTimeMs={(ms) => setVideoSeconds(ms / 1000)}
+                      stream={matchStream.streamProps}
+                      onStreamActive={matchStream.onStreamActive}
+                      onPlayer={setPlayer}
+                      onSyncNow={() => {
+                        if (videoSeconds == null) return;
+                        setOffsetSeconds(videoSeconds);
+                        matchStream.syncNow(videoSeconds);
+                      }}
+                      onResetSync={() => setOffsetSeconds(0)}
+                    />
+                    <MatchReplayCard
+                      eventKey={eventKey}
+                      matchKey={selected}
+                      open={replayOpen}
+                      onOpenChange={setReplayOpen}
+                      player={player}
+                      offsetSeconds={offsetSeconds}
+                      onVideoStart={setOffsetSeconds}
+                    />
+                  </div>
                   {selectedReports.length > 0 ? (
                     <MatchTimelines reports={selectedReports} currentTimeMs={currentTimeMs} />
                   ) : null}

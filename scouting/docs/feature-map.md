@@ -67,6 +67,10 @@ Phone test ids are `analysis-tab-<id>`.
 | `match` | Match | `dash-match` |
 | `ranking` | Ranking | `dash-ranking` |
 
+Match tab, for a 2025 or 2026 match Auto-Scout processed: `match-replay-open` ("Watch in 3D") opens
+`match-replay` beside the video (below it on a phone). `match-replay-note` says "Follows the video" or
+"Not linked to the video".
+
 ## Lead Dashboard (`/dashboard?tab=`)
 
 The dashboard opens only for scouting leads: people an admin ticked **Scouting lead** for in

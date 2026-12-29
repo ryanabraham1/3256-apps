@@ -42,6 +42,13 @@ export interface MatchVideoProps {
   stream?: MatchVideoStreamProps | null;
   /** Reports whether the livestream fallback (not a match video) is showing. */
   onStreamActive?: (active: boolean) => void;
+  /** The player on screen once it can be controlled; null when it goes away. */
+  onPlayer?: (player: MatchPlayer | null) => void;
+}
+
+export interface MatchPlayer {
+  videoId: string;
+  ctl: YouTubeController;
 }
 
 interface TbaVideo {
@@ -84,6 +91,7 @@ function PlayerFrame({
   startSeconds,
   onSeeked,
   onLiveStreamStart,
+  onPlayer,
   title = 'Match video',
   testId = 'match-video-frame',
 }: {
@@ -93,6 +101,7 @@ function PlayerFrame({
   startSeconds?: number | null;
   onSeeked?: (seconds: number) => void;
   onLiveStreamStart?: (epochMs: number) => void;
+  onPlayer?: (player: MatchPlayer | null) => void;
   title?: string;
   testId?: string;
 }): JSX.Element {
@@ -132,6 +141,14 @@ function PlayerFrame({
     onSeekedRef.current?.(startSeconds);
   }, [ctl, startSeconds]);
 
+  const onPlayerRef = useRef(onPlayer);
+  onPlayerRef.current = onPlayer;
+  useEffect(() => {
+    if (!ctl) return;
+    onPlayerRef.current?.({ videoId, ctl });
+    return () => onPlayerRef.current?.(null);
+  }, [ctl, videoId]);
+
   return (
     <Frame>
       <iframe
@@ -152,9 +169,11 @@ function PlayerFrame({
 function StreamFallback({
   stream,
   onTimeMs,
+  onPlayer,
 }: {
   stream: MatchVideoStreamProps;
   onTimeMs?: (ms: number) => void;
+  onPlayer?: (player: MatchPlayer | null) => void;
 }): JSX.Element {
   const { target, onSeekedToMatch, onLiveStreamStart } = stream;
   const t0 = target.t0Seconds;
@@ -182,6 +201,7 @@ function StreamFallback({
           if (t0 != null) seekedRef.current?.(t0);
         }}
         onLiveStreamStart={onLiveStreamStart}
+        onPlayer={onPlayer}
         title="Event livestream"
         testId="match-video-stream-frame"
       />
@@ -214,6 +234,7 @@ export default function MatchVideo({
   onTimeMs,
   stream,
   onStreamActive,
+  onPlayer,
 }: MatchVideoProps): JSX.Element {
   const query = useQuery({
     queryKey: ['tba', 'match', matchKey],
@@ -251,7 +272,7 @@ export default function MatchVideo({
     // TBA offline but we already know the day's stream (from an earlier event
     // fetch) — the stream still plays, so prefer it over an "unavailable" note.
     streamActive = true;
-    body = <StreamFallback stream={stream} onTimeMs={onTimeMs ? (ms) => onTimeRef.current?.(ms) : undefined} />;
+    body = <StreamFallback stream={stream} onTimeMs={onTimeMs ? (ms) => onTimeRef.current?.(ms) : undefined} onPlayer={onPlayer} />;
   } else if (isUnavailable(query.data)) {
     // TBA offline — calm info-tone note matching the match13/Nexus degrade
     // pattern. Early return so query.data narrows to TbaMatch below.
@@ -275,6 +296,7 @@ export default function MatchVideo({
             key={key}
             ytKey={key}
             onTimeMs={onTimeMs ? (ms) => onTimeRef.current?.(ms) : undefined}
+            onPlayer={onPlayer}
           />
           <a
             data-testid="match-video-yt-link"
@@ -289,7 +311,7 @@ export default function MatchVideo({
       );
     } else if (stream) {
       streamActive = true;
-      body = <StreamFallback stream={stream} onTimeMs={onTimeMs ? (ms) => onTimeRef.current?.(ms) : undefined} />;
+      body = <StreamFallback stream={stream} onTimeMs={onTimeMs ? (ms) => onTimeRef.current?.(ms) : undefined} onPlayer={onPlayer} />;
     } else {
       body = (
         <div className="flex flex-col items-center gap-1">

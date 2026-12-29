@@ -396,7 +396,11 @@ queryCacheChannel?.addEventListener('message', () => {
 });
 
 export function shouldPersistQuery(query: Query): boolean {
-  return query.state.status === 'success' && query.queryKey[0] !== 'active-event';
+  // A 3D replay is ~100 KB and there is one per match: browsing a day of them would push the
+  // event's own data out of the size budget.
+  const [scope, kind] = query.queryKey;
+  if (scope === 'autoscout' && kind === 'replay') return false;
+  return query.state.status === 'success' && scope !== 'active-event';
 }
 
 export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {

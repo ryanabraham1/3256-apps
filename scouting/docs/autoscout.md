@@ -51,6 +51,38 @@ teleop or the whole match (`src/dash/RobotPathViewer.tsx`).
 A path holds only positions a camera saw. A robot is typically seen for about half a match and less
 in auto, so each one shows its percentage. Short gaps are dotted and longer ones are blank.
 
+## 3D replay
+
+**Watch in 3D** on the Match page draws a processed 2025 or 2026 match on a 3D field
+(`src/dash/MatchReplayCard.tsx`). When the video on the page is the one Auto-Scout analyzed, or the page
+is synced to match start, the video is the clock and the replay's controls drive it. Otherwise the replay
+runs on its own clock. It works from results already stored; results sent after the video computer is
+updated also carry the broadcast score over time and which side the camera was on.
+
+- Solid robots were seen by a camera. Faded ones are estimates across short gaps, and a dashed box waits
+  where a robot was last seen. Rolling 2026 fuel is simulated. The replay's **?** button explains this.
+- The viewer and three.js (about 230 KB compressed) are a lazy chunk in `assets/replay3d/`, left out of the
+  service worker's precache. A device that opened a replay once keeps the viewer for offline use.
+- The field is FIRST's own CAD, cut down to about 0.5 MB a season (`src/replay3d/models/`, sources and licenses in
+  its `CREDITS.md`). It downloads when a replay opens; without it the viewer draws its simpler field.
+- Robot shapes are a few archetypes plus one row of colors and parts per team, in
+  `src/replay3d/ourlooks.js`.
+
+`src/replay3d/` is a copy. Change the original, `autoscout/web/static/replay3d/` in frc-auto-scout (its
+`docs/REPLAY_FORMAT.md` describes the data), then copy it here. Keep this folder's own `three.js`, which
+uses the npm package:
+
+```bash
+cp <frc-auto-scout>/autoscout/web/static/replay3d/*.{md,ts,txt} src/replay3d/
+for f in <frc-auto-scout>/autoscout/web/static/replay3d/*.js; do
+  [ "$(basename "$f")" = three.js ] || cp "$f" src/replay3d/
+done
+cp -r <frc-auto-scout>/autoscout/web/static/replay3d/models src/replay3d/
+```
+
+Most of it comes from [FRC Vision Scout](https://github.com/jonathannorris/frc-vision-scout) by Jonathan
+Norris (MIT, `src/replay3d/LICENSE-frc-vision-scout.txt`).
+
 ## Data rules
 
 `autoscout_result` holds automated estimates and is deliberately separate from human reports.
