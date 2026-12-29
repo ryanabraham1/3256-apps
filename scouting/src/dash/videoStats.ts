@@ -14,16 +14,28 @@ export const DEFENSE_SECONDS = 10;
 // REBUILT manual §5. Bumps belong to the middle for time budgets. Close defense
 // starts at the outside edge of neutral, including the bump/trench band.
 export function videoGame(key: string) {
-  if (key.startsWith('2026')) return { zone: 158.6 * 0.0254, defense: (182.11 + 47 / 2) * 0.0254 };
-  if (key.startsWith('2025')) return { zone: null, defense: null };
+  if (key.startsWith('2026')) return { fuel: true, zone: 158.6 * 0.0254, defense: (182.11 + 47 / 2) * 0.0254 };
+  if (key.startsWith('2025')) return { fuel: false, zone: null, defense: null };
   return null;
 }
 
 export const measures = {
-  fuel: 'Fuel', auto: 'Auto fuel', teleop: 'Teleop fuel', fed: 'Fuel fed', attempts: 'Fuel attempts',
-  points: 'Points', distance: 'Distance · m', speed: 'Avg speed · m/s', top: 'Top speed · m/s',
-  stopped: 'Still · s', own: 'Own · s', neutral: 'Middle · s', opponent: 'Opponent · s',
-  defense: 'Close defense · s', defended: 'Defended · s', seen: 'Seen · %',
+  fuel: 'Fuel',
+  auto: 'Auto fuel',
+  teleop: 'Teleop fuel',
+  fed: 'Fuel fed',
+  attempts: 'Fuel attempts',
+  points: 'Points',
+  distance: 'Distance · m',
+  speed: 'Avg speed · m/s',
+  top: 'Top speed · m/s',
+  stopped: 'Still · s',
+  own: 'Own · s',
+  neutral: 'Middle · s',
+  opponent: 'Opponent · s',
+  defense: 'Close defense · s',
+  defended: 'Defended · s',
+  seen: 'Seen · %',
 };
 export type Measure = keyof typeof measures;
 export const keys = Object.keys(measures) as Measure[];
@@ -31,22 +43,31 @@ export type VideoRow = { team: number; match: string; alliance: string } & Parti
 
 export function startGroup(trace: Trace) {
   // In the team's blue-side view y=0 is the driver's right, on either alliance.
-  const start = trace.runs.flat().filter(s => Math.abs(s.t) <= 0.6).sort((a,b) => Math.abs(a.t) - Math.abs(b.t))[0];
+  const start = trace.runs
+    .flat()
+    .filter((s) => Math.abs(s.t) <= 0.6)
+    .sort((a, b) => Math.abs(a.t) - Math.abs(b.t))[0];
   if (!start || start.x < trace.timing.field[0] / 2) return 'Start unseen';
   const y = start.y / trace.timing.field[1];
-  return y < 1/3 ? 'Right' : y > 2/3 ? 'Left' : 'Center';
+  return y < 1 / 3 ? 'Right' : y > 2 / 3 ? 'Left' : 'Center';
+}
+
+export function enoughCoverage(trace: Trace, period: 'auto' | 'teleop') {
+  const { auto_s, teleop_s, end_s, hz } = trace.timing;
+  const [start, end] = period === 'auto' ? [0, auto_s] : [teleop_s, end_s];
+  const seen = trace.runs.flat().filter((s) => s.t >= start && s.t < end).length;
+  return end > start && seen >= MIN_SEEN * (end - start) * hz;
 }
 
 export function groupAutos(traces: Trace[]) {
   const groups = new Map<string, Trace[]>();
   for (const t of traces) {
-    const seen = t.runs.flat().filter(s => s.t >= 0 && s.t < t.timing.auto_s).length;
-    if (seen < MIN_SEEN * t.timing.auto_s * t.timing.hz) continue;
+    if (!enoughCoverage(t, 'auto')) continue;
     const group = startGroup(t);
     groups.set(group, [...(groups.get(group) ?? []), t]);
   }
-  const ranked = [...groups].filter(([name]) => name !== 'Start unseen').sort((a,b) => b[1].length - a[1].length);
-  const known = ranked.reduce((n, [,items]) => n + items.length, 0);
+  const ranked = [...groups].filter(([name]) => name !== 'Start unseen').sort((a, b) => b[1].length - a[1].length);
+  const known = ranked.reduce((n, [, items]) => n + items.length, 0);
   const usual = known >= 2 && ranked[0][1].length > known / 2 ? ranked[0][0] : null;
   return { groups, usual, known };
 }
@@ -59,7 +80,10 @@ const round = (n: number) => Math.round(n * 100) / 100;
 function still(run: Sample[], size: number) {
   const marks = new Set<number>();
   for (let i = 0; i <= run.length - size; i++) {
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    let x0 = Infinity,
+      x1 = -Infinity,
+      y0 = Infinity,
+      y1 = -Infinity;
     for (let j = i; j < i + size; j++) {
       const { x, y } = run[j];
       x0 = Math.min(x0, x);
@@ -74,17 +98,29 @@ function still(run: Sample[], size: number) {
 }
 
 function track(paths: MatchPaths, id: string, row: VideoRow, game: NonNullable<ReturnType<typeof videoGame>>) {
-  const { hz, field: [length], auto_s, teleop_s, end_s } = paths;
+  const {
+    hz,
+    field: [length],
+    auto_s,
+    teleop_s,
+    end_s,
+  } = paths;
   const runs = toSamples(paths.robots[id], paths);
   const tele = new Map<number, Sample>();
   const parked = new Set<number>();
-  const fromWall = (s: Sample) => row.alliance === 'red' ? s.x : length - s.x;
+  const fromWall = (s: Sample) => (row.alliance === 'red' ? s.x : length - s.x);
   const tick = (s: Sample) => Math.round(s.t * hz);
-  let own = 0, opponent = 0, stopped = 0, count = 0, intervals = 0, distance = 0, top = 0;
+  let own = 0,
+    opponent = 0,
+    stopped = 0,
+    count = 0,
+    intervals = 0,
+    distance = 0,
+    top = 0;
   let autoCount = 0;
   for (const stretch of runs) {
-    const auto = stretch.filter(s => s.t >= 0 && s.t < auto_s);
-    const driver = stretch.filter(s => s.t >= teleop_s && s.t < end_s);
+    const auto = stretch.filter((s) => s.t >= 0 && s.t < auto_s);
+    const driver = stretch.filter((s) => s.t >= teleop_s && s.t < end_s);
     autoCount += auto.length;
     for (const s of driver) tele.set(tick(s), s);
     for (const i of still(driver, Math.ceil(15 * hz))) parked.add(tick(driver[i]));
@@ -96,7 +132,7 @@ function track(paths: MatchPaths, id: string, row: VideoRow, game: NonNullable<R
         if (game.zone != null && x <= game.zone) own++;
         if (game.zone != null && x >= length - game.zone) opponent++;
         if (!i) continue;
-        const d = gap(s, run[i-1]);
+        const d = gap(s, run[i - 1]);
         if (d * hz > 6.5) continue; // impossible tracker jumps
         distance += d;
         intervals++;
@@ -106,12 +142,12 @@ function track(paths: MatchPaths, id: string, row: VideoRow, game: NonNullable<R
   }
   const expected = (auto_s + end_s - teleop_s) * hz;
   if (!expected || count < MIN_SEEN * expected) return null;
-  row.seen = Math.min(100, round(100 * count / expected));
+  row.seen = Math.min(100, round((100 * count) / expected));
   if (autoCount < MIN_SEEN * auto_s * hz) delete row.auto;
   if (tele.size < MIN_SEEN * (end_s - teleop_s) * hz) delete row.teleop;
   if (intervals >= expected * MIN_SEEN - 1 && intervals > 0) {
     row.distance = round(distance);
-    row.speed = round(distance * hz / intervals);
+    row.speed = round((distance * hz) / intervals);
     row.top = round(top);
   }
   row.stopped = round(stopped / hz);
@@ -132,12 +168,19 @@ export function videoRows(result: AutoScoutResultRow, paths?: MatchPaths | null)
     if (!robot || m.lowConfidence || !m.alliance || robot.alliance !== m.alliance) return [];
     const row: VideoRow = { team: Number(id), alliance: m.alliance, match: result.match_key };
     row.points = m.points ?? undefined;
-    if (game.zone != null) {
+    if (game.fuel) {
       row.fuel = m.fuel ?? undefined;
       row.auto = m.fuelAuto ?? undefined;
       row.teleop = m.fuelTeleop ?? undefined;
       row.fed = m.fed ?? undefined;
-      if (typeof team.fuel_shot === 'number' && Number.isFinite(team.fuel_shot)) row.attempts = team.fuel_shot;
+      // An incomplete count of attempts can be smaller than the estimated makes.
+      if (
+        typeof team.fuel_shot === 'number' &&
+        Number.isFinite(team.fuel_shot) &&
+        team.fuel_shot >= (m.fuel ?? 0)
+      ) {
+        row.attempts = team.fuel_shot;
+      }
     }
     const t = track(paths, 'frc' + id, row, game);
     return t ? [t] : [];
@@ -145,9 +188,9 @@ export function videoRows(result: AutoScoutResultRow, paths?: MatchPaths | null)
   const edge = game.defense;
   if (edge != null) {
     const min = MIN_DEFENSE * (paths.end_s - paths.teleop_s) * paths.hz;
-    const eligible = tracks.filter(t => t.tele.size >= min);
+    const eligible = tracks.filter((t) => t.tele.size >= min);
     for (const a of eligible) {
-      const opponents = eligible.filter(b => b.row.alliance !== a.row.alliance);
+      const opponents = eligible.filter((b) => b.row.alliance !== a.row.alliance);
       if (!opponents.length) continue;
       const overlap = new Set<number>();
       for (const [i, p] of a.tele) {
@@ -170,7 +213,7 @@ export function videoRows(result: AutoScoutResultRow, paths?: MatchPaths | null)
       t.row.defended = round(t.faced.size / paths.hz);
     }
   }
-  return tracks.map(t => t.row);
+  return tracks.map((t) => t.row);
 }
 
 export function byTeam(rows: VideoRow[]) {
@@ -179,32 +222,86 @@ export function byTeam(rows: VideoRow[]) {
     if (!groups.has(row.team)) groups.set(row.team, []);
     groups.get(row.team)!.push(row);
   }
-  for (const list of groups.values()) list.sort((a,b) => compareMatchKeys(a.match,b.match));
+  for (const list of groups.values()) list.sort((a, b) => compareMatchKeys(a.match, b.match));
   return groups;
 }
 
 export function distribution(rows: VideoRow[], key: Measure) {
-  const matches = rows.flatMap(row => row[key] == null ? [] : [{ match: row.match, value: row[key] }]);
+  const matches = rows.flatMap((row) => (row[key] == null ? [] : [{ match: row.match, value: row[key] }]));
   if (!matches.length) return null;
-  const values = matches.map(m => m.value).sort((a,b) => a-b);
+  const values = matches.map((m) => m.value).sort((a, b) => a - b);
   const quantile = (p: number) => {
-    const i = (values.length - 1) * p, left = Math.floor(i);
+    const i = (values.length - 1) * p,
+      left = Math.floor(i);
     return values[left] + (values[Math.ceil(i)] - values[left]) * (i - left);
   };
-  const average = values.reduce((a,b) => a+b, 0) / values.length;
-  return { matches, average, low: values[0], high: values[values.length-1], lower: quantile(.25), upper: quantile(.75) };
+  const average = values.reduce((a, b) => a + b, 0) / values.length;
+  return {
+    matches,
+    average,
+    low: values[0],
+    high: values[values.length - 1],
+    lower: quantile(0.25),
+    upper: quantile(0.75),
+  };
 }
 
 export function fuelChange(rows: VideoRow[]) {
-  const quals = rows.filter(m => isQualMatchKey(m.match) && m.fuel != null).sort((a,b) => compareMatchKeys(a.match,b.match));
+  const quals = rows
+    .filter((m) => isQualMatchKey(m.match) && m.fuel != null)
+    .sort((a, b) => compareMatchKeys(a.match, b.match));
   if (quals.length < 6) return null;
   const n = Math.floor(quals.length / 2);
-  const early = distribution(quals.slice(0,n), 'fuel')!.average;
+  const early = distribution(quals.slice(0, n), 'fuel')!.average;
   const late = distribution(quals.slice(-n), 'fuel')!.average;
   return { early, late, delta: late - early, n };
 }
 
 export function videoCsv(rows: VideoRow[]) {
-  return [csvRow(['match','team','alliance', ...keys.map(k => measures[k])]),
-    ...rows.map(row => csvRow([row.match,row.team,row.alliance,...keys.map(k => row[k])]))].join('\r\n');
+  return [
+    csvRow(['match', 'team', 'alliance', ...keys.map((k) => measures[k])]),
+    ...rows.map((row) => csvRow([row.match, row.team, row.alliance, ...keys.map((k) => row[k])])),
+  ].join('\r\n');
+}
+
+type Launch = { kind?: string; t?: number; team?: number | string; robot_xy?: number[] };
+export interface Release {
+  team: number;
+  time: number;
+  x: number;
+  y: number;
+  fed: boolean;
+}
+
+/** Robot positions at release, never a claim about a landing or a score. */
+export function releases(events: Launch[], start: number, paths: MatchPaths, rows: VideoRow[]): Release[] {
+  const allowed = new Set(rows.map((r) => r.team));
+  const [length, width] = paths.field;
+  return events
+    .flatMap((e) => {
+      const team = Number(String(e?.team).replace(/^frc/, ''));
+      if (!allowed.has(team) || typeof e.t !== 'number' || !Array.isArray(e.robot_xy)) return [];
+      const [x, y] = e.robot_xy;
+      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > length || y > width) return [];
+      const time = round(e.t - start);
+      if (!(time >= 0 && time < paths.end_s) || (time >= paths.auto_s && time < paths.teleop_s)) return [];
+      const fed = e.kind === 'feed_flight' || e.kind === 'feed';
+      if (!fed && e.kind !== 'shot' && e.kind !== 'shot_inactive') return [];
+      return [{ team, time, x: length - x, y, fed }];
+    })
+    .sort((a, b) => a.time - b.time);
+}
+
+export function pathCsv(paths: MatchPaths, rows: VideoRow[]) {
+  const lines = ['match,team,alliance,run,seconds,x_m_from_blue,y_m_from_blue_right'];
+  for (const row of rows) {
+    paths.robots['frc' + row.team].runs.forEach(([first, xy], run) => {
+      for (let i = 0; i + 1 < xy.length; i += 2) {
+        const t = (first + i / 2) / paths.hz;
+        if (t < 0 || t >= paths.end_s || (t >= paths.auto_s && t < paths.teleop_s)) continue;
+        lines.push(csvRow([row.match, row.team, row.alliance, run, t, xy[i] / 100, xy[i + 1] / 100]));
+      }
+    });
+  }
+  return lines.join('\r\n');
 }
