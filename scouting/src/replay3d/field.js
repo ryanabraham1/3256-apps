@@ -18,8 +18,9 @@ import { IN } from "./sim.js";
 import * as LK from "./look.js";
 import { HUB_IN } from "./physics.js";
 import { peopleGeometry } from "./people.js";
+import { addField } from "./models.js";
 
-export const COLORS = { red: 0xb01f20, blue: 0x1c459c, redDark: 0x6e1a22, blueDark: 0x1a2f6e, fuel: 0xefc03e };
+export const COLORS = { red: 0xb01f20, blue: 0x0c56a6, redDark: 0x6e1a22, blueDark: 0x1a2f6e, fuel: 0xf3ea1e };
 export const CARPET = { x: 888 * IN, y: 360 * IN };        // two rolls, past the field's ends and sides [FE-2026-01]
 
 // AprilTags [WPILib 2026-rebuilt-welded.json, as field_geometry.TAGS]: id: [x, y, z, yaw deg]
@@ -40,6 +41,7 @@ const TAGS = {
 export function buildField(geo, opts = {}) {
   const { L, W } = geo;
   const root = new THREE.Group();
+  const shapes = new THREE.Group();                    // what the CAD model replaces (useCad)
   const refs = { hubRim: {}, hubGlow: {}, hubPanels: {} };
   const shadow = opts.shadows !== false;
 
@@ -56,15 +58,18 @@ export function buildField(geo, opts = {}) {
   const M = {
     alu: sf(ME, 0xd2d4d8), steel: sf(ME, 0x94979c), dark: sf(MT, 0x404248), black: sf(MT, 0x39393f),
     white: sf(MT, 0xeeeeec), hdpe: sf(GL, 0xdcdcd8), plate: sf(DP, 0xf1f2f4), skirt: sf(ME, 0x8b8e93), art: sf(MT, 0xffffff),
-    seam: sf(MT, 0x2c2b30), line: sf(MT, 0xefefeb),
+    seam: sf(MT, 0x2c2b30), staging: sf(MT, 0x66656b), line: sf(MT, 0xefefeb),
     red: sf(GL, COLORS.red), blue: sf(GL, COLORS.blue),
     lineRed: sf(MT, 0xc4262e), lineBlue: sf(MT, 0x2359c8),
     lampRed: sf(MT, [1.7, 0.13, 0.1]), lampBlue: sf(MT, [0.12, 0.36, 1.9]), lampOff: sf(MT, 0x7a4a12), sign: sf(MT, 0x3c3e43),
   };
   const lamp = { red: M.lampRed, blue: M.lampBlue }, lineOf = { red: M.lineRed, blue: M.lineBlue };
 
-  const add = (geom, s, x, y, z, parent = root) => {
+  // drawn beside the CAD too: tape, prints and tags, the diamond plate, signs, lamps and nets
+  const keeps = new Set([M.line, M.lineRed, M.lineBlue, M.seam, M.staging, M.art, M.plate, M.sign, M.lampRed, M.lampBlue, M.lampOff]);
+  const add = (geom, s, x, y, z, parent = null) => {
     let mat = s;
+    parent = parent || (keeps.has(s) || s.isMeshBasicMaterial ? root : shapes);
     if (s.m) {
       mat = s.m;
       const n = geom.attributes.position.count, c = new Float32Array(n * 3);
@@ -79,7 +84,7 @@ export function buildField(geo, opts = {}) {
     return m;
   };
   // box by extents (in any order)
-  const boxX = (x0, x1, y0, y1, z0, z1, mat, parent = root) =>
+  const boxX = (x0, x1, y0, y1, z0, z1, mat, parent = null) =>
     add(new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)), mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, parent);
   // a w x h panel at (x, y, z) facing (nx, ny, 0); rect: its part of the atlas
   const plane = (w, h, mat, x, y, z, nx, ny, rect = null) => {
@@ -116,7 +121,7 @@ export function buildField(geo, opts = {}) {
   const tape = (x0, x1, y0, y1, s, z = 0.003) => add(new THREE.PlaneGeometry(x1 - x0, y1 - y0), s, (x0 + x1) / 2, (y0 + y1) / 2, z);
   const tw = 2 * IN, zb = geo.zb;
   tape((L - CARPET.x) / 2, (L + CARPET.x) / 2, W / 2 - 1.5 * IN, W / 2 + 1.5 * IN, M.seam, 0.002);   // the rolls' seam, 3 in black [FE-2026 sheet 2]
-  for (const s of [-1, 1]) tape(geo.cx + s * 40 * IN - tw / 2, geo.cx + s * 40 * IN + tw / 2, 0, W, M.seam);  // FUEL staging lines, left down in matches [Field Manual 3.13]
+  for (const s of [-1, 1]) tape(geo.cx + s * 40 * IN - tw / 2, geo.cx + s * 40 * IN + tw / 2, 0, W, M.staging);  // FUEL staging lines [Field Manual 3.13]; autoscout: faint, the wide shots of 2026cmptx and 2026cc show none
   tape(geo.cx - tw / 2, geo.cx + tw / 2, 0, W, M.line, 0.004);                       // CENTER LINE [5.3]
   tape(zb.blue_alliance_zone[1] - tw, zb.blue_alliance_zone[1], 0, W, M.lineBlue);   // ALLIANCE ZONE / starting line
   tape(zb.red_alliance_zone[0], zb.red_alliance_zone[0] + tw, 0, W, M.lineRed);
@@ -128,7 +133,7 @@ export function buildField(geo, opts = {}) {
   for (const y of [0, W]) {
     const o = y === 0 ? -1 : 1;
     boxX(0, L, y + o * 0.004, y + o * 0.04, 0, 2 * IN, M.alu);
-    pole([0, y + o * 0.022, GR - 0.02], [L, y + o * 0.022, GR - 0.02], 0.02, M.alu, 8);
+    pole([0, y, GR - 0.005], [L, y, GR - 0.005], 0.02, M.alu, 8);      // autoscout: measured on 2026cmptx's wide shot, the arm's end and its foot below too
     const p = add(new THREE.PlaneGeometry(L, GR - 0.09), clear, L / 2, y + o * 0.02, GR / 2);
     p.rotation.x = Math.PI / 2;
     for (let i = 0; i <= NP; i++) {
@@ -282,7 +287,7 @@ export function buildField(geo, opts = {}) {
     const roof = new THREE.CylinderGeometry(ROOF_TOP / Math.SQRT2, HUB / Math.SQRT2, ROOF_H - BODY_H, 4, 1, true).toNonIndexed();
     roof.computeVertexNormals(); roof.rotateX(Math.PI / 2); roof.rotateZ(Math.PI / 4);
     add(roof, lit, hx, hy, (BODY_H + ROOF_H) / 2);
-    add(new THREE.TorusGeometry(hexR(FLATS), 0.45 * IN, 5, 6), lit, hx, hy, TOP_H);
+    add(new THREE.TorusGeometry(hexR(FLATS), 0.45 * IN, 5, 6), lit, hx, hy, TOP_H, root);
     // the flat top round the funnel and the funnel's throat, seen from above
     const top = new THREE.MeshLambertMaterial({ color: 0xb9bcc1, emissive: a === "red" ? 0xff2a22 : 0x1c62ff, emissiveIntensity: 0, side: THREE.DoubleSide });
     refs.hubPanels[a] = top;
@@ -346,7 +351,7 @@ export function buildField(geo, opts = {}) {
   // 24.97 in from the base; the panels' top is the 40.25 in overall height). Fixed arm with black bracket plates on the
   // scoring-table side (y = 0), hinged arm with a grey pivot on the other [GE-26202, GE-26201].
   // Drawn as the simulation has it (physics.js): both arms 5.8 in wide (the drawings: fixed 6, hinged 4), the base's
-  // ledge 6.5 in up at its ends (the CAD: 8.5) and a post 4 in wide under the arm at the guardrail (really one thin foot)
+  // ledge 6.5 in up at its ends (the CAD: 8.5). Its post under the arm at the guardrail is drawn where the real foot is
   const TR_CLR = 22.25 * IN, ARM_W = 5.8 * IN, ARM_D = 4 * IN, POST_W = 12 * IN, LANE = 50.34 * IN, TAG_Z = 35 * IN;
   for (const e of geo.field.elements.filter((k) => k.kind === "trench")) {
     const xs = e.poly.map((p) => p[0]), ys = e.poly.map((p) => p[1]);
@@ -355,10 +360,11 @@ export function buildField(geo, opts = {}) {
     const yA = gy + dir * LANE, yB = gy + dir * (LANE + POST_W), ya = Math.min(yA, yB), yb = Math.max(yA, yB), ym = (yA + yB) / 2;
     const mat = M[e.alliance];
     prism([[-hb, 0], [hb, 0], [hb, 6.5 * IN], [hr, 19.84 * IN], [hr, TR_CLR], [-hr, TR_CLR], [-hr, 19.84 * IN], [-hb, 6.5 * IN]], xc, ya, yb, mat);
-    boxX(xc - ARM_W / 2, xc + ARM_W / 2, gy - dir * 1 * IN, yB, TR_CLR, TR_CLR + ARM_D, mat);
+    boxX(xc - ARM_W / 2, xc + ARM_W / 2, gy - dir * 0.16, yB, TR_CLR, TR_CLR + ARM_D, mat);   // autoscout: its end is outside the guardrail
     if (fixed) for (const s of [-1, 1]) boxX(xc + s * ARM_W / 2, xc + s * (ARM_W / 2 + 0.006), ya + 0.01, yb - 0.01, TR_CLR - 4 * IN, TR_CLR + ARM_D, M.black);
     else boxX(xc - 3 * IN, xc + 3 * IN, ym - 4 * IN, ym + 4 * IN, TR_CLR + ARM_D, TR_CLR + ARM_D + 3 * IN, M.steel);
-    boxX(xc - 2 * IN, xc + 2 * IN, gy + dir * 0.3 * IN, gy + dir * 2.5 * IN, 0, TR_CLR, M.alu);
+    const nz = xc < L / 2 ? 1 : -1;                         // its foot, outside too, on the neutral zone's side of the arm
+    boxX(xc + (nz * ARM_W) / 2, xc + nz * (ARM_W / 2 + 0.07), gy - dir * 0.15, gy - dir * 0.09, 0, TR_CLR + 0.135, M.alu);
     // the grey tag mount and the two panels, back to back (tags themselves: WPILib poses below)
     const ty = gy + dir * (LANE - 24.97 * IN);
     boxX(xc - 1.18 * IN, xc + 1.18 * IN, ty - 0.11, ty + 0.11, TR_CLR + ARM_D, TAG_Z + 2 * IN, M.steel);
@@ -449,8 +455,9 @@ export function buildField(geo, opts = {}) {
   }
 
   mergeByMaterial(root);
+  mergeByMaterial(shapes);
   // upright faces darken a little toward the floor (baked into the colours: soft shading for nothing per frame)
-  for (const m of root.children) {
+  for (const m of [...root.children, ...shapes.children]) {
     const c = m.geometry.attributes.color, n = m.geometry.attributes.normal, p = m.geometry.attributes.position;
     if (!c) continue;
     for (let i = 0; i < c.count; i++) if (n.getZ(i) < 0.5) {
@@ -469,8 +476,17 @@ export function buildField(geo, opts = {}) {
   const carpet = new THREE.Mesh(new THREE.PlaneGeometry(CARPET.x, CARPET.y), LK.carpetMaterial(cs, contacts));
   carpet.position.set(L / 2, W / 2, 0);
   carpet.receiveShadow = shadow;
-  root.add(carpet, LK.hallFloor(cs, 13));
-  return { root, refs };
+  root.add(carpet, LK.hallFloor(cs, 13), LK.stands(cs), shapes);
+  // the CAD model (models.js) in place of the shapes built above
+  const useCad = (model) => {
+    const own = {};
+    for (const k of ["hubRim", "hubPanels", "hubGlow"]) for (const a of ["blue", "red"]) own[`${k}.${a}`] = refs[k][a];
+    const made = addField(root, model, { clear, own });
+    shapes.removeFromParent();
+    for (const m of shapes.children) m.geometry.dispose();
+    return made;
+  };
+  return { root, refs, useCad };
 }
 
 // Merge the static meshes under `root` into one mesh per material (and shadow flags), in root's local frame.
