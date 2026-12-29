@@ -50,12 +50,12 @@ type Tab = 'strategy' | 'board' | 'scouters' | 'picklist' | 'draft' | 'autoscout
 
 const TABS: readonly (BottomTab<Tab> & { needsEvent: boolean })[] = [
   { id: 'strategy', label: 'Strategy', icon: Presentation, needsEvent: true },
-  { id: 'board', label: "Ryan's Board", icon: Shapes, needsEvent: true },
+  { id: 'board', label: "Ryan's Board", icon: Shapes, needsEvent: true, more: true },
   { id: 'scouters', label: 'Scouters', icon: UserCheck, needsEvent: false },
   { id: 'picklist', label: 'Picklist', icon: ClipboardList, needsEvent: true },
   { id: 'draft', label: 'Draft', icon: Gavel, needsEvent: true },
-  { id: 'autoscout', label: 'Auto-Scout', icon: Bot, needsEvent: true },
-  { id: 'settings', label: 'Settings', icon: Settings, needsEvent: false },
+  { id: 'autoscout', label: 'Auto-Scout', icon: Bot, needsEvent: true, more: true },
+  { id: 'settings', label: 'Settings', icon: Settings, needsEvent: false, more: true },
 ];
 
 const TAB_ALIASES: Record<string, Tab> = {

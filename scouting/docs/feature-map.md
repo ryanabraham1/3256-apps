@@ -72,7 +72,8 @@ Phone test ids are `analysis-tab-<id>`.
 The dashboard opens only for scouting leads: people an admin ticked **Scouting lead** for in
 3256 Tools (Settings → People). The flag arrives with the device's sign-in
 (`localStorage['tools_sign_in'].lead`). The account menu's "Sign out" signs the device out.
-Phone tab test ids are `dashboard-tab-<id>`.
+Phone tab test ids are `dashboard-tab-<id>`; `board`, `autoscout` and `settings` are in the
+sheet behind `dashboard-tab-more`.
 
 | `?tab=` | Label | Needs an event | Root test id |
 | --- | --- | --- | --- |
