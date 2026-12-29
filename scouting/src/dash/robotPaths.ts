@@ -181,6 +181,7 @@ export interface TeamPathRow {
   match_key: string;
   robot: WireRobot;
   timing: PathTiming;
+  autoVideo?: string;
 }
 
 export function teamTraces(rows: TeamPathRow[], label: (matchKey: string) => string): Trace[] {
@@ -222,6 +223,8 @@ export function useTeamPaths(eventKey: string, team: number): UseQueryResult<Tea
       // The robot key starts with letters on purpose: PostgREST reads a bare number as an array index.
       const columns = [
         'match_key',
+        'video:envelope->match->video', 'own_clip:envelope->match->replay->own_clip',
+        'auto_end:envelope->match->clock->auto_end_vt',
         `robot:${at}->robots->frc${team}`,
         ...['hz', 'field', 'auto_s', 'teleop_s', 'end_s'].map((name) => `${name}:${at}->${name}`),
       ].join(', ');
@@ -231,8 +234,17 @@ export function useTeamPaths(eventKey: string, team: number): UseQueryResult<Tea
         .eq('event_key', eventKey)
         .not(`${at}->robots->frc${team}`, 'is', null);
       if (error) throw error;
-      const rows = (data ?? []) as unknown as (PathTiming & { match_key: string; robot: WireRobot | null })[];
-      return rows.flatMap(({ match_key, robot, ...timing }) => (robot ? [{ match_key, robot, timing }] : []));
+      const rows = (data ?? []) as unknown as (PathTiming & {
+        match_key: string; robot: WireRobot | null; video?: string; own_clip?: boolean; auto_end?: number;
+      })[];
+      return rows.flatMap(({ match_key, robot, video, own_clip, auto_end, ...timing }) => {
+        if (!robot) return [];
+        const id = typeof video === 'string' ? video.split('?')[0] : '';
+        const autoVideo = !own_clip && /^[\w-]{11}$/.test(id) && typeof auto_end === 'number'
+          ? 'https://youtu.be/' + id + '?t=' + Math.max(0, Math.floor(auto_end - timing.auto_s))
+          : undefined;
+        return [{ match_key, robot, timing, autoVideo }];
+      });
     },
   });
 }

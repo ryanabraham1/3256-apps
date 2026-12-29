@@ -51,7 +51,7 @@ export function clockText(t: number, timing: PathTiming): string {
   return `Teleop ${mmss(Math.ceil(Math.max(0, timing.end_s - t)))}`;
 }
 
-function Field({ timing, picture, children }: { timing: PathTiming; picture: boolean; children: ReactNode }) {
+export function Field({ timing, picture, children }: { timing: PathTiming; picture: boolean; children: ReactNode }) {
   const [length, width] = timing.field;
   return (
     <svg
@@ -105,7 +105,7 @@ function Line({ samples, color, dotted = false, opacity = 1 }: {
   );
 }
 
-function PathLayer({ traces, period }: { traces: Trace[]; period: Period }) {
+export function PathLayer({ traces, period }: { traces: Trace[]; period: Period }) {
   return (
     <>
       {traces.map((trace) => {
