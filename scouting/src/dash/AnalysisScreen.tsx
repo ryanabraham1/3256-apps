@@ -1,7 +1,8 @@
 // src/dash/AnalysisScreen.tsx — unlocked match intelligence and team analysis.
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { MonitorPlay, UserSearch, ListOrdered, Grid3x3, Users, ChartNoAxesColumn } from 'lucide-react';
+import { MonitorPlay, UserSearch, ListOrdered, Grid3x3, Users, ChartNoAxesColumn, Film } from 'lucide-react';
+import VideoAnalysis from './VideoAnalysis';
 import { useActiveEvent } from '@/dash/useActiveEvent';
 import { useEventLiveSync } from '@/dash/useEventData';
 import NextMatchView from '@/dash/NextMatchView';
@@ -14,7 +15,7 @@ import { IconTabs } from '@/components/ui/IconTabs';
 import { AccountMenu } from '@/components/AccountMenu';
 import { StationMenu } from '@/components/StationMenu';
 
-type Tab = 'next' | 'team' | 'match' | 'ranking' | 'alliance';
+type Tab = 'next' | 'team' | 'match' | 'ranking' | 'alliance' | 'video';
 
 // Hidden for now, not removed: drop an id from here to bring its tab back.
 const HIDDEN_TABS: ReadonlySet<Tab> = new Set<Tab>(['alliance']);
@@ -24,6 +25,7 @@ const TABS: readonly BottomTab<Tab>[] = (
     { id: 'team', label: 'Team', icon: UserSearch },
     { id: 'match', label: 'Match', icon: Grid3x3 },
     { id: 'ranking', label: 'Ranking', icon: ListOrdered },
+    { id: 'video', label: 'Video', icon: Film },
     { id: 'alliance', label: 'Alliance', icon: Users },
     { id: 'next', label: 'Pit', icon: MonitorPlay },
   ] satisfies BottomTab<Tab>[]
@@ -78,6 +80,7 @@ export default function AnalysisScreen(): JSX.Element {
     params.set('tab', next);
     params.delete('team');
     params.delete('match');
+    params.delete('part');
     if (extras?.team) params.set('team', String(extras.team));
     if (extras?.match) params.set('match', extras.match);
     navigate({ search: `?${params.toString()}` });
@@ -142,10 +145,12 @@ export default function AnalysisScreen(): JSX.Element {
             <MatchView
               eventKey={eventKey}
               initialMatchKey={selectedMatchKey}
+              openAuto={new URLSearchParams(location.search).get('part') === 'auto'}
               onSelectMatch={(match) => setMatchSelection({ eventKey, value: match })}
             />
           )}
           {tab === 'ranking' && <RankingView eventKey={eventKey} />}
+          {tab === 'video' && <VideoAnalysis key={eventKey} eventKey={eventKey} />}
           {tab === 'alliance' && <AllianceSimulatorView eventKey={eventKey} />}
         </section>
       )}

@@ -51,6 +51,52 @@ teleop or the whole match (`src/dash/RobotPathViewer.tsx`).
 A path holds only positions a camera saw. A robot is typically seen for about half a match and less
 in auto, so each one shows its percentage. Short gaps are dotted and longer ones are blank.
 
+## Video analysis
+
+Open **Analysis → Video** for the event. A season option appears when the active event and
+another event that year have results. This view uses the existing signed-in reads, with no
+schema change. It reads a season index of match keys and import times and requests only paths,
+team estimates and identity confidence for up to six uncached matches at a time. The query cache
+persists the compact rows per match and import time. A new import gets a new cache key. Reopen
+a previously loaded event offline to use the cached rows. A partial load shows how many matches
+are missing and holds back downloads and rating comparisons.
+
+The following rules apply to the new estimates in `src/dash/videoStats.ts`.
+
+- Leave out a guessed identity (confidence under 0.6), a missing path or a robot seen in
+  under 30% of play. Auto and teleop fuel, auto cards and release maps also check coverage
+  of the corresponding period. Never count the break between periods or extrapolate to unseen time.
+- The producer estimates fuel scored, pieces fed and points contributed. Fuel fed is a count of
+  pieces. Attempts use the producer’s active shot estimate and are omitted when lower than
+  credited fuel. Video points include tower points in 2026. Compare them with the existing
+  results-based rating only as context. Video data never changes an EPA or prediction.
+- Use consecutive samples within each observed run for distance and speed. Skip steps over
+  6.5 m/s. Average speed divides the accepted distance by those intervals, including stops.
+  Top speed is the fastest accepted step. Still time is the union of observed three-second
+  windows with a bounding box diagonal at most one foot. A scoring robot can be still.
+- For REBUILT, the first 158.6 inches from each wall count as that alliance's zone. Middle
+  includes the bumps and trenches. The field chart divides each zone's total seconds by
+  total observed seconds. REEFSCAPE has motion estimates and auto paths without 2026 rules.
+- Close defense follows the proximity idea from [FRC Vision Scout](https://github.com/jonathannorris/frc-vision-scout).
+  Use observed teleop ticks only, with no guessed links. Require 60% teleop coverage per robot
+  and 60% overlap with at least one eligible opponent across those ticks. Both centers must be
+  beyond neutral on the opponent's side and within five feet of each other. Exclude defenders
+  within one foot for 15 seconds. Count each tick once in either direction. Ten seconds earns
+  a mark, and the defense leaderboard needs three estimates. The paths alone cannot flag all
+  broadcast stalls or tell why robots were close. Keep the human defense ratings.
+- The dot charts use arithmetic means of known match values, with linear interpolation at the
+  25th and 75th percentiles. Event fuel changes need six tracked qualifications. Compare equal
+  first and last halves in play order, excluding any middle match, and highlight changes of 10
+  or more. The summary links each statement to the matching measure.
+- Group auto paths by thirds across the field, viewed from the driver station. Find the
+  observation closest to the start within 0.6 seconds or mark the start unseen. A usual start
+  needs a majority of at least two known starts. The match link opens the auto path replay.
+  A video link uses the analyzed video ID and auto end minus auto duration when available.
+- Match, event and season CSV/JSON contain the eligible robot-match estimates. The extra match
+  path CSV preserves run boundaries, match seconds and blue-origin coordinates in meters.
+  Expanding the release maps reads only that match's events and auto timing. Dots mark recorded
+  release locations and can include misses. The feed destination is unknown.
+
 ## 3D replay
 
 **Watch in 3D** on the Match page draws a processed 2025 or 2026 match on a 3D field

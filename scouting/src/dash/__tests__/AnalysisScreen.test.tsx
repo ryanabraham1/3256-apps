@@ -64,7 +64,7 @@ describe('AnalysisScreen', () => {
     const bar = screen.getByTestId('analysis-bottom-nav');
     expect(
       Array.from(bar.querySelectorAll('button')).map((tab) => tab.textContent?.trim()),
-    ).toEqual(['Team', 'Match', 'Ranking', 'Pit']);
+    ).toEqual(['Team', 'Match', 'Ranking', 'Video', 'Pit']);
   });
 
   it('hides the Alliance tab, and a stale ?tab=alliance link falls back to Pit Display', () => {
