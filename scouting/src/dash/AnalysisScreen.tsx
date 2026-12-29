@@ -39,7 +39,7 @@ const DESKTOP_TABS = [...TABS.filter((t) => t.id === 'next'), ...TABS.filter((t)
 function readLocation(search: string): { tab: Tab; team: number | null; match: string | null } {
   try {
     const params = new URLSearchParams(search);
-    const requested = params.get('tab');
+    const requested = params.get('tab') === 'video' ? 'ranking' : params.get('tab');
     const tab = requested && TABS.some((item) => item.id === requested) ? requested as Tab : 'next';
     const teamValue = Number(params.get('team'));
     return {
@@ -70,12 +70,15 @@ export default function AnalysisScreen(): JSX.Element {
   const selectedTeam = teamSelection.eventKey === eventKey ? teamSelection.value : null;
   const selectedMatchKey = matchSelection.eventKey === eventKey ? matchSelection.value : null;
 
-  function writeLocation(next: Tab, extras?: { team?: number; match?: string }): void {
+  function writeLocation(next: Tab, extras?: { team?: number; match?: string; mode?: string }): void {
     setTab(next);
     const params = new URLSearchParams(location.search);
     params.set('tab', next);
     params.delete('team');
     params.delete('match');
+    params.delete('part');
+    params.delete('mode');
+    if (extras?.mode) params.set('mode', extras.mode);
     if (extras?.team) params.set('team', String(extras.team));
     if (extras?.match) params.set('match', extras.match);
     navigate({ search: `?${params.toString()}` });
@@ -133,10 +136,15 @@ export default function AnalysisScreen(): JSX.Element {
             <MatchView
               eventKey={eventKey}
               initialMatchKey={selectedMatchKey}
+              openAuto={new URLSearchParams(location.search).get('part') === 'auto'}
               onSelectMatch={(match) => setMatchSelection({ eventKey, value: match })}
             />
           )}
-          {tab === 'ranking' && <RankingView eventKey={eventKey} />}
+          {tab === 'ranking' && <RankingView
+            eventKey={eventKey}
+            matchByMatch={new URLSearchParams(location.search).get('mode') === 'matches'}
+            onModeChange={(mode) => writeLocation('ranking', { mode })}
+          />}
           {tab === 'alliance' && <AllianceSimulatorView eventKey={eventKey} />}
         </section>
       )}

@@ -140,14 +140,29 @@ function blur(grid: number[], cols: number, rows: number, dx: number, dy: number
   });
 }
 
-/** Time spent in each patch of carpet, from positions that were really seen. */
-export function heatCells(runs: Sample[][], field: [number, number]): HeatCell[] {
+export function heatIndex(field: [number, number]) {
   const cols = Math.ceil(field[0] / HEAT_CELL_M);
   const rows = Math.ceil(field[1] / HEAT_CELL_M);
   const at = (v: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor(v / HEAT_CELL_M)));
-  let grid = new Array<number>(cols * rows).fill(0);
-  for (const run of runs) for (const s of run) grid[at(s.y, rows) * cols + at(s.x, cols)] += 1;
-  grid = blur(blur(grid, cols, rows, 1, 0), cols, rows, 0, 1);
+  return { cols, rows, index: (s: Sample) => at(s.y, rows) * cols + at(s.x, cols) };
+}
+
+/** Time spent in each patch of carpet, from positions that were really seen. */
+export function heatCells(runs: Sample[][], field: [number, number]): HeatCell[] {
+  const {index} = heatIndex(field);
+  const weights = new Map<number,number>();
+  for (const run of runs) for (const s of run) {
+    const cell=index(s);
+    weights.set(cell,(weights.get(cell)??0)+1);
+  }
+  return heatFromWeights(weights, field);
+}
+
+export function heatFromWeights(weights: Map<number,number>, field: [number, number]): HeatCell[] {
+  const {cols,rows} = heatIndex(field);
+  const raw = new Array<number>(cols * rows).fill(0);
+  for (const [cell,weight] of weights) raw[cell]=weight;
+  const grid = blur(blur(raw, cols, rows, 1, 0), cols, rows, 0, 1);
   const peak = Math.max(...grid);
   if (peak <= 0) return [];
   return grid
@@ -181,6 +196,7 @@ export interface TeamPathRow {
   match_key: string;
   robot: WireRobot;
   timing: PathTiming;
+  autoVideo?: string;
 }
 
 export function teamTraces(rows: TeamPathRow[], label: (matchKey: string) => string): Trace[] {
@@ -222,6 +238,8 @@ export function useTeamPaths(eventKey: string, team: number): UseQueryResult<Tea
       // The robot key starts with letters on purpose: PostgREST reads a bare number as an array index.
       const columns = [
         'match_key',
+        'video:envelope->match->video', 'own_clip:envelope->match->replay->own_clip',
+        'auto_end:envelope->match->clock->auto_end_vt',
         `robot:${at}->robots->frc${team}`,
         ...['hz', 'field', 'auto_s', 'teleop_s', 'end_s'].map((name) => `${name}:${at}->${name}`),
       ].join(', ');
@@ -231,8 +249,17 @@ export function useTeamPaths(eventKey: string, team: number): UseQueryResult<Tea
         .eq('event_key', eventKey)
         .not(`${at}->robots->frc${team}`, 'is', null);
       if (error) throw error;
-      const rows = (data ?? []) as unknown as (PathTiming & { match_key: string; robot: WireRobot | null })[];
-      return rows.flatMap(({ match_key, robot, ...timing }) => (robot ? [{ match_key, robot, timing }] : []));
+      const rows = (data ?? []) as unknown as (PathTiming & {
+        match_key: string; robot: WireRobot | null; video?: string; own_clip?: boolean; auto_end?: number;
+      })[];
+      return rows.flatMap(({ match_key, robot, video, own_clip, auto_end, ...timing }) => {
+        if (!robot) return [];
+        const id = typeof video === 'string' ? video.split('?')[0] : '';
+        const autoVideo = !own_clip && /^[\w-]{11}$/.test(id) && typeof auto_end === 'number'
+          ? 'https://youtu.be/' + id + '?t=' + Math.max(0, Math.floor(auto_end - timing.auto_s))
+          : undefined;
+        return [{ match_key, robot, timing, autoVideo }];
+      });
     },
   });
 }

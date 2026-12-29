@@ -22,6 +22,8 @@ import {
   useEventTeams,
   useTbaRankings,
 } from '@/dash/useEventData';
+import { SegmentedToggle } from '@/components/ui/SegmentedToggle';
+import { MatchRankings } from './MatchRankings';
 import { useAutoScoutResults } from '@/dash/autoScoutClient';
 import { autoFuelByTeam } from '@/dash/autoScoutStats';
 import { rankSortValue, resolveRowEpa } from '@/dash/sorting';
@@ -33,6 +35,8 @@ import {
 import { formatTeam, parseTeamKey } from '@/lib/teamKey';
 
 export interface RankingViewProps {
+  matchByMatch?: boolean;
+  onModeChange?: (mode: 'table' | 'matches') => void;
   eventKey: string;
 }
 
@@ -525,10 +529,25 @@ export default function RankingView(props: RankingViewProps): JSX.Element {
     { key: 'tbaRank', label: 'TBA Rank' },
   ];
 
+  const [localMode,setLocalMode] = useState<'matches'|'table'>('table');
+  const mode = props.matchByMatch == null ? localMode : props.matchByMatch ? 'matches' : 'table';
+  const switcher = (
+    <SegmentedToggle ariaLabel="Ranking view" className="max-w-md" size="default"
+      value={mode} onChange={props.onModeChange ?? setLocalMode}
+      options={[{value:'table',label:'Rankings'},{value:'matches',label:'Match by match'}]} />
+  );
+  if (mode === 'matches') return (
+    <div data-testid="dash-ranking" className="space-y-4 text-foreground">
+      {switcher}
+      <MatchRankings key={eventKey} eventKey={eventKey} result={autoScoutQuery} epa={epaByTeam} />
+    </div>
+  );
+
   // --- render states ---------------------------------------------------------
   if ((reportsQuery.isLoading && !reports) || (teamsQuery.isLoading && !teamsQuery.data)) {
     return (
-      <div data-testid="dash-ranking" className="text-foreground">
+      <div data-testid="dash-ranking" className="space-y-4 text-foreground">
+        {switcher}
         <Card className="bg-card">
           <CardHeader>
             <div className="h-5 w-40 rounded-lg bg-muted/40 motion-safe:animate-pulse" />
@@ -559,7 +578,8 @@ export default function RankingView(props: RankingViewProps): JSX.Element {
 
   if (rows.length === 0) {
     return (
-      <div data-testid="dash-ranking" className="text-foreground">
+      <div data-testid="dash-ranking" className="space-y-4 text-foreground">
+        {switcher}
         <Card className="bg-card">
           <CardContent className="flex flex-col items-center gap-2 p-10 text-center">
             <ClipboardList className="size-8 text-muted-foreground/60" />
@@ -589,6 +609,7 @@ export default function RankingView(props: RankingViewProps): JSX.Element {
 
   return (
     <div data-testid="dash-ranking" className="space-y-4 text-foreground">
+      {switcher}
       {compact ? (
         <section data-testid="ranking-mobile-list">
           <div className="mb-3 flex items-baseline justify-between">

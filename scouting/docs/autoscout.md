@@ -51,6 +51,54 @@ teleop or the whole match (`src/dash/RobotPathViewer.tsx`).
 A path holds only positions a camera saw. A robot is typically seen for about half a match and less
 in auto, so each one shows its percentage. Short gaps are dotted and longer ones are blank.
 
+## Video analysis
+
+It has no tab of its own. **Analysis → Ranking → Match by match** compares every robot, one dot per
+match. **Analysis → Team** shows one robot: its heatmap, autos by start, each measure with its event
+rank, zone share and change over the event. **Analysis → Match** has the six-robot table and the shot
+and pass map. A season option appears in Ranking when the active event and another event that year
+have results. This view uses the existing signed-in reads, with no
+schema change. It reads a season index of match keys and import times and requests only paths,
+team estimates and identity confidence for up to six uncached matches at a time. The query cache
+persists the compact rows per match and import time. A new import gets a new cache key. Reopen
+a previously loaded event offline to use the cached rows. A partial load shows how many matches
+are missing and holds back downloads and rating comparisons.
+
+The following rules apply to the new estimates in `src/dash/videoStats.ts`.
+
+- Leave out a guessed identity (confidence under 0.6), a missing path or a robot seen in
+  under 30% of play. Auto and teleop fuel, auto cards and release maps also check coverage
+  of the corresponding period. Never count the break between periods or extrapolate to unseen time.
+- The producer estimates fuel scored, pieces fed and points contributed. Fuel passed is a count of
+  pieces. Shots taken use the producer’s active shot estimate and are omitted when lower than
+  credited fuel. Video points include tower points in 2026. Compare them with the existing
+  results-based rating only as context. Video data never changes an EPA or prediction.
+- Use consecutive samples within each observed run and skip steps over 6.5 m/s. Distance and speed
+  are not shown: the team found them no use for picking robots.
+- The heatmap adds up observed seconds per patch of carpet over the robot's matches, turned to one
+  alliance side. It never uses a guessed position.
+- For REBUILT, the first 158.6 inches from each wall count as that alliance's zone. Middle
+  includes the bumps and trenches. The zone share divides each zone's total seconds by
+  total observed seconds. REEFSCAPE has heatmaps and auto paths without the 2026 measures.
+- Close defense follows the proximity idea from [FRC Vision Scout](https://github.com/jonathannorris/frc-vision-scout).
+  Use observed teleop ticks only, with no guessed links. Require 60% teleop coverage per robot
+  and 60% overlap with at least one eligible opponent across those ticks. Both centers must be
+  beyond neutral on the opponent's side and within five feet of each other. Exclude defenders
+  within one foot for 15 seconds. Count each tick once in either direction. The paths alone cannot flag all
+  broadcast stalls or tell why robots were close. Keep the human defense ratings.
+- The dot charts use arithmetic means of known match values, with linear interpolation at the
+  25th and 75th percentiles. **Most consistent** sorts by the gap between those percentiles and
+  needs three matches. **Most improved** needs six tracked qualifications: it compares equal first
+  and last halves in play order, leaving out an odd middle match. A negative fuel count is an invalid
+  estimate and is left out, never counted as zero.
+- Group auto paths by thirds across the field, viewed from the driver station. Find the
+  observation closest to the start within 0.6 seconds or mark the start unseen. A usual start
+  needs a majority of at least two known starts. The match link opens the auto path replay.
+  A video link uses the analyzed video ID and auto end minus auto duration when available.
+- The Ranking CSV has the eligible robot-match estimates for the event or season.
+- Expanding the shot and pass map reads only that match's events and auto timing. Dots mark recorded
+  release locations and can include misses. The feed destination is unknown.
+
 ## 3D replay
 
 **Watch in 3D** on the Match page draws a processed 2025 or 2026 match on a 3D field

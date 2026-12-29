@@ -67,6 +67,11 @@ describe('AnalysisScreen', () => {
     ).toEqual(['Team', 'Match', 'Ranking', 'Pit']);
   });
 
+  it('opens Ranking for old video links', () => {
+    renderAnalysis('/analysis?tab=video');
+    expect(screen.getByTestId('view-ranking')).toBeInTheDocument();
+  });
+
   it('hides the Alliance tab, and a stale ?tab=alliance link falls back to Pit Display', () => {
     renderAnalysis('/analysis?tab=alliance');
     expect(screen.queryByTestId('analysis-tab-alliance')).not.toBeInTheDocument();

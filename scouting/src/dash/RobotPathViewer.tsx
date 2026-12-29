@@ -9,7 +9,8 @@ import {
   clipRuns,
   guessedLinks,
   HEAT_CELL_M,
-  heatCells,
+  heatFromWeights,
+  heatIndex,
   periodWindow,
   positionAt,
   seenShare,
@@ -18,6 +19,8 @@ import {
   type Sample,
   type Trace,
 } from '@/dash/robotPaths';
+
+import { enoughCoverage } from './videoStats';
 
 export type PathView = 'replay' | 'paths' | 'heatmap';
 
@@ -51,7 +54,7 @@ export function clockText(t: number, timing: PathTiming): string {
   return `Teleop ${mmss(Math.ceil(Math.max(0, timing.end_s - t)))}`;
 }
 
-function Field({ timing, picture, children }: { timing: PathTiming; picture: boolean; children: ReactNode }) {
+export function Field({ timing, picture, children }: { timing: PathTiming; picture: boolean; children: ReactNode }) {
   const [length, width] = timing.field;
   return (
     <svg
@@ -105,7 +108,7 @@ function Line({ samples, color, dotted = false, opacity = 1 }: {
   );
 }
 
-function PathLayer({ traces, period }: { traces: Trace[]; period: Period }) {
+export function PathLayer({ traces, period }: { traces: Trace[]; period: Period }) {
   return (
     <>
       {traces.map((trace) => {
@@ -141,15 +144,30 @@ function PathLayer({ traces, period }: { traces: Trace[]; period: Period }) {
   );
 }
 
-function HeatLayer({ traces, period }: { traces: Trace[]; period: Period }) {
+export function traceHeat(traces: Trace[], period: Period, teamView = true) {
+  const field = traces[0]?.timing.field;
+  if (!field) return {cells:[],seconds:0,count:0};
+  const {index}=heatIndex(field);
+  const weights=new Map<number,number>();
+  let seconds=0,count=0;
+  for(const trace of traces) {
+    if(teamView && (!enoughCoverage(trace,'full') || (period!=='full' && !enoughCoverage(trace,period)))) continue;
+    const { hz, auto_s, teleop_s, end_s }=trace.timing;
+    count++;
+    for(const run of trace.runs) for(const s of run){
+      const auto=s.t>=0 && s.t<auto_s;
+      const teleop=s.t>=teleop_s && s.t<end_s;
+      if(!(auto && period!=='teleop' || teleop && period!=='auto')) continue;
+      const cell=index(s);
+      weights.set(cell,(weights.get(cell)??0)+1/hz);
+      seconds+=1/hz;
+    }
+  }
+  return {cells: heatFromWeights(weights,field),seconds,count};
+}
+
+function HeatLayer({ cells }: { cells: ReturnType<typeof traceHeat>['cells'] }) {
   const blurId = `${useId()}-heat`;
-  const cells = useMemo(
-    () =>
-      traces.length
-        ? heatCells(traces.flatMap((t) => clipRuns(t.runs, ...periodWindow(t.timing, period))), traces[0].timing.field)
-        : [],
-    [traces, period],
-  );
   return (
     <g filter={`url(#${blurId})`} data-testid="path-heat">
       <filter id={blurId}>
@@ -216,7 +234,7 @@ function ReplayLayer({ traces, t }: { traces: Trace[]; t: number }) {
 const HINTS: Record<PathView, string> = {
   replay: 'Faded = hidden from the camera, so its position is a guess. A robot appears once it is first seen.',
   paths: 'Square = first seen, dot = last seen. Solid = seen on video, dotted = a guess across a short gap. Longer gaps are left blank.',
-  heatmap: 'Blue is a little time, red is the most. Only counts where a camera saw the robot.',
+  heatmap: 'Only counts where a camera saw the robot.',
 };
 
 export interface RobotPathViewerProps {
@@ -226,6 +244,7 @@ export interface RobotPathViewerProps {
   picture: boolean;
   initialView?: PathView;
   initialPeriod?: Period;
+  teamView?: boolean;
 }
 
 export function RobotPathViewer({
@@ -233,6 +252,7 @@ export function RobotPathViewer({
   picture,
   initialView = 'replay',
   initialPeriod = 'full',
+  teamView = false,
 }: RobotPathViewerProps) {
   const [view, setView] = useState<PathView>(initialView);
   const [period, setPeriod] = useState<Period>(initialPeriod);
@@ -247,6 +267,7 @@ export function RobotPathViewer({
   const atEnd = t >= to;
   const shown = useMemo(() => traces.filter((trace) => !hidden.has(trace.id)), [traces, hidden]);
 
+  const heat=useMemo(()=>view==='heatmap'? traceHeat(shown,period,teamView):null,[view,shown,period,teamView]);
   const speedRef = useRef(speed);
   speedRef.current = speed;
   useEffect(() => {
@@ -285,10 +306,15 @@ export function RobotPathViewer({
       </div>
 
       <Field timing={timing} picture={picture}>
-        {view === 'heatmap' && <HeatLayer traces={shown} period={period} />}
+        {heat && <HeatLayer cells={heat.cells} />}
         {view === 'paths' && <PathLayer traces={shown} period={period} />}
         {view === 'replay' && <ReplayLayer traces={shown} t={t} />}
       </Field>
+
+      {heat && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span>{heat.count? (teamView ? heat.count+' match'+(heat.count===1?'':'es')+' · ' : '')+(heat.seconds/60).toFixed(1)+' min observed':'Not enough observations in this period'}</span>
+        <span className="flex items-center gap-2">Less time <span className="h-2 w-24 rounded-full" style={{background:'linear-gradient(to right,'+[0,.3,.55,.78,1].map(rampColor).join(',')+')'}}/> More time</span>
+      </div>}
 
       {view === 'replay' && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

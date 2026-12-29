@@ -16,6 +16,7 @@ import {
   useEnqueueAutoScout,
 } from '@/dash/autoScoutClient';
 import { teamAutoScout, toTeamMatch, type AutoScoutTeamMatch } from '@/dash/autoScoutStats';
+import { videoGame } from './videoStats';
 
 const CARD = 'border-0 bg-transparent shadow-none sm:border sm:border-zinc-800 sm:bg-zinc-950';
 
@@ -43,10 +44,10 @@ function towers(m: AutoScoutTeamMatch): string {
 
 export function AutoScoutTeamCard({ eventKey, teamNumber }: { eventKey: string | null; teamNumber: number }) {
   const { data } = useAutoScoutResults(eventKey);
-  const summary = teamAutoScout(data, teamNumber);
+  if (!eventKey || !videoGame(eventKey)?.fuel) return null;
+  const summary = teamAutoScout(data?.filter(r => r.teams?.[teamNumber] && !toTeamMatch(r,r.teams[teamNumber]).lowConfidence), teamNumber);
   if (!summary) return null;
   const top = Math.max(...summary.matches.map((m) => m.fuel ?? 0), 1);
-  const guessed = summary.matches.some((m) => m.lowConfidence);
   return (
     <Card className={CARD} data-testid="team-autoscout">
       <Heading title="Auto-Scout" />
@@ -55,15 +56,15 @@ export function AutoScoutTeamCard({ eventKey, teamNumber }: { eventKey: string |
           <StatTile label="Fuel / match" value={value(summary.avgFuel, 1)} tone="energy" sub={`${summary.matches.length} match${summary.matches.length === 1 ? '' : 'es'}`} />
           <StatTile label="Auto fuel" value={value(summary.avgFuelAuto, 1)} />
           <StatTile label="Teleop fuel" value={value(summary.avgFuelTeleop, 1)} />
-          <StatTile label="Fed" value={value(summary.avgFed, 1)} />
+          <StatTile label="Fuel passed" value={value(summary.avgFed, 1)} />
         </div>
         <ul className="flex flex-col gap-1.5">
           {summary.matches.map((m) => (
             <li
               key={m.matchKey}
-              className={cn('grid grid-cols-[4.5rem_minmax(0,1fr)_3rem_auto] items-center gap-3 text-sm', m.lowConfidence && 'opacity-60')}
+              className="grid grid-cols-[4.5rem_minmax(0,1fr)_3rem_auto] items-center gap-3 text-sm"
             >
-              <span className="font-mono text-xs">{formatMatchKeyRaw(m.matchKey)}{m.lowConfidence ? ' ?' : ''}</span>
+              <span className="font-mono text-xs">{formatMatchKeyRaw(m.matchKey)}</span>
               <span className="h-2 overflow-hidden rounded-full bg-muted">
                 <span className="block h-full rounded-full bg-energy" style={{ width: `${((m.fuel ?? 0) / top) * 100}%` }} />
               </span>
@@ -72,17 +73,13 @@ export function AutoScoutTeamCard({ eventKey, teamNumber }: { eventKey: string |
             </li>
           ))}
         </ul>
-        {guessed && (
-          <p className="text-xs text-muted-foreground">
-            ? = the robot’s identity was unsure, so that match is left out of the averages.
-          </p>
-        )}
       </CardContent>
     </Card>
   );
 }
 
 function AllianceShare({ rows }: { rows: { team: string; m: AutoScoutTeamMatch }[] }) {
+  if (!rows.length) return null;
   const total = rows.reduce((sum, r) => sum + (r.m.fuel ?? 0), 0);
   const red = rows[0]?.m.alliance === 'red';
   return (
@@ -102,9 +99,9 @@ function AllianceShare({ rows }: { rows: { team: string; m: AutoScoutTeamMatch }
               style={{ width: `${total ? ((m.fuel ?? 0) / total) * 100 : 0}%` }}
             />
           </span>
-          <span className="text-right font-mono tabular-nums">{value(m.fuel)}{m.lowConfidence ? ' ?' : ''}</span>
+          <span className="text-right font-mono tabular-nums">{value(m.fuel)}</span>
           <span className="col-span-3 -mt-1 pl-[4rem] text-xs text-muted-foreground">
-            Auto {value(m.fuelAuto)} · Teleop {value(m.fuelTeleop)} · Fed {value(m.fed)}
+            Auto {value(m.fuelAuto)} · Teleop {value(m.fuelTeleop)} · Passed {value(m.fed)}
             {towers(m) !== '—' ? ` · ${towers(m)}` : ''}
           </span>
         </div>
@@ -136,9 +133,12 @@ export function AutoScoutMatchCard({
   const row = results?.find((r) => r.match_key === matchKey);
 
   if (row?.teams) {
+    if (!videoGame(eventKey)?.fuel) return null;
     const teams = Object.entries(row.teams)
       .map(([team, stats]) => ({ team, m: toTeamMatch(row, stats), station: Number(stats.station) }))
+      .filter(({m}) => !m.lowConfidence)
       .sort((a, b) => a.station - b.station);
+    if (!teams.length) return null;
     return (
       <Card className={cn(CARD, 'sm:border-border sm:bg-card')} data-testid="match-autoscout">
         <Heading title="Auto-Scout" />

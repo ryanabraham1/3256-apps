@@ -61,6 +61,7 @@ import { QUALITATIVE_RATING_MAX } from '@/ratings';
 
 export interface MatchViewProps {
   eventKey: string;
+  openAuto?: boolean;
   /**
    * Match to preselect — e.g. when deep-linked from a team's last-match card.
    * Syncs the selection when it changes; manual list clicks still drive after.
@@ -1073,7 +1074,7 @@ export default function MatchView(props: MatchViewProps): JSX.Element {
                       played={hasPlayedResult(selectedMatch)}
                     />
                   ) : null}
-                  <MatchPathsCard eventKey={eventKey} matchKey={selected} />
+                  <MatchPathsCard eventKey={eventKey} matchKey={selected} auto={props.openAuto && initialMatchKey === selected} />
                   {selectedCoverage ? (
                     <MatchDetail
                       reports={selectedReports}
