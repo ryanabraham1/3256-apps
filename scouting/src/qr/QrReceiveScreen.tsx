@@ -83,8 +83,8 @@ export default function QrReceiveScreen() {
         data-testid="qr-receive"
         className="flex min-h-dvh flex-col bg-background text-foreground"
       >
-        <ScoutHeader active="sync" />
-        <main className={`mx-auto flex w-full max-w-6xl flex-1 flex-col px-safe pt-4 ${BOTTOM_BAR_CLEARANCE}`}>
+        <ScoutHeader active={null} />
+        <main className={`mx-auto flex w-full flex-1 flex-col px-safe pt-2 ${BOTTOM_BAR_CLEARANCE}`}>
           <header className="mb-4 flex flex-col gap-3">
             <h1 className="text-xl font-medium">Transfer by QR</h1>
             <QrModeTabs active="receive" />
@@ -487,8 +487,8 @@ function QrReceiveScanner() {
       data-testid="qr-receive"
       className="flex min-h-dvh flex-col bg-background text-foreground"
     >
-      <ScoutHeader active="sync" />
-      <main className={`mx-auto flex w-full max-w-6xl flex-1 flex-col px-safe pt-4 ${BOTTOM_BAR_CLEARANCE}`}>
+      <ScoutHeader active={null} />
+      <main className={`mx-auto flex w-full flex-1 flex-col px-safe pt-2 ${BOTTOM_BAR_CLEARANCE}`}>
       <header className="mb-4 flex flex-col gap-3">
         <h1 className="text-xl font-medium">Transfer by QR</h1>
         <QrModeTabs active="receive" />

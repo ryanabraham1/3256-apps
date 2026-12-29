@@ -1,4 +1,3 @@
-vi.mock('@/auth/useSession', () => ({ useSession: () => ({ scout: null, loading: false }), clearCachedScout: vi.fn() }));
 import 'fake-indexeddb/auto';
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -18,7 +17,7 @@ vi.mock('@/lib/supabase', () => ({
   supabase: { from: (...a: unknown[]) => from(...a), rpc: (...a: unknown[]) => rpc(...a) },
 }));
 
-import SyncStatusScreen from '@/sync/SyncStatusScreen';
+import { ServerCoverage, SyncPanel } from '@/sync/SyncPanel';
 import { db, saveMatchupNoteLocal, writeBoardRecords } from '@/db/localStore';
 
 type Row = Record<string, unknown>;
@@ -63,14 +62,17 @@ beforeEach(async () => {
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('SyncStatusScreen', () => {
-  it('renders the screen container', async () => {
+describe('SyncPanel and ServerCoverage', () => {
+  it('shows how much was scouted next to what is waiting and failed', async () => {
     render(
       <MemoryRouter>
-        <SyncStatusScreen />
+        <SyncPanel scouted={7} />
       </MemoryRouter>,
     );
-    expect(await screen.findByTestId('sync-status')).toBeInTheDocument();
+    expect(await screen.findByTestId('my-data-scouted')).toHaveTextContent('7');
+    expect(screen.getByTestId('sync-summary-waiting')).toHaveTextContent('0');
+    expect(screen.getByTestId('sync-status-now')).toBeInTheDocument();
+    expect(screen.getByTestId('sync-qr-send')).toHaveAttribute('href', '/qr/send');
   });
 
   it('shows a no-active-event empty state', async () => {
@@ -81,12 +83,10 @@ describe('SyncStatusScreen', () => {
     });
     render(
       <MemoryRouter>
-        <SyncStatusScreen />
+        <ServerCoverage />
       </MemoryRouter>,
     );
-    await waitFor(() => {
-      expect(screen.getByTestId('sync-status')).toHaveTextContent(/no active event/i);
-    });
+    expect(await screen.findByText(/no active event/i)).toBeInTheDocument();
   });
 
   it('computes per-match received vs expected coverage', async () => {
@@ -113,7 +113,7 @@ describe('SyncStatusScreen', () => {
     );
     render(
       <MemoryRouter>
-        <SyncStatusScreen />
+        <ServerCoverage />
       </MemoryRouter>,
     );
     const row = await screen.findByTestId('sync-match-qm1');
@@ -138,7 +138,7 @@ describe('SyncStatusScreen', () => {
     );
     render(
       <MemoryRouter>
-        <SyncStatusScreen />
+        <ServerCoverage />
       </MemoryRouter>,
     );
     const row = await screen.findByTestId('sync-match-qm2');
@@ -168,7 +168,7 @@ describe('SyncStatusScreen', () => {
       });
       render(
         <MemoryRouter>
-          <SyncStatusScreen />
+          <ServerCoverage />
         </MemoryRouter>,
       );
       expect(await screen.findByTestId('sync-coverage-failed')).toBeInTheDocument();
@@ -188,7 +188,7 @@ describe('SyncStatusScreen', () => {
     await writeBoardRecords('2026demo', rows, 'error');
     render(
       <MemoryRouter>
-        <SyncStatusScreen />
+        <SyncPanel scouted={0} />
       </MemoryRouter>,
     );
     const entry = await screen.findByTestId('local-outbox-deadletter');
@@ -239,7 +239,7 @@ describe('SyncStatusScreen', () => {
     }]);
     render(
       <MemoryRouter>
-        <SyncStatusScreen />
+        <SyncPanel scouted={0} />
       </MemoryRouter>,
     );
 

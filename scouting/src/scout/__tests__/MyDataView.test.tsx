@@ -28,6 +28,9 @@ vi.mock('@/db/localStore', () => ({
   listReports: () => listReportsMock(),
 }));
 
+// Covered by src/sync/__tests__/SyncPanel.test.tsx.
+vi.mock('@/sync/SyncPanel', () => ({ SyncPanel: () => null, ServerCoverage: () => null }));
+
 import MyDataView from '../MyDataView';
 
 function mkReport(over: Partial<LocalMatchReport>): LocalMatchReport {

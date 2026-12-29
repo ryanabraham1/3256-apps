@@ -198,16 +198,15 @@ for (const width of [360, 768, 1024, 1440]) {
       ['Pit scouting', '/scout?mode=pit'],
       ['Picklist', '/scout/picklist'],
       ['My data', '/my-data'],
-      ['Sync & transfer', '/sync'],
       ['Home', '/scout'],
     ];
     for (const [label, path] of destinations) {
-      if (width >= 768) await nav.getByRole('tab', { name: label, exact: true }).click();
+      if (width >= 768 && path !== '/my-data') await nav.getByRole('tab', { name: label, exact: true }).click();
       else await page.goto(path);
       await expect(header).toBeVisible();
       await expect(page.getByTestId('station-menu-trigger')).toContainText('Hi, Offline');
       await expect(page.getByTestId('app-search-trigger')).toBeVisible();
-      await expect(page.getByTestId('scout-connection-pill')).toBeVisible();
+      await expect(page.getByTestId('connection-pill')).toBeVisible();
       await expect.poll(() => header.boundingBox()).toEqual(initialHeader);
       if (initialNav) {
         await expect.poll(() => nav.boundingBox()).toEqual(initialNav);

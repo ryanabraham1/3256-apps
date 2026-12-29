@@ -1,6 +1,6 @@
 // src/dash/board/Presence.tsx
 // Multiplayer UI: collaborator cursors on the canvas, the avatar stack (with a
-// "your name" popover) and the sync-state chip in the top bar.
+// "here now" popover) and the sync-state chip in the top bar.
 import { useState, useSyncExternalStore } from 'react';
 import { AlertTriangle, CloudCheck, CloudOff, Loader2, MousePointer2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -64,7 +64,6 @@ export function RemoteCursors({ editor, live }: { editor: BoardEditor; live: Boa
 export function PresenceStack({ live }: { live: BoardLive }): JSX.Element {
   useLive(live);
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(live.name);
   const peers = [...live.peers.values()];
   const shown = peers.slice(0, 3);
   const avatar = (name: string, color: keyof typeof COLORS, key: string, ring = false): JSX.Element => (
@@ -84,10 +83,7 @@ export function PresenceStack({ live }: { live: BoardLive }): JSX.Element {
     <div className="relative shrink-0">
       <button
         type="button"
-        onClick={() => {
-          setDraft(live.name);
-          setOpen((v) => !v);
-        }}
+        onClick={() => setOpen((v) => !v)}
         aria-label={`People on this board: ${peers.length + 1}`}
         className="flex items-center rounded-full"
       >
@@ -106,31 +102,7 @@ export function PresenceStack({ live }: { live: BoardLive }): JSX.Element {
           aria-label="People on this board"
           className="absolute right-0 top-9 z-40 w-60 rounded-xl border border-[hsl(0_0%_20%)] bg-[hsl(0_0%_8%)] p-3 text-sm shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
         >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              live.setName(draft);
-              setOpen(false);
-            }}
-          >
-            <label className="eyebrow mb-1.5 block" htmlFor="board-name">
-              Your name
-            </label>
-            <div className="flex gap-1.5">
-              <input
-                id="board-name"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                maxLength={32}
-                className="min-w-0 flex-1 rounded-lg border border-[hsl(0_0%_22%)] bg-transparent px-2 py-1 text-sm outline-none focus:border-brand"
-                placeholder="Ryan"
-              />
-              <button type="submit" className="rounded-lg bg-white/10 px-2.5 text-xs font-semibold hover:bg-white/15">
-                Save
-              </button>
-            </div>
-          </form>
-          <div className="eyebrow mb-1 mt-3">Here now</div>
+          <div className="eyebrow mb-1">Here now</div>
           <ul className="space-y-1">
             <li className="flex items-center gap-2">
               <span className="size-2 rounded-full" style={{ background: COLORS[live.color] }} />
@@ -153,7 +125,7 @@ export function SyncChip({ state }: { state: BoardSyncState }): JSX.Element {
   const base = 'hidden shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] sm:inline-flex';
   if (state === 'error') {
     return (
-      <Link to="/sync" className={cn(base, 'bg-destructive/15 text-destructive hover:bg-destructive/25')}>
+      <Link to="/my-data" className={cn(base, 'bg-destructive/15 text-destructive hover:bg-destructive/25')}>
         <AlertTriangle className="size-3" aria-hidden />
         Sync error
       </Link>

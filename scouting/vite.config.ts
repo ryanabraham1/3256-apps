@@ -29,7 +29,7 @@ function routeChunkPreload(): Plugin {
     '/dashboard': 'src/dash/DashboardScreen.tsx',
     '/admin': 'src/dash/DashboardScreen.tsx',
     '/analysis': 'src/dash/AnalysisScreen.tsx',
-    '/sync': 'src/sync/SyncStatusScreen.tsx',
+    '/sync': 'src/scout/MyDataView.tsx',
   };
   return {
     name: 'frc:route-chunk-preload',

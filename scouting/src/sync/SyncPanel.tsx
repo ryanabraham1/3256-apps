@@ -1,6 +1,7 @@
-// src/sync/SyncStatusScreen.tsx
+// src/sync/SyncPanel.tsx
 //
-// Lead-facing server-coverage view. Queries the active event's assignment grid
+// The sync half of My data. SyncPanel is this device: what's waiting or failed,
+// Sync now, and QR transfer. ServerCoverage queries the active event's assignment grid
 // (expected coverage) and the reports that have actually landed on the server,
 // then groups by match to show received/expected, flag missing assigned
 // reports, and surface the latest server_received_at.
@@ -13,10 +14,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { useActiveEvent } from '@/dash/useActiveEvent';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ScoutHeader } from '@/scout/ScoutHeader';
-import { ScoutBottomNav } from '@/scout/ScoutBottomNav';
-import { BOTTOM_BAR_CLEARANCE } from '@/components/BottomTabBar';
-import { QrCode, RefreshCw, ScanLine, Wifi, WifiOff } from 'lucide-react';
+import { QrCode, RefreshCw, ScanLine } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getSyncQueue, listDeadLetters, requeueReport, deleteReport } from '@/db/localStore';
 import {
@@ -43,6 +41,7 @@ import {
   type RecoveryResolution,
   type RecoveryVersions,
 } from '@/sync/localRecovery';
+import { useOnline } from '@/sync/useOnline';
 import { useSync } from '@/sync/useSync';
 
 interface LocalDeadLetter {
@@ -562,9 +561,69 @@ export function computeCoverage(data: CoverageData): MatchCoverage[] {
   return [...byMatch.values()].sort((x, y) => x.matchKey.localeCompare(y.matchKey));
 }
 
-export default function SyncStatusScreen(): JSX.Element {
-  const { eventKey } = useActiveEvent();
+/** This device: totals, Sync now, anything stuck, and QR transfer. */
+export function SyncPanel({ scouted }: { scouted: number }): JSX.Element {
   const { online, queued, deadLetters, syncing, syncNow } = useSync();
+  const totals = [
+    { label: 'Scouted', value: scouted, id: 'my-data-scouted', tone: '' },
+    { label: 'Waiting', value: queued, id: 'sync-summary-waiting', tone: '' },
+    { label: 'Failed', value: deadLetters, id: 'sync-summary-failed', tone: deadLetters > 0 ? 'text-destructive' : '' },
+  ];
+
+  return (
+    <div data-testid="sync-panel" className="flex min-w-0 flex-col gap-4">
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-secondary/60 p-3 text-center">
+        {totals.map((t) => (
+          <div key={t.id}>
+            <p data-testid={t.id} className={`font-mono text-2xl font-medium tabular-nums ${t.tone}`}>
+              {t.value}
+            </p>
+            <p className="text-xs text-muted-foreground">{t.label}</p>
+          </div>
+        ))}
+      </div>
+      <Button
+        data-testid="sync-status-now"
+        className="h-12 gap-2 rounded-xl bg-foreground text-base font-medium text-background hover:bg-foreground/90"
+        disabled={syncing || !online}
+        onClick={() => syncNow()}
+      >
+        <RefreshCw className={`size-4 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
+        {syncing ? 'Syncing…' : 'Sync now'}
+      </Button>
+      <LocalOutbox />
+      <div className="flex flex-col gap-3 rounded-xl border border-border p-4">
+        <div className="flex flex-col gap-0.5">
+          <span className="text-sm font-medium">No network? Transfer by QR</span>
+          <span className="text-xs text-muted-foreground">
+            Pass reports phone to phone; the receiving device uploads them.
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Link
+            to="/qr/send"
+            data-testid="sync-qr-send"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium hover:bg-accent"
+          >
+            <QrCode className="size-4 text-brand" aria-hidden="true" /> Send
+          </Link>
+          <Link
+            to="/qr/receive"
+            data-testid="sync-qr-receive"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium hover:bg-accent"
+          >
+            <ScanLine className="size-4 text-brand" aria-hidden="true" /> Receive
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Which assigned reports have reached the server, match by match. */
+export function ServerCoverage(): JSX.Element {
+  const { eventKey } = useActiveEvent();
+  const online = useOnline();
   const [loaded, setLoaded] = useState<CoverageData | null>(null);
   const [coverageFailed, setCoverageFailed] = useState(false);
 
@@ -591,134 +650,60 @@ export default function SyncStatusScreen(): JSX.Element {
   const noActiveEvent = data !== null && !data.eventKey;
 
   return (
-    <div data-testid="sync-status" className="flex min-h-dvh flex-col">
-      <ScoutHeader active="sync" />
-      <main className={`mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-safe pt-4 ${BOTTOM_BAR_CLEARANCE}`}>
-      {/* Desktop: this device on the left, server coverage on the right. */}
-      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:gap-6">
-      <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-medium">Sync status</h1>
-        <span
-          className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs ${
-            online ? 'bg-success/10 text-success' : 'bg-warning/15 text-warning'
-          }`}
-        >
-          {online ? <Wifi className="size-3.5" aria-hidden="true" /> : <WifiOff className="size-3.5" aria-hidden="true" />}
-          {online ? 'Online' : 'Offline'}
-        </span>
-      </div>
-      <div className="grid grid-cols-2 gap-2 rounded-xl bg-secondary/60 p-3 text-center">
-        <div>
-          <p data-testid="sync-summary-waiting" className="font-mono text-2xl font-medium tabular-nums">
-            {queued}
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-xl text-brand">Server coverage</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {noActiveEvent ? (
+          <p className="text-sm text-warning">No active event.</p>
+        ) : !data && coverageFailed ? (
+          <p data-testid="sync-coverage-failed" className="text-sm text-warning">
+            Couldn&apos;t load server coverage. It tries again when you reconnect, or reopen this page.
           </p>
-          <p className="text-xs text-muted-foreground">Waiting</p>
-        </div>
-        <div>
-          <p
-            data-testid="sync-summary-failed"
-            className={`font-mono text-2xl font-medium tabular-nums ${deadLetters > 0 ? 'text-destructive' : ''}`}
-          >
-            {deadLetters}
-          </p>
-          <p className="text-xs text-muted-foreground">Failed</p>
-        </div>
-      </div>
-      <Button
-        data-testid="sync-status-now"
-        className="h-12 gap-2 rounded-xl bg-foreground text-base font-medium text-background hover:bg-foreground/90"
-        disabled={syncing || !online}
-        onClick={() => syncNow()}
-      >
-        <RefreshCw className={`size-4 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
-        {syncing ? 'Syncing…' : 'Sync now'}
-      </Button>
-      <LocalOutbox />
-      {/* Desktop shortcut to QR transfer (phones reach it from Scout home). */}
-      <div className="hidden flex-col gap-3 rounded-xl border border-border p-4 md:flex">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-sm font-medium">No network? Transfer by QR</span>
-          <span className="text-xs text-muted-foreground">
-            Pass reports phone to phone; the receiving device uploads them.
-          </span>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <Link
-            to="/qr/send"
-            data-testid="sync-qr-send"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium hover:bg-accent"
-          >
-            <QrCode className="size-4 text-brand" aria-hidden="true" /> Send
-          </Link>
-          <Link
-            to="/qr/receive"
-            data-testid="sync-qr-receive"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium hover:bg-accent"
-          >
-            <ScanLine className="size-4 text-brand" aria-hidden="true" /> Receive
-          </Link>
-        </div>
-      </div>
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-xl text-brand">Server coverage</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {noActiveEvent ? (
-            <p className="text-sm text-warning">No active event.</p>
-          ) : !data && coverageFailed ? (
-            <p data-testid="sync-coverage-failed" className="text-sm text-warning">
-              Couldn&apos;t load server coverage. It tries again when you reconnect, or reopen this page.
-            </p>
-          ) : rows.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No assignments or reports yet.</p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {rows.map((m) => {
-                const complete = m.expected > 0 && m.received >= m.expected;
-                return (
-                  <li
-                    key={m.matchKey}
-                    data-testid={`sync-match-${m.matchKey}`}
-                    className="flex flex-col gap-1 rounded-lg border p-3 text-sm"
-                  >
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className="font-semibold">{formatMatchKeyRaw(m.matchKey)}</span>
-                      <span
-                        className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-xs tabular-nums ${
-                          complete
-                            ? 'border-success/40 bg-success/15 text-success'
-                            : 'border-warning/40 bg-warning/15 text-warning'
-                        }`}
-                      >
-                        {m.received}/{m.expected}
-                      </span>
-                      <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">
-                        {m.latestReceivedAt
-                          ? new Date(m.latestReceivedAt).toLocaleString()
-                          : 'none received'}
-                      </span>
+        ) : rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No assignments or reports yet.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {rows.map((m) => {
+              const complete = m.expected > 0 && m.received >= m.expected;
+              return (
+                <li
+                  key={m.matchKey}
+                  data-testid={`sync-match-${m.matchKey}`}
+                  className="flex flex-col gap-1 rounded-lg border p-3 text-sm"
+                >
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-semibold">{formatMatchKeyRaw(m.matchKey)}</span>
+                    <span
+                      className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-xs tabular-nums ${
+                        complete
+                          ? 'border-success/40 bg-success/15 text-success'
+                          : 'border-warning/40 bg-warning/15 text-warning'
+                      }`}
+                    >
+                      {m.received}/{m.expected}
+                    </span>
+                    <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">
+                      {m.latestReceivedAt
+                        ? new Date(m.latestReceivedAt).toLocaleString()
+                        : 'none received'}
+                    </span>
+                  </div>
+                  {m.missing.length > 0 ? (
+                    <div className="text-xs font-medium text-destructive [overflow-wrap:anywhere]">
+                      Missing:{' '}
+                      {m.missing
+                        .map((x) => `#${formatTeam(x.targetTeamNumber)}`)
+                        .join(', ')}
                     </div>
-                    {m.missing.length > 0 ? (
-                      <div className="text-xs font-medium text-destructive [overflow-wrap:anywhere]">
-                        Missing:{' '}
-                        {m.missing
-                          .map((x) => `#${formatTeam(x.targetTeamNumber)}`)
-                          .join(', ')}
-                      </div>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-      </div>
-      </main>
-      <ScoutBottomNav active="home" />
-    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }

@@ -1123,7 +1123,9 @@ export default function PicklistView(props: PicklistViewProps): JSX.Element {
                 items={activePicks.map((e) => e.teamNumber)}
                 strategy={verticalListSortingStrategy}
               >
-                <div className="lead-pick-columns" aria-hidden="true"><span>#</span><span>Team</span><span>BSR</span><span>Fuel</span><span>Video</span><span>Def</span><span>Reliab</span><span>Note</span></div><ul className="sm:space-y-2">
+                <div>
+                <div className="lead-pick-columns" aria-hidden="true"><span>#</span><span>Team</span><span>BSR</span><span>Fuel</span><span>Video</span><span>Def</span><span>Reliab</span><span>Note</span></div>
+                <ul className="lead-pick-rows sm:space-y-2 lg:space-y-0">
                   {activePicks.map((e, i) => (
                     <SortablePickRow
                       key={e.teamNumber}
@@ -1141,6 +1143,7 @@ export default function PicklistView(props: PicklistViewProps): JSX.Element {
                     />
                   ))}
                 </ul>
+                </div>
               </SortableContext>
             </DndContext>
           )}

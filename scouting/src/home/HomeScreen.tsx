@@ -1,5 +1,5 @@
 // src/home/HomeScreen.tsx — landing page. Scouts capture data, anyone can inspect
-// Analysis, and leads unlock Lead Dashboard controls. Uses client-side navigation
+// Analysis, and only leads see the Lead Dashboard. Uses client-side navigation
 // so it works offline (a
 // full-page reload would depend on the service worker re-serving the document).
 // Content is vertically centered at every size; only very short viewports (a
@@ -10,6 +10,7 @@
 import { Link } from 'react-router-dom';
 import { ClipboardList, LayoutDashboard, ArrowRight, ChartNoAxesCombined } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { useToolsAccess } from '@/auth/toolsSignIn';
 import { AccountMenu } from '@/components/AccountMenu';
 import FieldPaths from './FieldPaths';
 
@@ -78,6 +79,8 @@ const CARD_DELAY_MS = 220;
 const CARD_STAGGER_MS = 110;
 
 export default function HomeScreen(): JSX.Element {
+  const lead = useToolsAccess()?.lead === true;
+  const choices = lead ? CHOICES : CHOICES.filter((c) => c.href !== '/dashboard');
   return (
     <div
       data-testid="home-screen"
@@ -92,12 +95,16 @@ export default function HomeScreen(): JSX.Element {
         <p className="eyebrow">FRC 3256 · Rebuilt</p>
         <h1 className="text-4xl font-bold tracking-tight sm:text-5xl [@media(max-height:540px)]:text-3xl">Pick your station</h1>
         <p className="max-w-md text-sm text-muted-foreground">
-          Capture data, study the field, or open the controls used by team leads.
+          {lead
+            ? 'Capture data, study the field, or open the controls used by team leads.'
+            : 'Capture data or study the field.'}
         </p>
       </header>
 
-      <div className="relative grid w-full max-w-5xl grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4 landscape:grid-cols-3 landscape:gap-4">
-        {CHOICES.map((c, i) => {
+      <div className={`relative grid w-full grid-cols-1 gap-3 sm:gap-4 landscape:gap-4 ${
+          lead ? 'max-w-5xl sm:grid-cols-3 landscape:grid-cols-3' : 'max-w-3xl sm:grid-cols-2 landscape:grid-cols-2'
+        }`}>
+        {choices.map((c, i) => {
           const Icon = c.icon;
           return (
             <div
