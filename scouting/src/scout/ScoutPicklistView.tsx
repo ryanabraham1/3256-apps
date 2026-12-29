@@ -192,7 +192,7 @@ export default function ScoutPicklistView(): JSX.Element {
       className="flex min-h-dvh flex-col bg-background pb-24 text-foreground md:pb-6"
     >
       <ScoutHeader active="picklist" />
-      <header className="mx-auto w-full max-w-6xl px-safe pt-4 pb-2">
+      <header className="mx-auto w-full px-safe pt-2 pb-2">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h1 className="text-xl font-medium">Picklist</h1>
@@ -216,7 +216,7 @@ export default function ScoutPicklistView(): JSX.Element {
         </div>
       </header>
 
-      <main className="flex flex-1 flex-col gap-5 px-safe pb-safe pt-4 mx-auto w-full max-w-6xl">
+      <main className="flex flex-1 flex-col gap-5 px-safe pb-safe pt-4 mx-auto w-full">
         {!eventLoading && !eventKey ? (
           <p data-testid="scout-picklist-empty" className="text-muted-foreground">
             No active event selected.

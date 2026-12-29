@@ -175,10 +175,8 @@ const rawRoutes: RouteObject[] = [
     path: '/analysis',
     lazy: async () => ({ Component: (await import('../dash/AnalysisScreen')).default }),
   },
-  {
-    path: '/sync',
-    lazy: async () => ({ Component: (await import('../sync/SyncStatusScreen')).default }),
-  },
+  // Sync status is part of My data; keep old links and bookmarks working.
+  { path: '/sync', element: <Navigate to="/my-data" replace /> },
   // Legacy admin entry point folds into Lead Dashboard Settings.
   { path: '/admin', element: <Navigate to="/dashboard?tab=settings" replace /> },
   { path: '*', element: <Navigate to="/" replace /> },

@@ -96,7 +96,7 @@ export function ScoutDeviceCard({
         </div>
       </div>
       <div className="mt-auto flex gap-2">
-        <Link to="/sync" className={ACTION}>
+        <Link to="/my-data" className={ACTION}>
           <ArrowLeftRight aria-hidden="true" /> Transfer
         </Link>
         <Link to="/scout/tutorial" className={ACTION}>

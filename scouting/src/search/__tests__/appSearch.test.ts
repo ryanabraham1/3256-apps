@@ -24,21 +24,28 @@ const ctx: SearchContext = {
 
 describe('appSearch', () => {
   it('sends a team number or nickname to its Analysis profile', () => {
-    expect(appSearch('254', ctx)[0].to).toBe('/analysis?tab=team&team=254');
-    expect(appSearch('cheesy', ctx)[0].to).toBe('/analysis?tab=team&team=254');
+    expect(appSearch('254', ctx, true)[0].to).toBe('/analysis?tab=team&team=254');
+    expect(appSearch('cheesy', ctx, true)[0].to).toBe('/analysis?tab=team&team=254');
   });
   it('sends a match label to its breakdown', () => {
-    expect(appSearch('qm32', ctx)[0].to).toBe('/analysis?tab=match&match=2026test_qm32');
+    expect(appSearch('qm32', ctx, true)[0].to).toBe('/analysis?tab=match&match=2026test_qm32');
   });
   it('finds pages and sections by keyword, with typos', () => {
-    expect(appSearch('base team', ctx)[0].to).toBe('/dashboard?tab=settings#setup-base-team');
-    expect(appSearch('do not pick', ctx)[0].to).toBe('/dashboard?tab=picklist#do-not-pick');
-    expect(appSearch('assignmnts', ctx)[0].to).toBe('/dashboard?tab=settings#assignments');
-    expect(appSearch('impo', null)[0].to).toBe('/dashboard?tab=settings#import-event');
+    expect(appSearch('base team', ctx, true)[0].to).toBe('/dashboard?tab=settings#setup-base-team');
+    expect(appSearch('do not pick', ctx, true)[0].to).toBe('/dashboard?tab=picklist#do-not-pick');
+    expect(appSearch('assignmnts', ctx, true)[0].to).toBe('/dashboard?tab=settings#assignments');
+    expect(appSearch('impo', null, true)[0].to).toBe('/dashboard?tab=settings#import-event');
   });
   it('works without event data and suggests our next match first', () => {
-    expect(appSearch('draft', null)[0].to).toBe('/dashboard?tab=draft');
-    expect(appSuggestions(ctx)[0].to).toBe('/analysis?tab=match&match=2026test_qm32');
+    expect(appSearch('draft', null, true)[0].to).toBe('/dashboard?tab=draft');
+    expect(appSuggestions(ctx, true)[0].to).toBe('/analysis?tab=match&match=2026test_qm32');
+  });
+  it('never sends someone who is not a lead to the lead dashboard', () => {
+    for (const query of ['draft', 'settings', 'picklist', 'assignments', 'strategy']) {
+      expect(appSearch(query, ctx, false).filter((r) => r.to.startsWith('/dashboard'))).toEqual([]);
+    }
+    expect(appSearch('picklist', ctx, false)[0].to).toBe('/scout/picklist');
+    expect(appSuggestions(ctx, false).filter((r) => r.to.startsWith('/dashboard'))).toEqual([]);
   });
   it('gives every page a unique destination', () => {
     expect(new Set(PAGES.map((p) => p.to)).size).toBe(PAGES.length);

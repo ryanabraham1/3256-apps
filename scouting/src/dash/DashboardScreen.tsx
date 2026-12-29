@@ -14,9 +14,8 @@ import {
   Shapes,
 } from 'lucide-react';
 import { BottomTabBar, BOTTOM_BAR_CLEARANCE, type BottomTab } from '@/components/BottomTabBar';
-import { IconTabs } from '@/components/ui/IconTabs';
 import { AccountMenu } from '@/components/AccountMenu';
-import { StationMenu } from '@/components/StationMenu';
+import { StationHeader } from '@/components/StationHeader';
 import { BackLink } from '@/components/ui/BackLink';
 import { useActiveEvent } from '@/dash/useActiveEvent';
 import { useEventLiveSync } from '@/dash/useEventData';
@@ -51,12 +50,12 @@ type Tab = 'strategy' | 'board' | 'scouters' | 'picklist' | 'draft' | 'autoscout
 
 const TABS: readonly (BottomTab<Tab> & { needsEvent: boolean })[] = [
   { id: 'strategy', label: 'Strategy', icon: Presentation, needsEvent: true },
-  { id: 'board', label: "Ryan's Board", icon: Shapes, needsEvent: true },
+  { id: 'board', label: "Ryan's Board", icon: Shapes, needsEvent: true, more: true },
   { id: 'scouters', label: 'Scouters', icon: UserCheck, needsEvent: false },
   { id: 'picklist', label: 'Picklist', icon: ClipboardList, needsEvent: true },
   { id: 'draft', label: 'Draft', icon: Gavel, needsEvent: true },
-  { id: 'autoscout', label: 'Auto-Scout', icon: Bot, needsEvent: true },
-  { id: 'settings', label: 'Settings', icon: Settings, needsEvent: false },
+  { id: 'autoscout', label: 'Auto-Scout', icon: Bot, needsEvent: true, more: true },
+  { id: 'settings', label: 'Settings', icon: Settings, needsEvent: false, more: true },
 ];
 
 const TAB_ALIASES: Record<string, Tab> = {
@@ -161,22 +160,15 @@ function LeadDashboard({ lockDashboard }: { lockDashboard: () => void }): JSX.El
       data-testid="dashboard"
       className={`lead-dashboard lead-tab-${tab} flex min-h-screen min-w-0 flex-col gap-3 overflow-x-clip bg-background px-safe py-safe text-foreground sm:gap-4 ${BOTTOM_BAR_CLEARANCE}`}
     >
-      <header className="flex min-w-0 items-center justify-between gap-3">
-        <StationMenu
-          current="lead"
-          title="Lead dashboard"
-          subtitle={eventKey ?? undefined}
-          avatar={<LayoutDashboard aria-hidden="true" />}
-        />
-        <AccountMenu />
-      </header>
-
-      <IconTabs<Tab>
-        ariaLabel="Lead Dashboard sections"
-        value={tab}
-        onChange={selectTab}
+      <StationHeader<Tab>
+        current="lead"
+        title="Lead dashboard"
+        subtitle={eventKey ?? undefined}
+        avatar={<LayoutDashboard aria-hidden="true" />}
+        tabsLabel="Lead Dashboard sections"
+        tab={tab}
+        onTab={selectTab}
         tabs={TABS.map(({ id, label, icon: Icon }) => ({ value: id, label, icon: <Icon /> }))}
-        className="hidden md:grid"
       />
 
       {!authoritative && eventKey && (!verifying || slowVerify) ? (

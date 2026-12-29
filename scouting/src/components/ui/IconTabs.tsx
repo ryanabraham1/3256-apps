@@ -10,7 +10,8 @@ export interface IconTab<T extends string> {
 
 export interface IconTabsProps<T extends string> {
   tabs: IconTab<T>[];
-  value: T;
+  /** null when none of the tabs is the current page. */
+  value: T | null;
   onChange: (value: T) => void;
   ariaLabel?: string;
   className?: string;
@@ -58,7 +59,7 @@ export function IconTabs<T extends string>({
         className,
       )}
     >
-      {tabs.map((tab) => {
+      {tabs.map((tab, index) => {
         const selected = tab.value === value;
         return (
           <button
@@ -66,7 +67,7 @@ export function IconTabs<T extends string>({
             type="button"
             role="tab"
             aria-selected={selected}
-            tabIndex={selected ? 0 : -1}
+            tabIndex={selected || (value === null && index === 0) ? 0 : -1}
             disabled={tab.disabled}
             onClick={() => onChange(tab.value)}
             onKeyDown={(event) => onKeyDown(event, tab.value)}

@@ -27,6 +27,15 @@ afterEach(() => { live.dispose(); vi.useRealTimers(); });
 function broadcast(event: string, payload: unknown): void { handlers.get(`broadcast:${event}`)!({ payload }); }
 
 describe('board collaboration', () => {
+  it('shows people under their 3256 Tools name', () => {
+    live.dispose();
+    localStorage.setItem('tools_sign_in', JSON.stringify({ name: 'Ada Lovelace', lead: true }));
+    live = new BoardLive(e, 'fixture');
+    live.start();
+    expect(live.name).toBe('Ada Lovelace');
+    expect(channel.track).toHaveBeenLastCalledWith({ name: 'Ada Lovelace', color: live.color });
+    localStorage.clear();
+  });
   it('follows a peer at the same page center and stops on local pan', () => {
     broadcast('view', { c: 'peer', x: 20, y: 40, z: 2, w: 600, h: 400 });
     live.follow('peer');

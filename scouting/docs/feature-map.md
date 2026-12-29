@@ -21,10 +21,14 @@ the same PR.
 - A crashed screen shows `data-testid="route-error"`, heading "Something went wrong", with
   "Reload" and "Go home". Seeing this is always a failure.
 - A lazy route that is still loading shows `role="status"` "Loading scouting tools…".
-- Redirects: unknown paths → `/`; `/pit` → `/scout?mode=pit`; `/admin` → `/dashboard?tab=settings`.
+- Redirects: unknown paths → `/`; `/pit` → `/scout?mode=pit`; `/admin` → `/dashboard?tab=settings`;
+  `/sync` → `/my-data`.
+- Scout, Analysis and the Lead Dashboard share one header, `station-header`
+  (`src/components/StationHeader.tsx`); change its spacing there, never per station.
+- Account menu (top right, `account-menu-trigger`): `nav-my-data` "My data & sync" and `sign-out`.
 - Station menu (`src/components/StationMenu.tsx`): trigger `station-menu-trigger`
   (aria "Open menu") opens `station-sheet` with `station-scout`, `station-analysis`,
-  `station-lead`. At `md`+ there is also a `station-switch` nav (aria "Stations").
+  `station-lead` (leads only, like Home's `home-go-dashboard` and search results). At `md`+ there is also a `station-switch` nav (aria "Stations").
   Search is `app-search-trigger` (aria "Search", Cmd/Ctrl+K).
 - Tabs: on phones a fixed bottom nav with `data-testid="<prefix>-<id>"` and
   `aria-current="page"`; at `md`+ a `role="tablist"` instead, **without those test ids**, so
@@ -41,10 +45,9 @@ the same PR.
 | `/scout?edit=<reportId>` | Reopen a report | My data → edit | capture flow on that report |
 | `/scout/tutorial` | Practice sandbox, no real data | Scout → "Open tutorial" | `tutorial-hub`, h1 "Choose what to practice"; `tutorial-hub-match`, `tutorial-hub-pit` |
 | `/scout/picklist` | Read-only picklist | Scout → Picklist | `scout-picklist`, h1 "Picklist"; no event: `scout-picklist-empty` |
-| `/my-data` | This scout's reports | Scout → My data | `my-data`, h1 "My data"; empty: `my-data-empty` |
+| `/my-data` | This scout's reports, sync status, QR transfer, server coverage | account menu → My data & sync, or the header's `connection-pill` | `my-data`, h1 "My data", `sync-panel`, `sync-status-now`; empty: `my-data-empty` |
 | `/qr/send` | Send reports by QR | Scout → Matches → Transfer & backup | h1 "Transfer by QR"; `qr-send-empty` or `qr-frame` |
 | `/qr/receive` | Receive reports by QR (needs a camera) | same | h1 "Transfer by QR"; no scouter: `qr-receive-needs-scouter` |
-| `/sync` | Sync status | scout header pill, or desktop tab "Sync & transfer" | `sync-status`, h1 "Sync status", `sync-status-now` |
 | `/analysis` | Analysis (no lock) | Home → Analysis | `analysis`; no event: `analysis-no-event` |
 | `/dashboard` | Lead Dashboard | Home → Lead Dashboard | not a lead: `lead-dashboard-lock`, h1 "Leads only", "Sign in again"; lead: `dashboard` |
 
@@ -68,8 +71,9 @@ Phone test ids are `analysis-tab-<id>`.
 
 The dashboard opens only for scouting leads: people an admin ticked **Scouting lead** for in
 3256 Tools (Settings → People). The flag arrives with the device's sign-in
-(`localStorage['tools_sign_in'].lead`). The station menu's "Sign out" signs the device out.
-Phone tab test ids are `dashboard-tab-<id>`.
+(`localStorage['tools_sign_in'].lead`). The account menu's "Sign out" signs the device out.
+Phone tab test ids are `dashboard-tab-<id>`; `board`, `autoscout` and `settings` are in the
+sheet behind `dashboard-tab-more`.
 
 | `?tab=` | Label | Needs an event | Root test id |
 | --- | --- | --- | --- |

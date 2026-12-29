@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Users, Swords, LayoutGrid } from 'lucide-react';
 import { router } from '@/routes/router';
 import { cn } from '@/lib/utils';
+import { useToolsAccess } from '@/auth/toolsSignIn';
 import { useActiveEvent } from '@/dash/useActiveEvent';
 import { useEventMatches, useEventTeams } from '@/dash/useEventData';
 import { getStoredBaseTeam } from '@/dash/baseTeamStore';
@@ -31,8 +32,9 @@ export default function SearchPalette({ onClose }: { onClose: () => void }): JSX
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const ctx = useSearchContext();
+  const lead = useToolsAccess()?.lead === true;
   const inputRef = useRef<HTMLInputElement>(null);
-  const results = useMemo(() => (query.trim() ? appSearch(query, ctx) : appSuggestions(ctx)), [query, ctx]);
+  const results = useMemo(() => (query.trim() ? appSearch(query, ctx, lead) : appSuggestions(ctx, lead)), [query, ctx, lead]);
   useEffect(() => setActive(0), [query]);
   useEffect(() => inputRef.current?.focus(), []);
 

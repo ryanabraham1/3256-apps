@@ -57,17 +57,26 @@ describe('DashboardScreen', () => {
     expect(screen.getByTestId('view-strategy')).toBeInTheDocument();
   });
 
-  it('shows only the requested lead sections', () => {
+  it('keeps four sections in the phone bar and the rest under More', async () => {
     renderDashboard();
     expect(Array.from(screen.getByTestId('dashboard-bottom-nav').querySelectorAll('button')).map((tab) => tab.textContent?.trim())).toEqual([
       'Strategy',
-      "Ryan's Board",
       'Scouters',
       'Picklist',
       'Draft',
+      'More',
+    ]);
+    fireEvent.click(screen.getByTestId('dashboard-tab-more'));
+    const sheet = screen.getByTestId('dashboard-bottom-nav-more');
+    expect([...sheet.querySelectorAll('li')].map((tab) => tab.textContent?.trim())).toEqual([
+      "Ryan's Board",
       'Auto-Scout',
       'Settings',
     ]);
+    fireEvent.click(screen.getByTestId('dashboard-tab-settings'));
+    expect(await screen.findByTestId('settings-tab')).toBeInTheDocument();
+    expect(screen.queryByTestId('dashboard-bottom-nav-more')).toBeNull();
+    expect(screen.getByTestId('dashboard-tab-more')).toHaveAttribute('aria-current', 'page');
   });
 
   it('keeps old Setup links working as Settings', async () => {

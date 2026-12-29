@@ -770,7 +770,7 @@ export default function ScoutHome() {
         </header>
         <main className="flex flex-1 flex-col gap-5 px-safe pb-safe pt-4">
           <div className="flex items-center rounded-xl border border-border bg-card/40 py-1 pl-3 pr-1.5">
-            <SyncIndicator className="min-w-0 flex-1 flex-nowrap" detailsHref="/sync" compact />
+            <SyncIndicator className="min-w-0 flex-1 flex-nowrap" detailsHref="/my-data" compact />
           </div>
 
           {activeEventLoading ? (
@@ -892,7 +892,7 @@ export default function ScoutHome() {
 
   // Home and pit get the wide two-column desktop layout; the Matches tab keeps
   // its single reading column. Phones are max-w-2xl either way.
-  const pageWidth = view === 'matches' ? 'max-w-2xl' : 'max-w-2xl md:max-w-6xl';
+  const pageWidth = view === 'matches' ? 'max-w-2xl' : 'max-w-2xl md:max-w-none';
   const draftsSection =
     drafts.length > 0 ? (
       <section>
@@ -1133,7 +1133,7 @@ export default function ScoutHome() {
           <>
             <h1 className="text-xl font-medium">Matches</h1>
             <div className="flex items-center gap-1 rounded-xl border border-border bg-card/40 py-1 pl-3 pr-1.5">
-              <SyncIndicator className="min-w-0 flex-1 flex-nowrap" detailsHref="/sync" compact />
+              <SyncIndicator className="min-w-0 flex-1 flex-nowrap" detailsHref="/my-data" compact />
               <OfflineReadyBadge
                 eventKey={activeEvent ?? eventKey ?? null}
                 scoutId={scoutId || undefined}

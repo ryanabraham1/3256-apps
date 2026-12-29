@@ -83,7 +83,7 @@ export function ScoutStatusCard({
       </Link>
 
       {deadLetters > 0 ? (
-        <Link to="/sync" data-testid="scout-sync-failed" className={ROW}>
+        <Link to="/my-data" data-testid="scout-sync-failed" className={ROW}>
           <span className={cn(ICON, 'text-warning')}>
             <TriangleAlert aria-hidden="true" />
           </span>
@@ -102,7 +102,7 @@ export function ScoutStatusCard({
           <span className={ICON}>
             <CloudUpload aria-hidden="true" />
           </span>
-          <Link to="/sync" className="min-w-0 flex-1">
+          <Link to="/my-data" className="min-w-0 flex-1">
             <span className="block text-sm">
               {queued} {queued === 1 ? 'report' : 'reports'} waiting
             </span>
@@ -119,7 +119,7 @@ export function ScoutStatusCard({
           </Link>
         </div>
       ) : deadLetters === 0 ? (
-        <Link to="/sync" data-testid="scout-sync-clear" className={ROW}>
+        <Link to="/my-data" data-testid="scout-sync-clear" className={ROW}>
           <span className={cn(ICON, 'text-success')}>
             <CircleCheck aria-hidden="true" />
           </span>

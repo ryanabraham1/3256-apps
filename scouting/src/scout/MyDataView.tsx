@@ -1,4 +1,6 @@
-// src/scout/MyDataView.tsx — active-event "My Data" for the selected scouter.
+// src/scout/MyDataView.tsx — "My data": the selected scouter's reports for the active
+// event, plus this device's sync status and QR transfer (src/sync/SyncPanel.tsx).
+// Opened from the account menu.
 // Reads this device's local reports, matching by normalized scouter name so a
 // reconciled scout-row id does not hide that scouter's earlier captures, after
 // pulling the scouter's reports saved from other devices into the local store.
@@ -13,6 +15,7 @@ import { listReports } from "@/db/localStore";
 import { pullScoutReports } from "@/sync/pullReports";
 import type { LocalMatchReport } from "@/db/types";
 import { ScoutHeader } from '@/scout/ScoutHeader';
+import { ServerCoverage, SyncPanel } from '@/sync/SyncPanel';
 import { ScoutBottomNav } from "@/scout/ScoutBottomNav";
 import {
   normalizeScouterName,
@@ -114,12 +117,12 @@ export default function MyDataView(): JSX.Element {
       data-testid="my-data"
       className="flex min-h-dvh flex-col bg-background pb-24 text-foreground md:pb-6"
     >
-      <ScoutHeader active="my-data" />
-      <header className="mx-auto w-full max-w-6xl px-safe pt-4 pb-2">
+      <ScoutHeader active={null} />
+      <header className="mx-auto w-full px-safe pt-2 pb-2">
         <h1 className="text-xl font-medium">My data</h1>
       </header>
 
-      <main className="flex flex-1 flex-col gap-3 px-safe pb-safe pt-4 mx-auto w-full max-w-6xl">
+      <main className="flex flex-1 flex-col gap-3 px-safe pb-safe pt-2 mx-auto w-full">
         {showUpdated && (
           <div
             data-testid="my-data-updated-toast"
@@ -129,32 +132,13 @@ export default function MyDataView(): JSX.Element {
           </div>
         )}
 
-        <div
-          data-testid="my-data-totals"
-          className="grid grid-cols-3 gap-1 rounded-xl bg-secondary/60 p-3 text-center"
-        >
-          <div>
-            <p className="font-mono text-2xl font-medium tabular-nums">{reports.length}</p>
-            <p className="text-xs text-muted-foreground">Scouted</p>
-          </div>
-          <div>
-            <p className="font-mono text-2xl font-medium tabular-nums">
-              {reports.filter((r) => r.syncState === "dirty" || r.syncState === "pending").length}
-            </p>
-            <p className="text-xs text-muted-foreground">Waiting</p>
-          </div>
-          <div>
-            <p
-              className={`font-mono text-2xl font-medium tabular-nums ${
-                reports.some((r) => r.syncState === "error") ? "text-destructive" : ""
-              }`}
-            >
-              {reports.filter((r) => r.syncState === "error").length}
-            </p>
-            <p className="text-xs text-muted-foreground">Failed</p>
-          </div>
+        {/* Phones: sync status, then reports, then coverage. Desktop: reports on the
+            left, sync and coverage stacked on the right. */}
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[auto_1fr] lg:items-start">
+        <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+          <SyncPanel scouted={reports.length} />
         </div>
-
+        <section aria-label="My reports" className="flex min-w-0 flex-col gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1">
         {loaded && reports.length === 0 && (
           <p data-testid="my-data-empty" className="text-muted-foreground">
             {!activeEvent
@@ -284,8 +268,13 @@ export default function MyDataView(): JSX.Element {
             </li>
           ))}
         </ul>
+        </section>
+        <div className="min-w-0 lg:col-start-2 lg:row-start-2">
+          <ServerCoverage />
+        </div>
+        </div>
       </main>
-      <ScoutBottomNav active="my-data" />
+      <ScoutBottomNav active={null} />
     </div>
   );
 }

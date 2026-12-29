@@ -108,6 +108,7 @@ test('Scenario A: edit + resubmit bumps revision (local + server)', async ({ pag
   await expect(page.getByTestId('sync-queued')).toHaveText('0', { timeout: 30_000 });
 
   // 2. My Data → there's a row with an Edit button.
+  await page.getByTestId('account-menu-trigger').click();
   await page.getByTestId('nav-my-data').click();
   await expect(page.getByTestId('my-data-row').first()).toBeVisible();
 
@@ -227,6 +228,7 @@ test('Scenario C: dead-letter rows expose the edit recovery path', async ({ page
     });
   });
 
+  await page.getByTestId('account-menu-trigger').click();
   await page.getByTestId('nav-my-data').click();
   await expect(page.getByTestId('my-data-needs-sync-e2e-deadletter-1')).toBeVisible();
   await expect(page.getByTestId('my-data-edit-e2e-deadletter-1')).toBeVisible();
@@ -248,6 +250,7 @@ test('Scenario D: offline edit queues then drains', async ({ page }) => {
   await captureBaseline(page);
   await expect(page.getByTestId('sync-queued')).toHaveText('0', { timeout: 30_000 });
 
+  await page.getByTestId('account-menu-trigger').click();
   await page.getByTestId('nav-my-data').click();
   const editTestid = await page
     .locator('[data-testid^="my-data-edit-"]')
