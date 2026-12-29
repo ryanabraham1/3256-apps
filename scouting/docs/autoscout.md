@@ -111,6 +111,8 @@ updated also carry the broadcast score over time and which side the camera was o
   where a robot was last seen. Rolling 2026 fuel is simulated. The replay's **?** button explains this.
 - The viewer and three.js (about 230 KB compressed) are a lazy chunk in `assets/replay3d/`, left out of the
   service worker's precache. A device that opened a replay once keeps the viewer for offline use.
+- The field is FIRST's own CAD, cut down to about 0.5 MB a season (`src/replay3d/models/`, sources and licenses in
+  its `CREDITS.md`). It downloads when a replay opens; without it the viewer draws its simpler field.
 - Robot shapes are a few archetypes plus one row of colors and parts per team, in
   `src/replay3d/ourlooks.js`.
 
@@ -123,6 +125,7 @@ cp <frc-auto-scout>/autoscout/web/static/replay3d/*.{md,ts,txt} src/replay3d/
 for f in <frc-auto-scout>/autoscout/web/static/replay3d/*.js; do
   [ "$(basename "$f")" = three.js ] || cp "$f" src/replay3d/
 done
+cp -r <frc-auto-scout>/autoscout/web/static/replay3d/models src/replay3d/
 ```
 
 Most of it comes from [FRC Vision Scout](https://github.com/jonathannorris/frc-vision-scout) by Jonathan
