@@ -72,6 +72,7 @@ function describeUpdate(e: WorkEvent, item: WorkItem, items: WorkItem[]) {
   if ((a.labels ?? []).join() !== (b.labels ?? []).join()) parts.push("changed the labels");
   if ((a.description ?? "") !== (b.description ?? "")) parts.push("edited the description");
   if ((a.estimate ?? 0) !== (b.estimate ?? 0)) parts.push(b.estimate ? `set the estimate to ${b.estimate}` : "cleared the estimate");
+  if (!parts.length && a.order !== b.order) parts.push("moved it on the board");
   return parts.length ? parts.join(", ") : fallback;
 }
 export function ItemDetail({

@@ -1,21 +1,22 @@
 "use client";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { assignableMember, filterIssues, isBlocked, type WorkData, type WorkFilter, type WorkItem } from "@/lib/work";
+import { assignableMember, byBoardOrder, filterIssues, isBlocked, type WorkData, type WorkFilter, type WorkItem } from "@/lib/work";
 import { Empty, IssueBoard, IssueList } from "./collections";
 import { IssueFilterFields, type FilterKey } from "./filter-fields";
 import { Icon, statusLabel } from "./icons";
 import type { IssueActions } from "./issue-menu";
 import { PropertyPicker } from "./property-picker";
 
+/** An empty `sort` is the layout's own: the order cards were dragged into on the board, priority in the list. */
 export type IssueView = { filter: WorkFilter; layout: "list" | "board"; group: string; sort: string };
-export const DEFAULT_ISSUE_VIEW: IssueView = { filter: {}, layout: "list", group: "status", sort: "priority" };
+export const DEFAULT_ISSUE_VIEW: IssueView = { filter: {}, layout: "list", group: "status", sort: "" };
 
 /** "blocked" is the filter's own value (see filterIssues); the rest are statuses. */
 const STATUS_FILTERS: [string, string][] = [["In progress", "In progress"], ["Todo", "To do"], ["blocked", "Blocked"], ["Backlog", "Backlog"], ["Done", "Done"]];
 const statusCount = (rows: WorkItem[], value: string) =>
   value === "blocked" ? rows.filter(isBlocked).length
       : rows.filter((i) => (i.data.status || "Backlog").toLowerCase() === value.toLowerCase()).length;
-const SORTS: Record<string, string> = { priority: "Priority", created: "Newest", due: "Due date", title: "Title" };
+const SORTS: Record<string, string> = { manual: "Manual", priority: "Priority", created: "Newest", due: "Due date", title: "Title" };
 const GROUPS: Record<string, string> = { status: "Status", project: "Project", none: "None" };
 const BULK_STATUSES = ["Backlog", "Todo", "In progress", "In review", "Done", "Canceled"];
 
@@ -63,17 +64,20 @@ export function IssueBrowser({
   const viewId = useId();
   const [selected, setSelected] = useState<string[]>([]);
   const readOnly = !!actions.disabled;
+  const sort = view.sort || (view.layout === "board" ? "manual" : "priority");
   const filter: WorkFilter = { ...scope, ...view.filter };
   const within = (list: WorkItem[]) => (only ? list.filter(only) : list);
   const statusBase = within(filterIssues(items, { ...filter, status: undefined }));
   const issues = within(filterIssues(items, filter)).sort((a, b) =>
-    view.sort === "priority"
-      ? (a.data.priority || 5) - (b.data.priority || 5)
-      : view.sort === "due"
-        ? (a.data.due || "9999").localeCompare(b.data.due || "9999")
-        : view.sort === "title"
-          ? a.title.localeCompare(b.title)
-          : b.created_at.localeCompare(a.created_at),
+    sort === "manual"
+      ? byBoardOrder(a, b)
+      : sort === "priority"
+        ? (a.data.priority || 5) - (b.data.priority || 5)
+        : sort === "due"
+          ? (a.data.due || "9999").localeCompare(b.data.due || "9999")
+          : sort === "title"
+            ? a.title.localeCompare(b.title)
+            : b.created_at.localeCompare(a.created_at),
   );
   const activeCount = Object.entries(filter).filter(([k, v]) => v && k !== "query" && !hide.includes(k as FilterKey)).length + extraActive;
   const filtersActive = activeCount > 0 || !!filter.query;
@@ -155,7 +159,7 @@ export function IssueBrowser({
           <Icon name="settings" size={15} /> View
         </button>
         <div id={viewId} className="work-toolbar-right work-issue-view-controls" data-open={viewOpen}>
-          <PropertyPicker label="Sort by" value={view.sort} onChange={(sort) => onView({ sort })} icon={<Icon name="filter" size={14} />} display={<>Sort: {SORTS[view.sort]}</>} options={Object.entries(SORTS).map(([value, label]) => ({ value, label }))} />
+          <PropertyPicker label="Sort by" value={sort} onChange={(sort) => onView({ sort })} icon={<Icon name="filter" size={14} />} display={<>Sort: {SORTS[sort]}</>} options={Object.entries(SORTS).map(([value, label]) => ({ value, label }))} />
           {view.layout === "list" && (
             <PropertyPicker label="Group by" value={view.group} onChange={(group) => onView({ group })} display={<>Group: {GROUPS[view.group] ?? "Status"}</>} options={Object.entries(GROUPS).filter(([value]) => value !== "project" || !hide.includes("project")).map(([value, label]) => ({ value, label: value === "none" ? "No grouping" : label }))} />
           )}
@@ -223,7 +227,7 @@ export function IssueBrowser({
           onCreate={readOnly || filtersActive || !embedded ? undefined : () => create()}
         />
       ) : view.layout === "board" ? (
-        <IssueBoard rows={issues} items={items} issueActions={actions} onCreate={create} />
+        <IssueBoard rows={issues} items={items} ordered={sort === "manual"} issueActions={actions} onCreate={create} />
       ) : (
         <IssueList
           rows={issues}

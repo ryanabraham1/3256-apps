@@ -4,6 +4,7 @@ import {
   dateLabel,
   done,
   issueCode,
+  orderBetween,
   PRIORITIES,
   progress,
   STATUSES,
@@ -14,6 +15,7 @@ import {
   type WorkKind,
   assignableMember,
 } from "@/lib/work";
+import { useBoardDrag } from "./board-drag";
 import { useIssueMenu, type IssueActions } from "./issue-menu";
 import { MultiPicker, PropertyPicker } from "./property-picker";
 import { useItemMenuShow } from "./item-menu";
@@ -315,11 +317,14 @@ export function IssueList({
 export function IssueBoard({
   rows,
   items,
+  ordered,
   onCreate,
   issueActions,
 }: {
   rows: WorkItem[];
   items: WorkItem[];
+  /** Cards stay where they're dropped. Under any other sort, dragging only changes the status. */
+  ordered: boolean;
   onCreate: (preset: WorkData) => void;
   issueActions: IssueActions;
 }) {
@@ -327,25 +332,39 @@ export function IssueBoard({
   const issueMenu = useIssueMenu(items, issueActions);
   const readOnly = !!issueActions.disabled;
   const statuses = uniqueStatuses(["Backlog", "Todo", "In progress", "In review", "Done", ...rows.map(i => i.data.status ?? "Backlog")]);
+  const column = (status: string) => rows.filter((i) => (i.data.status ?? "Backlog").toLowerCase() === status.toLowerCase());
+  const { dragging, board } = useBoardDrag({
+    disabled: readOnly,
+    onHold: (id, e) => {
+      const item = rows.find((i) => i.id === id);
+      if (item) issueMenu.show(item, e);
+    },
+    onDrop: (id, { status, before }) => {
+      const item = rows.find((i) => i.id === id);
+      if (!item) return;
+      const now = column(status);
+      const others = now.filter((i) => i.id !== id);
+      const found = others.findIndex((i) => i.id === before);
+      const at = found < 0 ? others.length : found;
+      const stays = now.includes(item);
+      if (stays && (!ordered || now.indexOf(item) === at)) return;
+      const order = ordered ? orderBetween(others[at - 1], others[at]) : undefined;
+      issueActions.onPatch(item, { ...(stays ? {} : { status }), ...(order === undefined ? {} : { order }) });
+    },
+  });
   return (
-    <div className="work-board">
+    <div className="work-board" data-dragging={!!dragging} {...board}>
       {issueMenu.element}
       {statuses.map((status) => {
-        const list = rows.filter(
-          (i) => (i.data.status ?? "Backlog").toLowerCase() === status.toLowerCase(),
-        );
+        const list = column(status);
+        const target = dragging?.target?.status === status ? dragging.target : null;
+        const last = list.findLast((i) => i.id !== dragging?.id);
         return (
           <section
             className="work-board-column"
             key={status}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const item = rows.find(
-                (i) => i.id === e.dataTransfer.getData("text/plain"),
-              );
-              if (item && !readOnly && (item.data.status ?? "Backlog").toLowerCase() !== status.toLowerCase()) issueActions.onPatch(item, { status });
-            }}
+            data-column={status}
+            data-over={!!target}
           >
             <div className="work-group-heading">
               <StatusIcon status={status} />
@@ -366,10 +385,10 @@ export function IssueBoard({
                 <button
                   className="work-issue-card"
                   key={item.id}
-                  draggable={!readOnly}
-                  onDragStart={(e) =>
-                    e.dataTransfer.setData("text/plain", item.id)
-                  }
+                  data-card={item.id}
+                  data-movable={!readOnly}
+                  data-lifted={dragging?.id === item.id}
+                  data-drop={!ordered || !target ? undefined : target.before === item.id ? "above" : !target.before && item === last ? "below" : undefined}
                   onClick={() => issueActions.onOpen(item)}
                   onContextMenu={(e) => issueMenu.show(item, e)}
                 >
