@@ -240,3 +240,63 @@ test("Work: a half-finished edit saves nothing, and a teammate's edit isn't undo
     await browser.close();
   }
 });
+
+test("Work board: dragging a card reorders it, changes its status, and Esc cancels", async () => {
+  const { baseUrl } = e2eEnv();
+  const db = localDb();
+  const { data: rows } = await db.from("work_items").insert([
+    { kind: "issue", title: "E2E drag first", data: { status: "In review", priority: 1 } },
+    { kind: "issue", title: "E2E drag second", data: { status: "In review", priority: 2 } },
+  ]).select("id,title");
+  const id = rows.find((r) => r.title === "E2E drag first").id;
+  const browser = await chromium.launch({ executablePath: process.env.BROWSER_CHECK_CHROMIUM || undefined });
+  try {
+    const context = await browser.newContext({ viewport: { width: 1600, height: 916 } });
+    await context.addCookies(await testUserCookies());
+    const page = await context.newPage();
+    const column = (name) => page.locator("section", { has: page.getByRole("heading", { name, exact: true }) });
+    const card = (title) => page.getByRole("button", { name: new RegExp(title) });
+    const titles = async () => (await column("In review").getByRole("heading", { name: /^E2E drag/ }).allTextContents()).map((t) => t.replace("E2E drag ", ""));
+    const openBoard = async () => {
+      await page.goto(`${baseUrl}/work/issues`);
+      await page.getByRole("button", { name: "Board layout" }).click();
+      await card("E2E drag first").waitFor();
+    };
+    /** Picks the first card up and holds it over a point. */
+    const dragTo = async (x, y) => {
+      const from = await card("E2E drag first").boundingBox();
+      await page.mouse.move(from.x + 40, from.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(x, y, { steps: 12 });
+    };
+    const drop = async () => {
+      const saved = page.waitForResponse("**/api/work/save");
+      await page.mouse.up();
+      assert.equal((await (await saved).json()).ok, true);
+    };
+
+    await openBoard();
+    assert.deepEqual(await titles(), ["first", "second"]);
+    const second = await card("E2E drag second").boundingBox();
+    await dragTo(second.x + 40, second.y + second.height - 4);
+    await page.screenshot({ path: shotPath("work-board-dragging") });
+    await drop();
+    await openBoard();
+    assert.deepEqual(await titles(), ["second", "first"], "the new order is still there after a reload");
+
+    const done = await column("Done").boundingBox();
+    await dragTo(done.x + 40, done.y + 80);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    assert.deepEqual(await titles(), ["second", "first"]);
+
+    await dragTo(done.x + 40, done.y + 80);
+    await drop();
+    await column("Done").getByRole("heading", { name: "E2E drag first" }).waitFor();
+    assert.equal((await db.from("work_items").select("data").eq("id", id).single()).data.data.status, "Done");
+    assert.equal(new URL(page.url()).pathname, "/work/issues", "dropping a card doesn't open it");
+  } finally {
+    await browser.close();
+    await db.from("work_items").delete().in("id", rows.map((r) => r.id));
+  }
+});

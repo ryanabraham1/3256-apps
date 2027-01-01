@@ -2,11 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   applyTemplate,
+  byBoardOrder,
   dateLabel,
   validateWorkInput,
   filterIssues,
   isBlocked,
   issueCode,
+  orderBetween,
   progress,
 } from "../lib/work.ts";
 const team = "11111111-1111-4111-8111-111111111111";
@@ -430,4 +432,22 @@ test("a new task whose answer is lost is found again instead of being added twic
   server.lose = "unsaved";
   assert.match((await server.save([create])).error, /Check whether this was added/);
   assert.deepEqual([server.sent, server.rows.length], [2, 2]);
+});
+
+test("a card dropped on the board lands between its neighbors without moving any other card", () => {
+  const card = (id, number, data) => issue(id, data, { number });
+  // Nobody has dragged these: priority first, then newest.
+  const cards = [card("none", 9, {}), card("low", 4, { priority: 4 }), card("old", 1, { priority: 2 }), card("new", 3, { priority: 2 })];
+  const ids = (list) => [...list].sort(byBoardOrder).map((i) => i.id);
+  assert.deepEqual(ids(cards), ["new", "old", "low", "none"]);
+
+  const [none, low, old, fresh] = cards;
+  const placed = (above, below) => [card("none", 9, { order: orderBetween(above, below) }), low, old, fresh];
+  assert.deepEqual(ids(placed(fresh, old)), ["new", "none", "old", "low"]);
+  assert.deepEqual(ids(placed(undefined, fresh)), ["none", "new", "old", "low"]);
+  assert.deepEqual(ids([{ ...fresh, data: { priority: 2, order: orderBetween(none) } }, low, old, none]), ["old", "low", "none", "new"]);
+  assert.equal(orderBetween(), undefined);
+
+  assert.deepEqual(validateWorkInput("issue", "Move", { order: -1.5 }).data, { order: -1.5 });
+  for (const order of ["1", Infinity, 1e13]) assert.throws(() => validateWorkInput("issue", "Move", { order }), /Invalid order/);
 });

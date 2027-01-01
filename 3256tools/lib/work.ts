@@ -59,6 +59,8 @@ export type WorkData = {
   /** The robot issue (a pit_problems row) this task fixes. */
   problem?: string;
   priority?: number;
+  /** Where the task was dropped on the board. Missing until someone drags it (see boardOrder). */
+  order?: number;
   team?: string;
   assignee?: string;
   project?: string;
@@ -224,6 +226,22 @@ export function filterIssues(items: WorkItem[], filter: WorkFilter) {
       (!filter.priority || String(i.data.priority ?? 0) === filter.priority),
   );
 }
+/**
+ * A task's place in its board column, lowest first. Tasks nobody has dragged go by priority, then newest,
+ * on the same scale, so dropping a card between two others only has to save that one card.
+ */
+export function boardOrder(item: WorkItem) {
+  return item.data.order ?? (item.data.priority || 5) * 1e6 - item.number;
+}
+export function byBoardOrder(a: WorkItem, b: WorkItem) {
+  return boardOrder(a) - boardOrder(b) || b.number - a.number;
+}
+/** The order that puts a card between two neighbors; undefined in an empty column, where any place is the same. */
+export function orderBetween(above?: WorkItem, below?: WorkItem) {
+  if (above && below) return (boardOrder(above) + boardOrder(below)) / 2;
+  if (above) return boardOrder(above) + 1;
+  return below ? boardOrder(below) - 1 : undefined;
+}
 export function progress(items: WorkItem[]) {
   return items.length
     ? Math.round((100 * items.filter(done).length) / items.length)
@@ -338,6 +356,11 @@ export function validateWorkInput(
         throw new Error(`Invalid ${k}.`);
       data[k] = d[k];
     }
+  if (d.order !== undefined) {
+    if (typeof d.order !== "number" || !Number.isFinite(d.order) || Math.abs(d.order) > 1e12)
+      throw new Error("Invalid order.");
+    data.order = d.order;
+  }
   for (const k of ["due", "start"])
     if (d[k] !== undefined) {
       if (

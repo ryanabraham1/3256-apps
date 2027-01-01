@@ -65,6 +65,8 @@ computer.
 - Work edits (`work-project.test.mjs`): with saves answered by the test, a due date isn't saved until
   its year is typed, picking the same project again saves nothing, a teammate's description that arrives
   while the editor is open survives leaving it untouched, and a saved view keeps its filters.
+  On the board, a card dragged below another stays there after a reload, one dragged to another
+  column takes that status, and Esc puts it back.
 
 - Mayhem sign-in (`mayhem-sign-in.test.mjs`): the test user approves `/connect/mayhem`, the browser
   lands on a loopback listener the test runs (standing in for Mayhem's), and the code plus PKCE

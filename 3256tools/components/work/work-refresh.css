@@ -234,6 +234,18 @@
 .work-shell .work-issue-card:hover { border-color: color-mix(in srgb, var(--purple) 40%, var(--line)); box-shadow: var(--shadow-md); background: var(--surface); }
 .work-shell .work-issue-card h3 { font-size: 15px; font-weight: 600; line-height: 1.45; margin: 8px 0 14px; }
 .work-card-foot { font-size: 13px; }
+/* Dragging (board-drag.ts): the card follows the pointer, its old place fades, and a line shows where it lands. */
+.work-shell .work-board[data-dragging="true"] { scroll-snap-type: none; cursor: grabbing; }
+.work-shell .work-board-column { border-radius: 10px; transition: background-color .12s, box-shadow .12s; }
+.work-shell .work-board-column[data-over="true"] { background: var(--purple-soft); box-shadow: 0 0 0 4px var(--purple-soft); }
+.work-shell .work-issue-card { position: relative; }
+.work-shell .work-issue-card[data-movable="true"] { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.work-shell .work-board[data-dragging="true"] .work-issue-card { cursor: grabbing; }
+.work-shell .work-issue-card[data-lifted="true"] { opacity: .35; animation: none; }
+.work-shell .work-issue-card[data-drop]::after { content: ""; position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--purple); }
+.work-shell .work-issue-card[data-drop="above"]::after { top: -7px; }
+.work-shell .work-issue-card[data-drop="below"]::after { bottom: -7px; }
+.work-shell .work-issue-card.work-card-ghost { position: fixed; inset: auto; margin: 0; box-sizing: border-box; color: inherit; overflow: hidden; pointer-events: none; cursor: grabbing; animation: none; box-shadow: var(--shadow-md); border-color: var(--purple); }
 
 /* ---- Project cards & pages ---- */
 .work-shell .work-collection { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 20px; padding: 4px 32px 32px; background: var(--paper); }
