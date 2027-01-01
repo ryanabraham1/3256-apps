@@ -351,12 +351,21 @@ input[type="checkbox"] { width: 20px; height: 20px; }
 .app-tab:has(> .link-pending[data-on]) { background: var(--surface) !important; color: var(--ink) !important; }
 .tool-tab:has(> .link-pending[data-on]), .tabbar-item:has(> .link-pending[data-on]) { background: var(--purple-soft) !important; color: var(--purple-dark) !important; }
 nav:has(.link-pending[data-on]) :is(.app-tab, .tool-tab, .tabbar-item)[aria-current]:not(:has(> .link-pending[data-on])) { background: transparent !important; color: var(--muted) !important; box-shadow: none !important; }
+/* The highlight that slides between tabs (sliding-pill.tsx). Once it's placed, the tabs stop drawing their own. */
+.pill-nav { position: relative; }
+.pill-nav > a { position: relative; transition: color 200ms; }
+.sliding-pill { display: none; position: absolute; left: 0; border-radius: 9px; pointer-events: none; }
+.pill-nav[data-pill] > .sliding-pill { display: block; }
+.sliding-pill[data-slide] { transition: transform 320ms cubic-bezier(0.3, 1.2, 0.5, 1), width 320ms cubic-bezier(0.3, 1.2, 0.5, 1); }
+.app-pill { top: 4px; bottom: 4px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.tool-pill { top: 0; bottom: 0; background: var(--purple-soft); }
+nav.pill-nav[data-pill] > :is(.app-tab, .tool-tab):is(.app-tab, .tool-tab):not(#_) { background: transparent !important; box-shadow: none !important; }
 main { transition: opacity 150ms ease-out; }
 body:has(.link-pending[data-on]) main { opacity: 0.55; transition-delay: 120ms; }
 
 @media (prefers-reduced-motion: reduce) {
   .sheet-enter, .fade-in { animation: none; }
-  .btn, .tile, main { transition: none; }
+  .btn, .tile, main, .pill-nav > a, .sliding-pill[data-slide] { transition: none; }
 }
 
 @keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }

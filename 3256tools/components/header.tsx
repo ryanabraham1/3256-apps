@@ -7,6 +7,7 @@ import { useCompMode } from "./comp-mode";
 import { Sheet } from "./sheet";
 import { ThemeToggle } from "./theme-toggle";
 import { WORK_COMMAND_EVENT, WORK_NAV_EVENT, WORK_NAV_STATE_EVENT } from "@/lib/work-events";
+import { SlidingPill } from "./sliding-pill";
 
 /** `short` is the label in the phone tab bar when `label` is too long for it. */
 type NavItem = { href: string; label: string; short?: string; accessibleLabel?: string; icon: React.ReactNode };
@@ -360,7 +361,8 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
               <span className="text-[17px] font-bold tracking-tight hidden max-sm:inline min-[1150px]:inline">Tools</span>
             </Link>
             {/* App switcher: batteries ↔ fab stock */}
-            <nav className="col-span-full row-start-2 flex sm:inline-flex gap-0.5 sm:gap-1 rounded-xl p-1 sm:overflow-x-auto min-w-0" style={{ background: "var(--neutral-soft)" }} aria-label="App">
+            <nav className="pill-nav col-span-full row-start-2 flex sm:inline-flex gap-0.5 sm:gap-1 rounded-xl p-1 sm:overflow-x-auto min-w-0" style={{ background: "var(--neutral-soft)" }} aria-label="App">
+              <SlidingPill id="app" className="app-pill" />
               {(
                 [
                   ["/battery", "Batteries", "Batteries", batteryApp],
@@ -484,7 +486,8 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
           </div>
 
           {/* Tool tabs: after the right-hand controls in the DOM so Tab follows the rows top to bottom (order-last puts them on their own row). */}
-          {NAV.length > 0 && <nav className="hidden context:flex order-last basis-full items-center gap-1" aria-label="Primary" data-tour="tabs">
+          {NAV.length > 0 && <nav className="pill-nav hidden context:flex order-last basis-full items-center gap-1" aria-label="Primary" data-tour="tabs">
+            <SlidingPill key={NAV[0].href} id={NAV[0].href} className="tool-pill" />
             {NAV.map((n) => {
               const active = isActive(n.href, pathname);
               return (
