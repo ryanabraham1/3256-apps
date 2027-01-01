@@ -254,6 +254,11 @@ test("Work board: dragging a card reorders it, changes its status, and Esc cance
     const context = await browser.newContext({ viewport: { width: 1600, height: 916 } });
     await context.addCookies(await testUserCookies());
     const page = await context.newPage();
+    // Saves are real here. `next start -H 127.0.0.1` calls itself localhost, so the route's same-origin check needs that name.
+    await page.route("**/api/work/save", async (route) => {
+      const response = await route.fetch({ headers: { ...route.request().headers(), origin: baseUrl.replace("127.0.0.1", "localhost") } });
+      return route.fulfill({ response });
+    });
     const column = (name) => page.locator("section", { has: page.getByRole("heading", { name, exact: true }) });
     const card = (title) => page.getByRole("button", { name: new RegExp(title) });
     const titles = async () => (await column("In review").getByRole("heading", { name: /^E2E drag/ }).allTextContents()).map((t) => t.replace("E2E drag ", ""));
@@ -272,7 +277,8 @@ test("Work board: dragging a card reorders it, changes its status, and Esc cance
     const drop = async () => {
       const saved = page.waitForResponse("**/api/work/save");
       await page.mouse.up();
-      assert.equal((await (await saved).json()).ok, true);
+      const reply = await (await saved).json();
+      assert.equal(reply.ok, true, reply.error);
     };
 
     await openBoard();
