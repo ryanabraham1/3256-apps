@@ -45,7 +45,7 @@ export function useIssueMenu(items: WorkItem[], actions: IssueActions) {
     if (menu) ref.current?.querySelector<HTMLElement>("input, button:not(:disabled)")?.focus();
   }, [menu, panel]);
 
-  function show(issue: WorkItem, e: MouseEvent<HTMLElement>) {
+  function show(issue: WorkItem, e: Pick<MouseEvent<HTMLElement>, "clientX" | "clientY" | "preventDefault" | "stopPropagation">) {
     e.preventDefault();
     e.stopPropagation();
     setPanel("main");
