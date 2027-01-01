@@ -7,15 +7,14 @@ const CHANGE_EVENT = "tools-theme-change";
 
 function applyTheme(theme: "light" | "dark") {
   document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0f1115" : "#f5f6f8");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0f1115" : "#f3f2f8");
 }
 
 function subscribe(onChange: () => void) {
-  const media = window.matchMedia("(prefers-color-scheme: dark)");
   const sync = () => {
     let saved: string | null = null;
     try { saved = localStorage.getItem(STORAGE_KEY); } catch { /* Storage can be unavailable. */ }
-    applyTheme(saved === "light" || saved === "dark" ? saved : media.matches ? "dark" : "light");
+    applyTheme(saved === "dark" ? "dark" : "light");
     onChange();
   };
   const onStorage = (event: StorageEvent) => {
@@ -23,12 +22,10 @@ function subscribe(onChange: () => void) {
   };
   window.addEventListener(CHANGE_EVENT, onChange);
   window.addEventListener("storage", onStorage);
-  media.addEventListener("change", sync);
   sync();
   return () => {
     window.removeEventListener(CHANGE_EVENT, onChange);
     window.removeEventListener("storage", onStorage);
-    media.removeEventListener("change", sync);
   };
 }
 

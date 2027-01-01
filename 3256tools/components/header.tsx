@@ -378,7 +378,7 @@ export function Header({ isAdmin = false }: { isAdmin?: boolean }) {
                   href={href}
                   prefetch={false}
                   className={`app-tab flex-auto sm:flex-none min-w-9 rounded-[9px] px-0.5 min-[380px]:px-1 sm:px-3.5 flex items-center justify-center text-[13px] min-[380px]:text-[14px] sm:text-[15px] whitespace-nowrap min-h-11 sm:min-h-10 ${on ? "font-semibold" : "font-medium"}`}
-                  style={{ background: on ? "var(--surface)" : "transparent", color: on ? "var(--ink)" : "var(--muted)", boxShadow: on ? "var(--shadow-sm)" : undefined }}
+                  style={{ background: on ? "var(--purple-fill)" : "transparent", color: on ? "#fff" : "var(--muted)" }}
                   aria-label={label}
                   aria-current={on ? "page" : undefined}
                 >

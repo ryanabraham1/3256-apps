@@ -93,6 +93,11 @@ export function StatusIcon({ status = "Backlog" }: { status?: string }) {
   );
 }
 
+/** Which of the board's colors a status gets (`data-lane` in work-refresh.css). */
+export function statusLane(status = "Backlog") {
+  const s = status.toLowerCase();
+  return s === "todo" ? "todo" : s === "in progress" ? "doing" : s === "in review" ? "review" : s === "done" || s === "completed" ? "done" : "idle";
+}
 /** Pill color for a status, so state reads as a word, not just an icon. */
 export function statusTone(status = "Backlog") {
   const s = status.toLowerCase();

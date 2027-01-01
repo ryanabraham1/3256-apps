@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 
 /** Where a dragged card would land: a column, and the card it goes above (null is the end of the column). */
 export type BoardTarget = { status: string; before: string | null };
@@ -73,6 +73,21 @@ export function useBoardDrag(options: {
   /** The browser sends a click after a drop; it mustn't open the task. */
   const swallowClick = useRef(false);
   const board = useRef<HTMLDivElement>(null);
+  /** Where every card was at the last render, so one that moved can glide to its new place. */
+  const places = useRef(new Map<string, { x: number; y: number }>());
+  useLayoutEffect(() => {
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const now = new Map<string, { x: number; y: number }>();
+    for (const card of board.current?.querySelectorAll<HTMLElement>("[data-card]") ?? []) {
+      const id = card.dataset.card!;
+      const at = { x: card.offsetLeft, y: card.offsetTop };
+      const was = places.current.get(id);
+      now.set(id, at);
+      if (!still && was && (was.x !== at.x || was.y !== at.y))
+        card.animate([{ transform: `translate(${was.x - at.x}px, ${was.y - at.y}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    }
+    places.current = now;
+  });
   const latest = useRef(options);
   useEffect(() => {
     latest.current = options;
@@ -160,6 +175,12 @@ export function useBoardDrag(options: {
     function up(ev: globalThis.PointerEvent) {
       if (ev.pointerId !== pointer) return;
       const { ghost, moved, target } = p;
+      if (ghost && moved) {
+        // The card glides from where it was let go, not from where it was picked up.
+        const at = ghost.getBoundingClientRect();
+        const from = p.card.getBoundingClientRect();
+        places.current.set(p.id, { x: p.card.offsetLeft + at.left - from.left, y: p.card.offsetTop + at.top - from.top });
+      }
       stop();
       if (!ghost) return;
       if (!moved) latest.current.onHold(p.id, ev);

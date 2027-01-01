@@ -34,6 +34,7 @@ import { useIssueMenu, type IssueActions } from "./issue-menu";
 import { useMilestoneMenu } from "./milestone-menu";
 import { ItemMenuProvider, itemRoute, useItemMenu, usePageMenu } from "./item-menu";
 import { WorkLink } from "./work-link";
+import { SlidingPill } from "../sliding-pill";
 import { useWork } from "./work-provider";
 import type { PitProblem } from "@/lib/pit";
 import { ReportIssueDialog, RobotIssues } from "./robot-issues";
@@ -614,7 +615,8 @@ export function WorkWorkspace() {
           <Icon name="plus" size={16} />
           New task<kbd>C</kbd>
         </button>
-        <nav aria-label="Work navigation">
+        <nav aria-label="Work navigation" className="work-side-nav pill-nav">
+          <SlidingPill className="tool-pill" />
           {NAV.map((n) => (
             <div className="work-nav-group" key={n.heading}>
               {n.heading && <p>{n.heading}</p>}

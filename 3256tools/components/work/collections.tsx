@@ -19,7 +19,7 @@ import { useBoardDrag } from "./board-drag";
 import { useIssueMenu, type IssueActions } from "./issue-menu";
 import { MultiPicker, PropertyPicker } from "./property-picker";
 import { useItemMenuShow } from "./item-menu";
-import { Icon, PriorityIcon, StatusIcon, statusLabel } from "./icons";
+import { Icon, PriorityIcon, StatusIcon, statusLabel, statusLane } from "./icons";
 import { BlockedBadge } from "./task-actions";
 export function Labels({ item, items, byId }: { item: WorkItem; items: WorkItem[]; byId?: Map<string, WorkItem> }) {
   return (
@@ -51,6 +51,8 @@ export function LabelPicker({ item, items, disabled, onChange }: { item: WorkIte
     </MultiPicker>
   </span>;
 }
+/** The same person always gets the same one of the avatar colors. */
+const hue = (name: string) => [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 0) % 5;
 export function Avatar({
   name,
   small = false,
@@ -61,6 +63,7 @@ export function Avatar({
   return (
     <span
       className={`work-avatar ${small ? "work-avatar-small" : ""}`}
+      data-hue={name ? hue(name) : undefined}
       title={name || "Unassigned"}
     >
       {name ? (
@@ -288,7 +291,7 @@ export function IssueList({
         const closed = collapsed.includes(g.key);
         const all = g.rows.every((i) => chosen.has(i.id));
         return (
-          <section key={g.key}>
+          <section key={g.key} data-lane={group === "status" ? statusLane(g.title) : undefined}>
             <div className="work-group-heading">
               <input type="checkbox" className="work-group-select" aria-label={`Select all ${g.title} tasks`} checked={all} ref={input => { if(input) input.indeterminate = !all && g.rows.some(i => chosen.has(i.id)); }} onChange={e => { const checked = e.target.checked; g.rows.filter(i => chosen.has(i.id) !== checked).forEach(i => onSelect(i.id)); }}/>
               <h3>
@@ -318,6 +321,7 @@ export function IssueBoard({
   rows,
   items,
   ordered,
+  showProject = true,
   onCreate,
   issueActions,
 }: {
@@ -325,6 +329,7 @@ export function IssueBoard({
   items: WorkItem[];
   /** Cards stay where they're dropped. Under any other sort, dragging only changes the status. */
   ordered: boolean;
+  showProject?: boolean;
   onCreate: (preset: WorkData) => void;
   issueActions: IssueActions;
 }) {
@@ -364,6 +369,7 @@ export function IssueBoard({
             className="work-board-column"
             key={status}
             data-column={status}
+            data-lane={statusLane(status)}
             data-over={!!target}
           >
             <div className="work-group-heading">
@@ -381,8 +387,9 @@ export function IssueBoard({
               )}
             </div>
             <div className="work-board-cards">
-              {list.map((item) => (
-                <button
+              {list.map((item) => {
+                const project = showProject ? lookup.byId.get(item.data.project ?? "") : undefined;
+                return <button
                   className="work-issue-card"
                   key={item.id}
                   data-card={item.id}
@@ -392,7 +399,10 @@ export function IssueBoard({
                   onClick={() => issueActions.onOpen(item)}
                   onContextMenu={(e) => issueMenu.show(item, e)}
                 >
-                  <span className="work-code">{issueCode(item, lookup.byId)}</span>
+                  <span className="work-card-top">
+                    {project && <span className="work-card-project"><span className="work-color-dot" style={{ background: project.data.color || "var(--purple)" }} />{project.title}</span>}
+                    <span className="work-code">{issueCode(item, lookup.byId)}</span>
+                  </span>
                   <h3>{item.title}</h3>
                   <BlockedBadge item={item} />
                   <Labels item={item} items={items} byId={lookup.byId} />
@@ -400,8 +410,10 @@ export function IssueBoard({
                     <span
                       className="work-priority"
                       data-priority={item.data.priority}
+                      title={PRIORITIES[item.data.priority ?? 0]}
                     >
-                      {PRIORITIES[item.data.priority ?? 0]}
+                      <PriorityIcon priority={item.data.priority ?? 0} />
+                      <span className="work-sr-only">{PRIORITIES[item.data.priority ?? 0]}</span>
                     </span>
                     <span data-overdue={!!item.data.due && item.data.due < lookup.today && !done(item)}>{item.data.due && dateLabel(item.data.due)}</span>
                     <Avatar
@@ -409,8 +421,8 @@ export function IssueBoard({
                       name={lookup.byId.get(item.data.assignee ?? "")?.title}
                     />
                   </div>
-                </button>
-              ))}
+                </button>;
+              })}
               {!readOnly && (
                 <button
                   className="work-board-add"

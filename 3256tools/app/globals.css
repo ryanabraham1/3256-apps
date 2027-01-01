@@ -4,18 +4,18 @@
 
 :root {
   color-scheme: light;
-  --ink: #15171c;
-  --paper: #f5f6f8;
+  --ink: #1d1733;
+  --paper: #f3f2f8;
   --surface: #ffffff;
-  --line: #e4e7ec;
-  --muted: #5d6470;
-  --purple: #5a45d6;
-  --purple-dark: #3a2a9e;
-  --purple-soft: #eeebfc;
+  --line: #e3e0ef;
+  --muted: #5a5470;
+  --purple: #4b36c9;
+  --purple-dark: #3a28a5;
+  --purple-soft: #e6e1ff;
   /* Purple behind white text (buttons, badges): dark enough for 4.5:1 in both themes. */
-  --purple-fill: #5a45d6;
-  --purple-fill-hover: #4a37c0;
-  --plum: #5a45d6;
+  --purple-fill: #4b36c9;
+  --purple-fill-hover: #3a28a5;
+  --plum: #4b36c9;
   --plum-text: #ffffff;
 
   --good: #166534;
@@ -26,13 +26,13 @@
   --bad-soft: #fdecea;
   --info: #1e40af;
   --info-soft: #eaf1fe;
-  --neutral-soft: #f1f2f5;
+  --neutral-soft: #eceaf6;
   --danger-hover: #fbd9d5;
   --on-plum: #ffffff;
-  --plum-button: #5a45d6;
-  --plum-button-hover: #4a37c0;
-  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.06);
-  --shadow-md: 0 6px 20px rgb(16 24 40 / 0.08);
+  --plum-button: #4b36c9;
+  --plum-button-hover: #3a28a5;
+  --shadow-sm: 0 1px 2px rgb(45 30 110 / 0.07);
+  --shadow-md: 0 6px 20px rgb(45 30 110 / 0.12);
 }
 
 /* Dark mode: neutral charcoal surfaces with the same violet accent. */
@@ -86,7 +86,7 @@
   --color-bad-soft: var(--bad-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
-  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-sans: var(--font-onest), system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
   --radius-card: 14px;
 }
@@ -348,18 +348,20 @@ input[type="checkbox"] { width: 20px; height: 20px; }
 /* A tapped nav link whose page is still loading (LinkPending in header.tsx): it looks picked
    straight away, the tab being left doesn't, and the old page fades if the wait is noticeable.
    !important beats the links' inline colors. */
-.app-tab:has(> .link-pending[data-on]) { background: var(--surface) !important; color: var(--ink) !important; }
+.app-tab:has(> .link-pending[data-on]) { background: var(--purple-fill) !important; color: #fff !important; }
 .tool-tab:has(> .link-pending[data-on]), .tabbar-item:has(> .link-pending[data-on]) { background: var(--purple-soft) !important; color: var(--purple-dark) !important; }
 nav:has(.link-pending[data-on]) :is(.app-tab, .tool-tab, .tabbar-item)[aria-current]:not(:has(> .link-pending[data-on])) { background: transparent !important; color: var(--muted) !important; box-shadow: none !important; }
 /* The highlight that slides between tabs (sliding-pill.tsx). Once it's placed, the tabs stop drawing their own. */
 .pill-nav { position: relative; }
-.pill-nav > a { position: relative; transition: color 200ms; }
-.sliding-pill { display: none; position: absolute; left: 0; border-radius: 9px; pointer-events: none; }
+.pill-nav > :is(a, button) { position: relative; }
+.pill-nav > a { transition: color 200ms; }
+.sliding-pill { display: none; position: absolute; left: 0; top: 0; border-radius: 9px; pointer-events: none; }
 .pill-nav[data-pill] > .sliding-pill { display: block; }
-.sliding-pill[data-slide] { transition: transform 320ms cubic-bezier(0.3, 1.2, 0.5, 1), width 320ms cubic-bezier(0.3, 1.2, 0.5, 1); }
-.app-pill { top: 4px; bottom: 4px; background: var(--surface); box-shadow: var(--shadow-sm); }
-.tool-pill { top: 0; bottom: 0; background: var(--purple-soft); }
-nav.pill-nav[data-pill] > :is(.app-tab, .tool-tab):is(.app-tab, .tool-tab):not(#_) { background: transparent !important; box-shadow: none !important; }
+.sliding-pill[data-slide] { transition: transform 320ms cubic-bezier(0.3, 1.2, 0.5, 1), width 320ms cubic-bezier(0.3, 1.2, 0.5, 1), height 320ms; }
+.app-pill { background: var(--purple-fill); box-shadow: 0 3px 10px color-mix(in srgb, var(--purple-fill) 30%, transparent); }
+.tool-pill { background: var(--purple-soft); }
+.raised-pill { background: var(--surface); box-shadow: var(--shadow-sm); }
+.pill-nav[data-pill] > :is(a, button):not(#_) { background: transparent !important; box-shadow: none !important; }
 main { transition: opacity 150ms ease-out; }
 body:has(.link-pending[data-on]) main { opacity: 0.55; transition-delay: 120ms; }
 

@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, IBM_Plex_Mono } from "next/font/google";
+import { Onest, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { ContextMenuProvider } from "@/components/context-menu";
 import { Analytics } from '@vercel/analytics/next';
 
-const inter = Inter({
-  variable: "--font-inter",
+const onest = Onest({
+  variable: "--font-onest",
   subsets: ["latin"],
 });
 
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#201632",
+  themeColor: "#f3f2f8",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -39,10 +39,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${plexMono.variable} h-full antialiased`}>
+    <html lang="en" suppressHydrationWarning className={`${onest.variable} ${plexMono.variable} h-full antialiased`}>
       <head>
-        {/* Apply the saved appearance before paint, as recommended by the bundled Next.js guide. */}
-        <script dangerouslySetInnerHTML={{ __html: `(()=>{let t;try{t=localStorage.getItem("3256-tools-theme")}catch{}t=t==="light"||t==="dark"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;document.querySelector('meta[name="theme-color"]')?.setAttribute("content",t==="dark"?"#0f1115":"#f5f6f8")})()` }} />
+        {/* Light unless this browser picked dark. Apply the saved appearance before paint, as recommended by the bundled Next.js guide. */}
+        <script dangerouslySetInnerHTML={{ __html: `(()=>{let t;try{t=localStorage.getItem("3256-tools-theme")}catch{}t=t==="dark"?t:"light";document.documentElement.dataset.theme=t;document.querySelector('meta[name="theme-color"]')?.setAttribute("content",t==="dark"?"#0f1115":"#f3f2f8")})()` }} />
       </head>
       <body className="min-h-full flex flex-col">
         <ContextMenuProvider>{children}</ContextMenuProvider>

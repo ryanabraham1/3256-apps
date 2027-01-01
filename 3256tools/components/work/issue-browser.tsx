@@ -6,6 +6,7 @@ import { IssueFilterFields, type FilterKey } from "./filter-fields";
 import { Icon, statusLabel } from "./icons";
 import type { IssueActions } from "./issue-menu";
 import { PropertyPicker } from "./property-picker";
+import { SlidingPill } from "../sliding-pill";
 
 /** An empty `sort` is the layout's own: the order cards were dragged into on the board, priority in the list. */
 export type IssueView = { filter: WorkFilter; layout: "list" | "board"; group: string; sort: string };
@@ -113,7 +114,8 @@ export function IssueBrowser({
 
   return (
     <div className="work-issue-browser" data-embedded={embedded}>
-      <div className="work-status-tabs" role="group" aria-label="Filter tasks by status">
+      <div className="work-status-tabs pill-nav" role="group" aria-label="Filter tasks by status">
+        <SlidingPill className="raised-pill" />
         {[{ value: "", label: "All", count: statusBase.length }, ...STATUS_FILTERS.map(([value, label]) => ({ value, label, count: statusCount(statusBase, value) }))].map(({ value, label, count }) => (
           <button
             key={label}
@@ -163,7 +165,8 @@ export function IssueBrowser({
           {view.layout === "list" && (
             <PropertyPicker label="Group by" value={view.group} onChange={(group) => onView({ group })} display={<>Group: {GROUPS[view.group] ?? "Status"}</>} options={Object.entries(GROUPS).filter(([value]) => value !== "project" || !hide.includes("project")).map(([value, label]) => ({ value, label: value === "none" ? "No grouping" : label }))} />
           )}
-          <div className="work-layout-toggle">
+          <div className="work-layout-toggle pill-nav">
+            <SlidingPill className="raised-pill" />
             <button aria-label="List layout" aria-pressed={view.layout === "list"} onClick={() => onView({ layout: "list" })}>
               <Icon name="issues" size={16} />
             </button>
@@ -227,7 +230,7 @@ export function IssueBrowser({
           onCreate={readOnly || filtersActive || !embedded ? undefined : () => create()}
         />
       ) : view.layout === "board" ? (
-        <IssueBoard rows={issues} items={items} ordered={sort === "manual"} issueActions={actions} onCreate={create} />
+        <IssueBoard rows={issues} items={items} showProject={!hide.includes("project")} ordered={sort === "manual"} issueActions={actions} onCreate={create} />
       ) : (
         <IssueList
           rows={issues}
